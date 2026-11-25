@@ -88,6 +88,8 @@ declare_scopes! {
             COMMERCE_ONBOARDING_APPLICATION_WRITE => "commerce.onboarding-application:write",
             /// Tell whether a Commerce store is a sandbox test store
             COMMERCE_BUSINESS_READ => "commerce.business:read",
+            /// Read the products in a Commerce store's catalog
+            COMMERCE_PRODUCT_READ => "commerce.product:read",
         }
         step_up {
             // Spends money.
