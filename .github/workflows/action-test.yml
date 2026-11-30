@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, "${{ vars.MACOS_RUNNER || 'macos-15' }}", windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout code
@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, "${{ vars.MACOS_RUNNER || 'macos-15' }}", windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout code

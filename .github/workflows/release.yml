@@ -85,9 +85,9 @@ jobs:
             os: ubuntu-latest
             cross: true
           - target: x86_64-apple-darwin
-            os: macos-latest
+            os: ${{ vars.MACOS_RUNNER || 'macos-15' }}
           - target: aarch64-apple-darwin
-            os: macos-latest
+            os: ${{ vars.MACOS_RUNNER || 'macos-15' }}
           - target: x86_64-pc-windows-msvc
             os: windows-latest
     defaults:
@@ -141,7 +141,7 @@ jobs:
       # re-prompting on every version bump.
       - name: Set up signing keychain (macOS)
         id: signing_keychain
-        if: matrix.os == 'macos-latest'
+        if: runner.os == 'macOS'
         env:
           P12_BASE64: ${{ secrets.SIGNING_CERTIFICATE_P12 }}
           P12_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
@@ -179,7 +179,7 @@ jobs:
           echo "keychain_path=$KEYCHAIN_PATH" >> "$GITHUB_OUTPUT"
 
       - name: Codesign gddy (macOS)
-        if: matrix.os == 'macos-latest' && steps.signing_keychain.outputs.keychain_path != ''
+        if: runner.os == 'macOS' && steps.signing_keychain.outputs.keychain_path != ''
         shell: bash
         run: |
           BIN="target/${{ matrix.target }}/release/gddy"
@@ -188,7 +188,7 @@ jobs:
           codesign --verify --strict --verbose=2 "$BIN"
 
       - name: Notarize gddy (macOS)
-        if: matrix.os == 'macos-latest' && steps.signing_keychain.outputs.keychain_path != ''
+        if: runner.os == 'macOS' && steps.signing_keychain.outputs.keychain_path != ''
         shell: bash
         env:
           API_KEY_BASE64: ${{ secrets.NOTARIZATION_API_KEY }}
@@ -215,7 +215,7 @@ jobs:
           rm -f "$KEY_PATH" "$NOTARY_ZIP"
 
       - name: Tear down signing keychain (macOS)
-        if: always() && matrix.os == 'macos-latest' && steps.signing_keychain.outputs.keychain_path != ''
+        if: always() && runner.os == 'macOS' && steps.signing_keychain.outputs.keychain_path != ''
         shell: bash
         run: security delete-keychain "${{ steps.signing_keychain.outputs.keychain_path }}" || true
 
