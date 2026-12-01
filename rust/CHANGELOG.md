@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/godaddy/cli/compare/v0.3.1...v0.3.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **dns:** look up SRV and TLSA write conflicts at the composed owner ([#431](https://github.com/godaddy/cli/issues/431)) ([e9d7ea6](https://github.com/godaddy/cli/commit/e9d7ea69c8f0eb03bf0fc2b1f939fcfe946a0242))
+
 ## [0.3.1](https://github.com/godaddy/cli/compare/v0.3.0...v0.3.1) (2026-11-30)
 
 
