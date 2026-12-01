@@ -9,7 +9,9 @@ use super::failure::{DnsFailure, FailureKind};
 
 use domains_client::types;
 
-use super::records::{RecordOptions, fetch_records, record_value, same_content, v3_record};
+use super::records::{
+    RecordOptions, composed_owner, fetch_records, record_value, same_content, v3_record,
+};
 
 /// A v3 validation-error body's `details[].issue` codes. Deliberately not
 /// `domain::common`'s `ApiErrorBody` — that type is about rendering a friendly
@@ -74,6 +76,10 @@ pub(super) fn describe_duplicate_record(
     at_name: &[types::DnsRecord],
     can_auto_replace: bool,
 ) -> String {
+    let desired = v3_record(name, desired_type, desired_data, opts);
+    // SRV and TLSA records are filed under the composed owner (`_25._tcp.mail`),
+    // so that is where the conflicting records are, and what to delete them by.
+    let owner = composed_owner(&desired).unwrap_or_else(|| name.to_owned());
     let conflicts = conflicting_records(desired_type, at_name);
     if !conflicts.is_empty() {
         let mut conflict_types: Vec<&str> = conflicts.iter().map(|r| r.type_.as_str()).collect();
@@ -90,7 +96,7 @@ pub(super) fn describe_duplicate_record(
             // can succeed, not just the first.
             let deletes = conflict_types
                 .iter()
-                .map(|t| format!("gddy dns delete {domain} --type {t} --name {name}"))
+                .map(|t| format!("gddy dns delete {domain} --type {t} --name {owner}"))
                 .collect::<Vec<_>>()
                 .join("; ");
             format!(
@@ -100,13 +106,13 @@ pub(super) fn describe_duplicate_record(
         };
         return if desired_type == "CNAME" {
             format!(
-                "`{name}` already has other record(s) ({}) at this name, which can't coexist \
+                "`{owner}` already has other record(s) ({}) at this name, which can't coexist \
                  with a CNAME — DNS only allows one or the other at a given name.{remediation}",
                 conflict_types.join(", "),
             )
         } else {
             format!(
-                "`{name}` already has a CNAME record (→ `{}`), which can't coexist with \
+                "`{owner}` already has a CNAME record (→ `{}`), which can't coexist with \
                  {desired_type} records — DNS only allows one or the other at a given \
                  name.{remediation}",
                 record_value(conflicts[0]).unwrap_or("(no data)"),
@@ -120,7 +126,6 @@ pub(super) fn describe_duplicate_record(
     // an "exact duplicate" — matching only `desired_data` would call two
     // TLSA records with the same cert data but different usage an exact
     // duplicate even though they're not.
-    let desired = v3_record(name, desired_type, desired_data, opts);
     if at_name
         .iter()
         .any(|r| r.type_.as_str() == desired_type && same_content(r, &desired))
@@ -134,18 +139,22 @@ pub(super) fn describe_duplicate_record(
     )
 }
 
-/// Fetch every record at a name (all types), for diagnosing a name-exclusivity
-/// conflict after a write already failed. Reuses [`fetch_records`] with no
-/// type filter — unlike `dns list`, which requires `--type` whenever `--name`
-/// is given, this deliberately fetches every type at the name, since the
-/// conflict could be with any of them.
+/// Fetch every record at `record`'s owner (all types), for diagnosing a
+/// name-exclusivity conflict after a write already failed. The owner is the
+/// composed name for SRV and TLSA (see [`composed_owner`]): a record named
+/// `mail` on `_25._tcp` is filed under `_25._tcp.mail`, and records at `mail`
+/// itself cannot block it. Reuses [`fetch_records`] with no type filter —
+/// unlike `dns list`, which requires `--type` whenever `--name` is given, this
+/// deliberately fetches every type at the name, since the conflict could be
+/// with any of them.
 pub(super) async fn conflicting_records_at(
     client: &domains_client::Client,
     domain: &str,
-    name: &str,
+    record: &types::DnsRecord,
     debug: bool,
 ) -> Result<Vec<types::DnsRecord>, cli_engine::CliCoreError> {
-    fetch_records(client, domain, None, Some(name), debug).await
+    let owner = composed_owner(record).unwrap_or_else(|| record.name.clone());
+    fetch_records(client, domain, None, Some(&owner), debug).await
 }
 
 /// Context for a failed `add` write, bundled to keep [`describe_write_error`]'s
@@ -175,7 +184,8 @@ pub(super) async fn describe_write_error(
     if !duplicate_record_issue(&failure.body) {
         return DnsFailure::from_api(failure);
     }
-    match conflicting_records_at(client, ctx.domain, ctx.name, ctx.debug).await {
+    let desired = v3_record(ctx.name, ctx.desired_type, ctx.desired_data, ctx.opts);
+    match conflicting_records_at(client, ctx.domain, &desired, ctx.debug).await {
         Ok(at_name) => DnsFailure::new(
             FailureKind::RecordExists,
             describe_duplicate_record(
@@ -348,6 +358,42 @@ mod tests {
             msg_no_flag.contains("dns delete example.com --type MX --name www"),
             "{msg_no_flag}"
         );
+    }
+
+    /// A TLSA record named `mail` lives at `_25._tcp.mail`, so the CNAME in its
+    /// way is there, and deleting `--name mail` would remove the wrong record.
+    #[test]
+    fn describe_duplicate_record_points_srv_and_tlsa_conflicts_at_the_composed_owner() {
+        let at_owner = vec![types::DnsRecord {
+            name: "_25._tcp.mail".to_string(),
+            ..dns_record("CNAME", "_25._tcp.mx.example.net.")
+        }];
+        let mut tlsa = opts();
+        tlsa.port = Some(25);
+        tlsa.protocol = Some("_tcp".to_string());
+        tlsa.usage = Some(3);
+        tlsa.selector = Some(1);
+        tlsa.matching_type = Some(1);
+
+        let msg = describe_duplicate_record(
+            "TLSA",
+            "d2abde240d7cd3ee6b4b28c54df034b97983a1d16e8a410e4561cb106618e971",
+            "example.com",
+            "mail",
+            &tlsa,
+            &at_owner,
+            false,
+        );
+        assert!(
+            msg.contains("`_25._tcp.mail` already has a CNAME record"),
+            "{msg}"
+        );
+        assert!(
+            msg.contains("`gddy dns delete example.com --type CNAME --name _25._tcp.mail`"),
+            "{msg}"
+        );
+        // The record's own name is still what `dns add` takes.
+        assert!(msg.contains("--type TLSA --name mail "), "{msg}");
     }
 
     #[test]

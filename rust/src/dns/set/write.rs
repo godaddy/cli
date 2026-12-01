@@ -143,7 +143,8 @@ pub(super) async fn write_with_conflict_handling(
         return vec![outcome(Err(DnsFailure::from_api(failure)))];
     }
 
-    let at_name = match conflicting_records_at(client, req.domain, req.name, req.debug).await {
+    let desired = v3_record(req.name, req.record_type, req.value, req.opts);
+    let at_name = match conflicting_records_at(client, req.domain, &desired, req.debug).await {
         Ok(records) => records,
         // The lookup only explains the conflict; if it fails, the write's own
         // duplicate error is what to report.

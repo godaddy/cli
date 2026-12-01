@@ -283,6 +283,90 @@ async fn write_with_conflict_handling_replace_flag_deletes_then_retries_in_order
     assert_eq!(err.kind(), FailureKind::RecordExists);
 }
 
+/// A TLSA record named `mail` is filed under `_25._tcp.mail`, so a conflict is
+/// looked up, and resolved, there. The CNAME at `mail` itself is a different
+/// owner and must be left alone.
+#[tokio::test]
+async fn write_with_conflict_handling_looks_up_a_tlsa_conflict_at_the_composed_owner() {
+    let server = MockServer::start_async().await;
+    let cert = "d2abde240d7cd3ee6b4b28c54df034b97983a1d16e8a410e4561cb106618e971";
+    server
+        .mock_async(|when, then| {
+            when.method(POST).path(RECORD_PATH);
+            then.status(422).body(DUPLICATE_RECORD_BODY);
+        })
+        .await;
+    server
+        .mock_async(|when, then| {
+            when.method(GET)
+                .path(RECORD_PATH)
+                .query_param("name", "_25._tcp.mail");
+            then.status(200).json_body(json!({
+                "items": [
+                    { "type": "CNAME", "name": "_25._tcp.mail", "data": "_25._tcp.mx.example.net.", "ttl": 3600, "recordId": "cn-owner" }
+                ],
+                "totalItems": 1,
+                "totalPages": 1,
+                "links": []
+            }));
+        })
+        .await;
+    server
+        .mock_async(|when, then| {
+            when.method(GET)
+                .path(RECORD_PATH)
+                .query_param("name", "mail");
+            then.status(200).json_body(json!({
+                "items": [
+                    { "type": "CNAME", "name": "mail", "data": "mx.example.net.", "ttl": 3600, "recordId": "cn-mail" }
+                ],
+                "totalItems": 1,
+                "totalPages": 1,
+                "links": []
+            }));
+        })
+        .await;
+    let delete_owner = server
+        .mock_async(|when, then| {
+            when.method(DELETE).path(format!("{RECORD_PATH}/cn-owner"));
+            then.status(204);
+        })
+        .await;
+    let delete_mail = server
+        .mock_async(|when, then| {
+            when.method(DELETE).path(format!("{RECORD_PATH}/cn-mail"));
+            then.status(204);
+        })
+        .await;
+
+    let mut opts = write_opts();
+    opts.usage = Some(3);
+    opts.selector = Some(1);
+    opts.matching_type = Some(1);
+    opts.protocol = Some("_tcp".to_string());
+    opts.port = Some(25);
+    let req = WriteRequest {
+        domain: "example.com",
+        name: "mail",
+        record_type: "TLSA",
+        value: cert,
+        opts: &opts,
+        replace_conflicting: true,
+        replacing: None,
+        debug: false,
+    };
+    let outcomes = write_with_conflict_handling(&client_for(&server), &req).await;
+
+    assert_eq!(
+        delete_mail.calls_async().await,
+        0,
+        "the CNAME at `mail` is not in the way"
+    );
+    delete_owner.assert_async().await;
+    assert_eq!(outcomes[0].kind, "deleted");
+    assert_eq!(outcomes[0].detail, "CNAME _25._tcp.mx.example.net.");
+}
+
 // --- apply_replace -------------------------------------------------------
 //
 // `set`'s "replace" is one in-place `PUT` of the paired record. These exercise:
