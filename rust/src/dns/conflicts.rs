@@ -384,16 +384,10 @@ mod tests {
             &at_owner,
             false,
         );
-        assert!(
-            msg.contains("`_25._tcp.mail` already has a CNAME record"),
-            "{msg}"
-        );
-        assert!(
-            msg.contains("`gddy dns delete example.com --type CNAME --name _25._tcp.mail`"),
-            "{msg}"
-        );
+        assert!(msg.contains("`_25._tcp.mail` already has a CNAME record"));
+        assert!(msg.contains("`gddy dns delete example.com --type CNAME --name _25._tcp.mail`"));
         // The record's own name is still what `dns add` takes.
-        assert!(msg.contains("--type TLSA --name mail "), "{msg}");
+        assert!(msg.contains("--type TLSA --name mail "));
     }
 
     #[test]
