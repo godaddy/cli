@@ -1154,7 +1154,7 @@
             "readOnly": true,
             "type": "string"
           },
-          "ipAddress": {
+          "imageName": {
             "readOnly": true,
             "type": "string"
           },
@@ -1162,11 +1162,11 @@
             "readOnly": true,
             "type": "string"
           },
-          "os": {
+          "plan": {
             "readOnly": true,
             "type": "string"
           },
-          "plan": {
+          "primaryIpAddress": {
             "readOnly": true,
             "type": "string"
           },
@@ -1241,10 +1241,6 @@
             "type": "string"
           },
           "os": {
-            "readOnly": true,
-            "type": "string"
-          },
-          "status": {
             "readOnly": true,
             "type": "string"
           }

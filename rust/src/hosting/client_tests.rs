@@ -873,7 +873,7 @@ async fn get_server_reads_one_server_by_id() {
                 .header("authorization", "Bearer test-token");
             then.status(200).json_body(json!({
                 "id": SERVER, "name": "web-prod", "status": "ACTIVE",
-                "ipAddress": "198.51.100.24"
+                "primaryIpAddress": "198.51.100.24"
             }));
         })
         .await;

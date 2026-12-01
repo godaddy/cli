@@ -34,10 +34,10 @@ impl Power {
     pub(super) fn warning(self) -> Option<&'static str> {
         match self {
             Self::Start => None,
-            Self::Stop => {
-                Some("stopping this server takes it, and everything running on it, offline.")
+            Self::Stop => Some("Stopping this server will also stop all services running on it."),
+            Self::Restart => {
+                Some("Restarting this server will temporarily stop it and all running services.")
             }
-            Self::Restart => Some("restarting this server takes it offline for a short time."),
         }
     }
 }
@@ -46,7 +46,7 @@ impl Power {
 pub(super) fn require_confirm(power: Power, confirm: bool) -> cli_engine::Result<()> {
     match power.warning() {
         Some(warning) if !confirm => Err(GddyError::validation(format!(
-            "{warning}\nRe-run with --confirm to proceed."
+            "{warning}\n\nRun the command again with --confirm to proceed."
         ))
         .into_cli_error()),
         _ => Ok(()),
@@ -67,7 +67,7 @@ pub(super) async fn run(
         .await
         .map_err(client_err)?;
     if no_wait {
-        return Ok(outcome(&server_id, started, power));
+        return Ok(outcome(&server_id, started));
     }
     let operation_id = started["operationId"]
         .as_str()
@@ -87,7 +87,7 @@ pub(super) async fn run(
     if done["status"] == "FAILED" {
         return Err(failed(&server_id, &done));
     }
-    Ok(outcome(&server_id, done, power))
+    Ok(outcome(&server_id, done))
 }
 
 pub(super) enum WaitError {
@@ -146,18 +146,11 @@ fn failed(server_id: &str, operation: &Value) -> cli_engine::CliCoreError {
     .into_cli_error()
 }
 
-fn outcome(server_id: &str, operation: Value, power: Power) -> CommandResult {
+fn outcome(server_id: &str, operation: Value) -> CommandResult {
     let actions = if is_finished(&operation) {
-        let (description, command) = match power {
-            Power::Stop => (
-                "Start the server again",
-                "hosting vps start --server-id <server-id>",
-            ),
-            _ => ("Show the server", "hosting vps get --server-id <server-id>"),
-        };
         vec![
-            next_action(command, description)
-                .with_param("server-id", NextActionParam::value(server_id)),
+            next_action("hosting vps get --server-id <server-id>", "Show the server")
+                .with_param("server-id", NextActionParam::required()),
         ]
     } else {
         vec![
@@ -247,26 +240,20 @@ mod tests {
         let result = outcome(
             "VPS-phx3-a",
             json!({ "operationId": "9", "status": "PENDING" }),
-            Power::Stop,
         );
-        assert!(
-            result.metadata.next_actions[0]
-                .command
-                .contains("operation get")
-        );
+        let action = &result.metadata.next_actions[0];
+        assert!(action.command.contains("operation get"));
+        assert_eq!(action.params["operation-id"].value.as_deref(), Some("9"));
     }
 
     #[test]
-    fn a_finished_stop_offers_start() {
+    fn a_finished_operation_suggests_get_with_a_server_id_placeholder() {
         let result = outcome(
             "VPS-phx3-a",
             json!({ "operationId": "9", "status": "COMPLETED" }),
-            Power::Stop,
         );
-        assert!(
-            result.metadata.next_actions[0]
-                .command
-                .contains("vps start")
-        );
+        let action = &result.metadata.next_actions[0];
+        assert!(action.command.contains("vps get"));
+        assert_eq!(action.params["server-id"].value, None);
     }
 }

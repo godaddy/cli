@@ -17,16 +17,16 @@ pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<VpsListArgs, _, _, _>(
         CommandSpec::from_args::<VpsListArgs>("list", "List your virtual private servers")
             .with_long(
-                "List every virtual private server in your account, across all data centers, \
-                 in one call. Each row shows the server's name, ID, status, operating system, \
-                 control panel, creation date and plan expiry date. Results are \
-                 autopaginated: all pages are fetched and combined. Use --limit to \
-                 cap the total returned.",
+                "List the provisioned virtual private servers in your account, across all data \
+                 centers, in one call. Each row shows the server's ID, name and operating system. Use \
+                 `hosting vps get` for a server's status, image, plan and IP address. Results \
+                 are autopaginated: all pages are fetched and combined. Use --limit to cap \
+                 the total returned.",
             )
             .with_system("hosting")
             .with_tier(Tier::Read)
             .with_scopes(&[SERVER_READ])
-            .with_default_fields("name,id,status,os,controlPanel,createdAt,expiresAt")
+            .with_default_fields("id,name,os")
             .with_output_schema::<HostingServerSummary>(),
         |ctx, args: VpsListArgs| async move {
             let client = make_client(&ctx, &[SERVER_READ]).await?;

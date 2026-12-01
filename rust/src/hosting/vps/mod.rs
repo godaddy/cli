@@ -36,7 +36,7 @@ mod tests {
     use crate::hosting::common::VPS_FLAG;
     use crate::hosting::test_support::{cli, run_guide, run_hosting};
 
-    fn cli_with_vps() -> Cli {
+    pub(super) fn cli_with_vps() -> Cli {
         Cli::new(
             CliConfig::new("gddy", "GoDaddy developer CLI", "gddy")
                 .with_min_stage(Stage::Ga)
@@ -115,15 +115,7 @@ mod tests {
         let help = run_hosting(&cli_with_vps(), &["vps", "list", "--help"]).await;
         assert!(help.contains("--limit"), "{help}");
         assert!(!help.contains("--app-type"), "{help}");
-        for field in [
-            "name",
-            "id",
-            "status",
-            "os",
-            "controlPanel",
-            "createdAt",
-            "expiresAt",
-        ] {
+        for field in ["name", "id", "os"] {
             assert!(help.contains(field), "missing {field}: {help}");
         }
     }

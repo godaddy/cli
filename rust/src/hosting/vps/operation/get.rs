@@ -29,6 +29,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_system("hosting")
             .with_tier(Tier::Read)
             .with_scopes(&[SERVER_READ])
+            .with_default_fields("operationId,type,status,createdAt,completedAt")
             .with_output_schema::<HostingServerOperation>(),
         |ctx, args: OperationGetArgs| async move {
             let client = make_client(&ctx, &[SERVER_READ]).await?;

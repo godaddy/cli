@@ -15,22 +15,18 @@ output_schema!(HostingAppSummary {
 });
 
 output_schema!(HostingServerSummary {
-    "name": "string";
     "id": "string";
-    "status": "string";
+    "name": "string", optional;
     "os": "string", optional;
-    "controlPanel": "string", optional;
-    "createdAt": "string";
-    "expiresAt": "string", optional;
 });
 
 output_schema!(HostingServer {
     "id": "string";
     "name": "string";
     "status": "string";
-    "ipAddress": "string", optional;
-    "os": "string", optional;
+    "imageName": "string", optional;
     "plan": "string", optional;
+    "primaryIpAddress": "string", optional;
     "createdAt": "string", optional;
 });
 

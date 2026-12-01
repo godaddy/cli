@@ -942,6 +942,24 @@
         }
       ]
     },
+    "PagedServers": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/PagedList"
+        },
+        {
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/ServerSummary"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      ]
+    },
     "PagedSubscriptions": {
       "allOf": [
         {
@@ -1188,6 +1206,189 @@
         "items"
       ],
       "title": "SecretList",
+      "type": "object"
+    },
+    "Server": {
+      "$id": "https://godaddy.com/schemas/hosting/models/server.v1",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One virtual private server in detail, as returned by `GET /servers/{serverId}`. The request is served by the data center named in the server id, so the details are current for that server.\n",
+      "properties": {
+        "createdAt": {
+          "$ref": "#/$defs/date-time",
+          "description": "When the server was created.",
+          "readOnly": true
+        },
+        "id": {
+          "description": "Server identifier in the form `VPS-{datacenter}-{uuid}`, exactly as returned by `GET /servers`. It is the value to pass as the `serverId` path parameter.\n",
+          "examples": [
+            "VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001"
+          ],
+          "pattern": "^VPS-[a-z0-9]+-[0-9A-Fa-f-]+$",
+          "readOnly": true,
+          "type": "string"
+        },
+        "imageName": {
+          "description": "Name of the operating system image the server runs.",
+          "examples": [
+            "AlmaLinux 9 (cPanel)"
+          ],
+          "readOnly": true,
+          "type": "string"
+        },
+        "name": {
+          "description": "The server's name.",
+          "examples": [
+            "web-prod"
+          ],
+          "readOnly": true,
+          "type": "string"
+        },
+        "plan": {
+          "description": "The plan's compute resources as a display string: vCPU count, memory and disk size.\n",
+          "examples": [
+            "4 vCPU / 8GB RAM / 160GB Disk"
+          ],
+          "readOnly": true,
+          "type": "string"
+        },
+        "primaryIpAddress": {
+          "description": "The server's primary public IP address, the one used to reach the server from the internet. It is not a private or internal network address. Only the primary address is returned; a server can have further addresses, including IPv6, that are not shown here. Omitted when none is assigned yet.\n",
+          "examples": [
+            "198.51.100.24"
+          ],
+          "readOnly": true,
+          "type": "string"
+        },
+        "status": {
+          "description": "The server's state as the hosting platform reports it, for example `ACTIVE` (running) or `STOPPED`. Clients must tolerate values not listed here.\n",
+          "examples": [
+            "ACTIVE",
+            "STOPPED"
+          ],
+          "readOnly": true,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "status"
+      ],
+      "title": "Server",
+      "type": "object"
+    },
+    "ServerOperation": {
+      "$id": "https://godaddy.com/schemas/hosting/models/server-operation.v1",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "An asynchronous operation on a server, started by `POST /servers/{serverId}/starts`, `/stops` or `/restarts`. Poll `GET /servers/{serverId}/operations/{operationId}` until `status` reaches `COMPLETED` or `FAILED`.\n",
+      "properties": {
+        "completedAt": {
+          "$ref": "#/$defs/date-time",
+          "description": "When the operation finished. Present only once it has.",
+          "readOnly": true
+        },
+        "createdAt": {
+          "$ref": "#/$defs/date-time",
+          "description": "When the operation was accepted.",
+          "readOnly": true
+        },
+        "error": {
+          "$ref": "#/$defs/error",
+          "description": "Describes why the operation failed. Omitted unless `status` is `FAILED`. `error.details[].issue` carries the platform's failure state, for example `ERROR` or `CANCELLED`. Clients must tolerate values not listed here.\n",
+          "readOnly": true
+        },
+        "operationId": {
+          "description": "Operation identifier. Unique within the server it was started on; pass it to `GET /servers/{serverId}/operations/{operationId}`.\n",
+          "examples": [
+            "7600456"
+          ],
+          "readOnly": true,
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/OperationStatus",
+          "readOnly": true
+        },
+        "type": {
+          "$ref": "#/$defs/ServerOperationType",
+          "readOnly": true
+        }
+      },
+      "required": [
+        "operationId",
+        "type",
+        "status"
+      ],
+      "title": "ServerOperation",
+      "type": "object"
+    },
+    "ServerOperationType": {
+      "$id": "https://godaddy.com/schemas/hosting/enums/server-operation-type.v1",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "What a server operation does. Clients must tolerate values not listed here.\n",
+      "examples": [
+        "START",
+        "STOP",
+        "RESTART"
+      ],
+      "title": "ServerOperationType",
+      "type": "string"
+    },
+    "ServerSummary": {
+      "$id": "https://godaddy.com/schemas/hosting/models/server-summary.v1",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One virtual private server as listed by `GET /servers`. The list holds only servers that have been provisioned, from every data center. An item carries the id, operating system, control panel and dates, and the name when available. Read `GET /servers/{serverId}` for the server's status, image, plan and IP address, which come from the data center the server runs in.\n",
+      "properties": {
+        "controlPanel": {
+          "description": "Control panel the server's plan includes, in lower case. Clients must tolerate values not listed here.\n",
+          "examples": [
+            "cpanel",
+            "plesk"
+          ],
+          "readOnly": true,
+          "type": "string"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/date-time",
+          "description": "When the server was created. Omitted when the list does not carry it.\n",
+          "readOnly": true
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/date-time",
+          "description": "When the plan's current service period ends. Omitted when the plan has no end date.\n",
+          "readOnly": true
+        },
+        "id": {
+          "description": "Server identifier in the form `VPS-{datacenter}-{uuid}`. It is the value to pass as the `serverId` path parameter, and every id in the list identifies a provisioned server. The data center segment routes server-scoped requests, so keep the value exactly as returned. Immutable while the server stays in its data center.\n",
+          "examples": [
+            "VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001"
+          ],
+          "pattern": "^VPS-[a-z0-9]+-[0-9A-Fa-f-]+$",
+          "readOnly": true,
+          "type": "string"
+        },
+        "name": {
+          "description": "The server's name. Omitted when the list does not carry it; it is always present in `GET /servers/{serverId}`.\n",
+          "examples": [
+            "web-prod"
+          ],
+          "readOnly": true,
+          "type": "string"
+        },
+        "os": {
+          "description": "Operating system family of the server's plan, in lower case. Clients must tolerate values not listed here.\n",
+          "examples": [
+            "linux",
+            "windows"
+          ],
+          "readOnly": true,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "ServerSummary",
       "type": "object"
     },
     "SourceImport": {
@@ -1505,7 +1706,7 @@
     }
   },
   "baseUrl": "https://api.godaddy.com/v1/hosting",
-  "description": "Manage hosted applications across GoDaddy hosting products.\n\n## Supported product types\n\n`appType` selects the product. Each value maps to a GoDaddy hosting product:\n- `NODEJS` — Node.js hosted applications. - `MHWP` — Managed Hosting for WordPress applications.\nNot every operation applies to every product. An operation a product does not offer, or one not yet offered for a particular kind of application, returns `501` with `details[].issue` `NOT_APPLICABLE`. A `403` means the caller may not perform an operation that is offered. Each operation's description states which products and applications it serves.\n\n## Async operations\n\nAny operation that takes time returns `202 Accepted` with a resource body and a `links[rel=self]` URL. The same URL is also returned in the `Location` response header. Poll that URL until the status field reaches a terminal state.\n\n## Correlation\n\nEvery response carries an `X-Request-Id` header. Include this value when reporting issues so the request can be traced end to end. Clients should send a W3C `traceparent` header on every request so the trace can be correlated across services.\n\n## Rate limiting\n\nA `429 Too Many Requests` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available.\n\n## Forward compatibility\n\nSeveral of the enumerations in this specification are expected to gain members as new products, environments and states come online. Where an enumeration's description says so, clients must not fail on a member they do not recognise — treat it as an unhandled value and continue.\n",
+  "description": "Manage hosted applications across GoDaddy hosting products.\n\n## Supported product types\n\n`appType` selects the product. Each value maps to a GoDaddy hosting product:\n- `NODEJS` — Node.js hosted applications. - `MHWP` — Managed Hosting for WordPress applications.\nVirtual private servers (VPS) are a separate resource, listed under `/servers`, not under `/apps`. Their ids are `VPS-{datacenter}-{uuid}`; pass them exactly as returned.\nNot every operation applies to every product. An operation a product does not offer, or one not yet offered for a particular kind of application, returns `501` with `details[].issue` `NOT_APPLICABLE`. A `403` means the caller may not perform an operation that is offered. Each operation's description states which products and applications it serves.\n\n## Async operations\n\nAny operation that takes time returns `202 Accepted` with a resource body and a `links[rel=self]` URL. The same URL is also returned in the `Location` response header. Poll that URL until the status field reaches a terminal state.\n\n## Correlation\n\nEvery response carries an `X-Request-Id` header. Include this value when reporting issues so the request can be traced end to end. Clients should send a W3C `traceparent` header on every request so the trace can be correlated across services.\n\n## Rate limiting\n\nA `429 Too Many Requests` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available.\n\n## Forward compatibility\n\nSeveral of the enumerations in this specification are expected to gain members as new products, environments and states come online. Where an enumeration's description says so, clients must not fail on a member they do not recognise — treat it as an unhandled value and continue.\n",
   "endpoints": [
     {
       "description": "Returns the current state of an application operation: a creation started by `POST /apps`, or a publish-state change started by `PUT /apps/{appId}/publish-state`. Use this as the poll target until `status` reaches `COMPLETED` or `FAILED`. On a `COMPLETED` creation, `app` carries the created application with `status: ACTIVE`. A publish-state operation carries no `app`; read `GET /apps/{appId}/publish-state` for the result.\n",
@@ -3822,6 +4023,494 @@
       "summary": "Attach a subscription to an application"
     },
     {
+      "description": "Returns the virtual private servers in the authenticated user's account, from every data center, in one call. Only servers that have been provisioned are listed. Each item carries `id`, `name` when available, `os`, `controlPanel`, `createdAt` and, when the plan has an end date, `expiresAt`. Read `GET /servers/{serverId}` for a server's status, image, plan and IP address: that request goes to the data center named in the id.\n\nThe list is paginated. Follow `links[rel=next].href` while it is present. The current implementation returns every server in one page.\n",
+      "method": "GET",
+      "operationId": "listServers",
+      "parameters": [
+        {
+          "description": "W3C Trace Context identifier for this request. Clients should send a `traceparent` on every request so the trace can be correlated across services. See https://www.w3.org/TR/trace-context/ for the format.\n",
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Opaque pagination cursor. Clients should navigate by following `links[rel=next].href` from the previous response rather than constructing URLs manually; this parameter is documented so that the endpoint's contract is discoverable.\n",
+          "in": "query",
+          "name": "pageToken",
+          "required": false,
+          "schema": {
+            "$ref": "#/$defs/Pagination_pageToken"
+          }
+        },
+        {
+          "description": "Maximum number of items to return.",
+          "in": "query",
+          "name": "pageSize",
+          "required": false,
+          "schema": {
+            "$ref": "#/$defs/Pagination_pageSize"
+          }
+        },
+        {
+          "description": "When `true`, populate `totalItems` in the response. This may impact response time on large collections.\n",
+          "in": "query",
+          "name": "totalRequired",
+          "required": false,
+          "schema": {
+            "$ref": "#/$defs/Pagination_totalRequired"
+          }
+        }
+      ],
+      "path": "/servers",
+      "responses": {
+        "200": {
+          "description": "The account's servers.",
+          "schema": {
+            "$ref": "#/$defs/PagedServers"
+          }
+        },
+        "400": {
+          "description": "The request body or parameters did not pass schema validation.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "401": {
+          "description": "Authentication credentials are missing or invalid. The response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle this status.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "403": {
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "429": {
+          "description": "Rate limit exceeded. A `429` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available on every `429`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "503": {
+          "description": "The service is temporarily unable to handle the request. Retry after a short delay. May include a `Retry-After` header hinting at when to retry. When a dependency the request needs could not be read, such as the plan limit behind `PUT /apps/{appId}/publish-state` or the plan check behind `POST /apps/{appId}/deployments`, `details[].issue` is `UPSTREAM_UNAVAILABLE`. For `MHWP` applications, `PATCH /apps/{appId}`, `DELETE /apps/{appId}` and `PUT /apps/{appId}/publish-state` also answer `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and `Retry-After: 5` while another write holds the application's lock.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        }
+      },
+      "scopes": [
+        "hosting.server:read"
+      ],
+      "summary": "List virtual private servers"
+    },
+    {
+      "description": "Returns one server with its name, status, image, plan and IP address, from the data center named in the server id. `404` with `details[].issue` `NOT_FOUND` when no such server exists in the authenticated user's account. `400` with `ACCOUNT_SUSPENDED` when the account is suspended.\n",
+      "method": "GET",
+      "operationId": "getServer",
+      "parameters": [
+        {
+          "description": "W3C Trace Context identifier for this request. Clients should send a `traceparent` on every request so the trace can be correlated across services. See https://www.w3.org/TR/trace-context/ for the format.\n",
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Server identifier in `VPS-{datacenter}-{uuid}` form, as returned by `GET /servers`. Example: `VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001`. The data center is part of the id, so pass it exactly as returned.\n",
+          "in": "path",
+          "name": "serverId",
+          "required": true,
+          "schema": {
+            "pattern": "^VPS-[a-z0-9]+-[0-9A-Fa-f-]+$",
+            "type": "string"
+          }
+        }
+      ],
+      "path": "/servers/{serverId}",
+      "responses": {
+        "200": {
+          "description": "Server details.",
+          "schema": {
+            "$ref": "#/$defs/Server"
+          }
+        },
+        "400": {
+          "description": "The account is suspended. `details[].issue` is `ACCOUNT_SUSPENDED`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "401": {
+          "description": "Authentication credentials are missing or invalid. The response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle this status.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "403": {
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "404": {
+          "description": "The requested resource does not exist.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "429": {
+          "description": "Rate limit exceeded. A `429` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available on every `429`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "503": {
+          "description": "The service is temporarily unable to handle the request. Retry after a short delay. May include a `Retry-After` header hinting at when to retry. When a dependency the request needs could not be read, such as the plan limit behind `PUT /apps/{appId}/publish-state` or the plan check behind `POST /apps/{appId}/deployments`, `details[].issue` is `UPSTREAM_UNAVAILABLE`. For `MHWP` applications, `PATCH /apps/{appId}`, `DELETE /apps/{appId}` and `PUT /apps/{appId}/publish-state` also answer `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and `Retry-After: 5` while another write holds the application's lock.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        }
+      },
+      "scopes": [
+        "hosting.server:read"
+      ],
+      "summary": "Get a virtual private server"
+    },
+    {
+      "description": "Returns the state of a start, stop or restart operation on this server, whether it was started through this API or elsewhere. Every operation ends in `COMPLETED` or `FAILED`; a `FAILED` operation carries the platform's failure state in `error.details[].issue`. `404` with `NOT_FOUND` when the id is not a start, stop or restart operation on this server.\n",
+      "method": "GET",
+      "operationId": "getServerOperation",
+      "parameters": [
+        {
+          "description": "W3C Trace Context identifier for this request. Clients should send a `traceparent` on every request so the trace can be correlated across services. See https://www.w3.org/TR/trace-context/ for the format.\n",
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Server identifier in `VPS-{datacenter}-{uuid}` form, as returned by `GET /servers`. Example: `VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001`. The data center is part of the id, so pass it exactly as returned.\n",
+          "in": "path",
+          "name": "serverId",
+          "required": true,
+          "schema": {
+            "pattern": "^VPS-[a-z0-9]+-[0-9A-Fa-f-]+$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "The operation identifier returned by a start, stop or restart on the same server.\n",
+          "in": "path",
+          "name": "operationId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "path": "/servers/{serverId}/operations/{operationId}",
+      "responses": {
+        "200": {
+          "description": "Operation details.",
+          "schema": {
+            "$ref": "#/$defs/ServerOperation"
+          }
+        },
+        "401": {
+          "description": "Authentication credentials are missing or invalid. The response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle this status.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "403": {
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "404": {
+          "description": "The requested resource does not exist.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "429": {
+          "description": "Rate limit exceeded. A `429` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available on every `429`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "503": {
+          "description": "The service is temporarily unable to handle the request. Retry after a short delay. May include a `Retry-After` header hinting at when to retry. When a dependency the request needs could not be read, such as the plan limit behind `PUT /apps/{appId}/publish-state` or the plan check behind `POST /apps/{appId}/deployments`, `details[].issue` is `UPSTREAM_UNAVAILABLE`. For `MHWP` applications, `PATCH /apps/{appId}`, `DELETE /apps/{appId}` and `PUT /apps/{appId}/publish-state` also answer `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and `Retry-After: 5` while another write holds the application's lock.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        }
+      },
+      "scopes": [
+        "hosting.server:read"
+      ],
+      "summary": "Get a server operation"
+    },
+    {
+      "description": "Restarts the server. It is offline for a short time. Returns `202 Accepted` with the operation to poll at `GET /servers/{serverId}/operations/{operationId}`. `409` with `details[].issue` `CONFLICTING_INCOMPLETE_ACTION` when another action is still running on the server, or `INVALID_STATUS` when the server is not running. `400` with `VM_SUSPENDED` or `ACCOUNT_SUSPENDED` when the server or the account is suspended. `403` with `ACTION_DISABLED` when the action is switched off; do not retry it. `404` with `NOT_FOUND` when no such server exists in the authenticated user's account.\n\nThis operation takes no `Idempotency-Key`. Repeating it while the first restart is still running returns `409`; repeating it after completion starts a new operation. If the response is lost, read `GET /servers/{serverId}` to see the server's state before retrying.\n",
+      "method": "POST",
+      "operationId": "createServerRestart",
+      "parameters": [
+        {
+          "description": "W3C Trace Context identifier for this request. Clients should send a `traceparent` on every request so the trace can be correlated across services. See https://www.w3.org/TR/trace-context/ for the format.\n",
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Server identifier in `VPS-{datacenter}-{uuid}` form, as returned by `GET /servers`. Example: `VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001`. The data center is part of the id, so pass it exactly as returned.\n",
+          "in": "path",
+          "name": "serverId",
+          "required": true,
+          "schema": {
+            "pattern": "^VPS-[a-z0-9]+-[0-9A-Fa-f-]+$",
+            "type": "string"
+          }
+        }
+      ],
+      "path": "/servers/{serverId}/restarts",
+      "responses": {
+        "202": {
+          "description": "Accepted. Poll `GET /servers/{serverId}/operations/{operationId}` until `status` is `COMPLETED` or `FAILED`.",
+          "schema": {
+            "$ref": "#/$defs/ServerOperation"
+          }
+        },
+        "400": {
+          "description": "The server or the account is suspended. `details[].issue` is `VM_SUSPENDED` or `ACCOUNT_SUSPENDED`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "401": {
+          "description": "Authentication credentials are missing or invalid. The response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle this status.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "403": {
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "404": {
+          "description": "The requested resource does not exist.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "409": {
+          "description": "The request conflicts with the current state of the resource.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "429": {
+          "description": "Rate limit exceeded. A `429` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available on every `429`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "503": {
+          "description": "The service is temporarily unable to handle the request. Retry after a short delay. May include a `Retry-After` header hinting at when to retry. When a dependency the request needs could not be read, such as the plan limit behind `PUT /apps/{appId}/publish-state` or the plan check behind `POST /apps/{appId}/deployments`, `details[].issue` is `UPSTREAM_UNAVAILABLE`. For `MHWP` applications, `PATCH /apps/{appId}`, `DELETE /apps/{appId}` and `PUT /apps/{appId}/publish-state` also answer `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and `Retry-After: 5` while another write holds the application's lock.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        }
+      },
+      "scopes": [
+        "hosting.server:execute"
+      ],
+      "summary": "Restart a virtual private server"
+    },
+    {
+      "description": "Powers the server on. Returns `202 Accepted` with the operation to poll at `GET /servers/{serverId}/operations/{operationId}`. `409` with `details[].issue` `CONFLICTING_INCOMPLETE_ACTION` when another action is still running on the server, or `INVALID_STATUS` when the server is not stopped. `400` with `VM_SUSPENDED` or `ACCOUNT_SUSPENDED` when the server or the account is suspended. `403` with `ACTION_DISABLED` when the action is switched off; do not retry it. `404` with `NOT_FOUND` when no such server exists in the authenticated user's account.\n\nThis operation takes no `Idempotency-Key`. Repeating it while the first start is still running returns `409`; repeating it after completion starts a new operation. If the response is lost, read `GET /servers/{serverId}` to see the server's state before retrying.\n",
+      "method": "POST",
+      "operationId": "createServerStart",
+      "parameters": [
+        {
+          "description": "W3C Trace Context identifier for this request. Clients should send a `traceparent` on every request so the trace can be correlated across services. See https://www.w3.org/TR/trace-context/ for the format.\n",
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Server identifier in `VPS-{datacenter}-{uuid}` form, as returned by `GET /servers`. Example: `VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001`. The data center is part of the id, so pass it exactly as returned.\n",
+          "in": "path",
+          "name": "serverId",
+          "required": true,
+          "schema": {
+            "pattern": "^VPS-[a-z0-9]+-[0-9A-Fa-f-]+$",
+            "type": "string"
+          }
+        }
+      ],
+      "path": "/servers/{serverId}/starts",
+      "responses": {
+        "202": {
+          "description": "Accepted. Poll `GET /servers/{serverId}/operations/{operationId}` until `status` is `COMPLETED` or `FAILED`.",
+          "schema": {
+            "$ref": "#/$defs/ServerOperation"
+          }
+        },
+        "400": {
+          "description": "The server or the account is suspended. `details[].issue` is `VM_SUSPENDED` or `ACCOUNT_SUSPENDED`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "401": {
+          "description": "Authentication credentials are missing or invalid. The response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle this status.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "403": {
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "404": {
+          "description": "The requested resource does not exist.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "409": {
+          "description": "The request conflicts with the current state of the resource.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "429": {
+          "description": "Rate limit exceeded. A `429` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available on every `429`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "503": {
+          "description": "The service is temporarily unable to handle the request. Retry after a short delay. May include a `Retry-After` header hinting at when to retry. When a dependency the request needs could not be read, such as the plan limit behind `PUT /apps/{appId}/publish-state` or the plan check behind `POST /apps/{appId}/deployments`, `details[].issue` is `UPSTREAM_UNAVAILABLE`. For `MHWP` applications, `PATCH /apps/{appId}`, `DELETE /apps/{appId}` and `PUT /apps/{appId}/publish-state` also answer `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and `Retry-After: 5` while another write holds the application's lock.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        }
+      },
+      "scopes": [
+        "hosting.server:execute"
+      ],
+      "summary": "Start a virtual private server"
+    },
+    {
+      "description": "Powers the server off. The server, and everything running on it, is offline until it is started again. Returns `202 Accepted` with the operation to poll at `GET /servers/{serverId}/operations/{operationId}`. `409` with `details[].issue` `CONFLICTING_INCOMPLETE_ACTION` when another action is still running on the server. `400` with `ACCOUNT_SUSPENDED` when the account is suspended. `403` with `ACTION_DISABLED` when the action is switched off; do not retry it. `404` with `NOT_FOUND` when no such server exists in the authenticated user's account.\n\nThis operation takes no `Idempotency-Key`. Repeating it while the first stop is still running returns `409`; repeating it after completion starts a new operation. If the response is lost, read `GET /servers/{serverId}` to see the server's state before retrying.\n",
+      "method": "POST",
+      "operationId": "createServerStop",
+      "parameters": [
+        {
+          "description": "W3C Trace Context identifier for this request. Clients should send a `traceparent` on every request so the trace can be correlated across services. See https://www.w3.org/TR/trace-context/ for the format.\n",
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Server identifier in `VPS-{datacenter}-{uuid}` form, as returned by `GET /servers`. Example: `VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001`. The data center is part of the id, so pass it exactly as returned.\n",
+          "in": "path",
+          "name": "serverId",
+          "required": true,
+          "schema": {
+            "pattern": "^VPS-[a-z0-9]+-[0-9A-Fa-f-]+$",
+            "type": "string"
+          }
+        }
+      ],
+      "path": "/servers/{serverId}/stops",
+      "responses": {
+        "202": {
+          "description": "Accepted. Poll `GET /servers/{serverId}/operations/{operationId}` until `status` is `COMPLETED` or `FAILED`.",
+          "schema": {
+            "$ref": "#/$defs/ServerOperation"
+          }
+        },
+        "400": {
+          "description": "The account is suspended. `details[].issue` is `ACCOUNT_SUSPENDED`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "401": {
+          "description": "Authentication credentials are missing or invalid. The response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle this status.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "403": {
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "404": {
+          "description": "The requested resource does not exist.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "409": {
+          "description": "The request conflicts with the current state of the resource.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "429": {
+          "description": "Rate limit exceeded. A `429` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available on every `429`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "503": {
+          "description": "The service is temporarily unable to handle the request. Retry after a short delay. May include a `Retry-After` header hinting at when to retry. When a dependency the request needs could not be read, such as the plan limit behind `PUT /apps/{appId}/publish-state` or the plan check behind `POST /apps/{appId}/deployments`, `details[].issue` is `UPSTREAM_UNAVAILABLE`. For `MHWP` applications, `PATCH /apps/{appId}`, `DELETE /apps/{appId}` and `PUT /apps/{appId}/publish-state` also answer `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and `Retry-After: 5` while another write holds the application's lock.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        }
+      },
+      "scopes": [
+        "hosting.server:execute"
+      ],
+      "summary": "Stop a virtual private server"
+    },
+    {
       "description": "Returns hosting subscriptions for the authenticated user, including slot usage. Use this to find a `subscriptionId` when attaching a subscription to an application. `hostingProduct` is required. Cross-product listing will be supported in a future version.\n\nThe parameter has three outcomes. Omitting it, or sending a value outside `HostingProduct`, returns `400` with `details[].issue` `VALIDATION_FAILED`. Sending a product the enum admits but this deployment does not serve returns `501` with `details[].issue` `NOT_APPLICABLE` — never `400`. Sending a product this deployment serves returns `200`.\n",
       "method": "GET",
       "operationId": "listSubscriptions",
@@ -3899,5 +4588,5 @@
   ],
   "name": "hosting",
   "title": "Hosted Application Lifecycle Management API",
-  "version": "1.2.4"
+  "version": "1.3.0"
 }

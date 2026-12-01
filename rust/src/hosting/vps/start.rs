@@ -1,6 +1,7 @@
 use cli_engine::{CommandSpec, RuntimeCommandSpec, Tier};
 
 use super::power::{Power, run};
+use crate::hosting::common::HostingServerOperation;
 use crate::scopes::{HOSTING_SERVER_EXECUTE as SERVER_EXECUTE, HOSTING_SERVER_READ as SERVER_READ};
 
 #[derive(Debug, Clone, clap::Args)]
@@ -25,7 +26,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_system("hosting")
             .with_tier(Tier::Mutate)
             .mutates(true)
-            .with_scopes(&[SERVER_EXECUTE, SERVER_READ]),
+            .with_scopes(&[SERVER_EXECUTE, SERVER_READ])
+            .with_default_fields("operationId,type,status,createdAt,completedAt")
+            .with_output_schema::<HostingServerOperation>(),
         |ctx, args: StartArgs| async move {
             run(&ctx, Power::Start, args.server_id, true, args.no_wait).await
         },
