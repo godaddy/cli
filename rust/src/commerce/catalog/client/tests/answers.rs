@@ -300,3 +300,120 @@ async fn list_with_body_and_cursor(
         .list_products(10, after, None)
         .await
 }
+
+// --- variants -------------------------------------------------------------
+
+fn variant_node() -> Value {
+    json!({
+        "id": "v-1", "name": "tee-m", "label": "Tee M", "code": "TEE-M", "status": "ACTIVE",
+        "description": null, "weight": null, "unitOfWeight": null, "disableShipping": null,
+        "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
+        "archivedAt": null
+    })
+}
+
+fn variants_with(edges: Value, page_info: Value) -> Value {
+    json!({ "data": { "skuGroup": { "id": "p-1", "skus": {
+        "totalCount": 1, "pageInfo": page_info, "edges": edges
+    } } } })
+}
+
+async fn list_variants_with_body(
+    body: Value,
+    after: Option<&str>,
+) -> Result<Option<variant_list::VariantListSkuGroup>> {
+    let server = MockServer::start_async().await;
+    server
+        .mock_async(|when, then| {
+            when.method(POST);
+            then.status(200).json_body(body);
+        })
+        .await;
+    client_for(&server, STORE_ID)
+        .list_variants("p-1", 10, after, None)
+        .await
+}
+
+/// The same checks as a list of products: a next page has to be reachable, and
+/// every variant listed has to be described.
+#[tokio::test]
+async fn a_variant_page_that_does_not_add_up_is_a_failure() {
+    for (label, body, wanted) in [
+        (
+            "a next page with no cursor",
+            variants_with(
+                json!([{ "node": variant_node() }]),
+                json!({ "hasNextPage": true, "endCursor": "  " }),
+            ),
+            "gave no way to reach it",
+        ),
+        (
+            "a null edge",
+            variants_with(
+                json!([null]),
+                json!({ "hasNextPage": false, "endCursor": null }),
+            ),
+            "listed a variant without describing it",
+        ),
+        (
+            "an edge with no node",
+            variants_with(
+                json!([{ "node": null }]),
+                json!({ "hasNextPage": false, "endCursor": null }),
+            ),
+            "listed a variant without describing it",
+        ),
+    ] {
+        let error = list_variants_with_body(body, None)
+            .await
+            .expect_err("a page that does not add up is a failure");
+
+        assert_eq!(code_of(&error), codes::UNEXPECTED_ERROR, "{label}");
+        assert!(
+            text_of(&error).contains(wanted),
+            "{label}: {}",
+            text_of(&error)
+        );
+    }
+}
+
+/// An answer that has no `skuGroup` at all is not an answer to the query; a
+/// `skuGroup` that is `null` is a product the store does not have.
+#[tokio::test]
+async fn a_variant_answer_without_the_requested_field_is_malformed_and_null_is_a_missing_product() {
+    let error = list_variants_with_body(json!({ "data": {} }), None)
+        .await
+        .expect_err("not an answer");
+    assert_eq!(code_of(&error), codes::UNEXPECTED_ERROR);
+
+    let missing = list_variants_with_body(json!({ "data": { "skuGroup": null } }), None)
+        .await
+        .expect("a missing product is not a failure");
+    assert!(missing.is_none());
+}
+
+/// A refused cursor is the person's `--continue` token, and only when the request
+/// carried one.
+#[tokio::test]
+async fn a_refused_variant_cursor_is_a_bad_continue_token_only_when_one_was_sent() {
+    let refused = json!({ "errors": [{
+        "message": "Invalid cursor format: x",
+        "extensions": { "code": "BAD_REQUEST" }
+    }], "data": null });
+
+    let with = list_variants_with_body(refused.clone(), Some("x"))
+        .await
+        .expect_err("refused");
+    assert_eq!(code_of(&with), codes::VALIDATION_ERROR);
+    assert!(text_of(&with).contains("--continue"), "{}", text_of(&with));
+
+    let without = list_variants_with_body(refused, None)
+        .await
+        .expect_err("refused");
+    assert_eq!(code_of(&without), codes::UNEXPECTED_ERROR);
+    assert!(
+        !text_of(&without).contains("--continue"),
+        "{}",
+        text_of(&without)
+    );
+}

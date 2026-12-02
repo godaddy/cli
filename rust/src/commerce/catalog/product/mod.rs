@@ -8,6 +8,7 @@ mod list;
 mod output;
 mod result;
 mod update;
+mod variant;
 
 use cli_engine::{GroupSpec, RuntimeGroupSpec};
 
@@ -23,6 +24,7 @@ pub(super) fn group() -> RuntimeGroupSpec {
     .with_command(create::command())
     .with_command(update::command())
     .with_command(archive::command())
+    .with_group(variant::group())
 }
 
 #[cfg(test)]
