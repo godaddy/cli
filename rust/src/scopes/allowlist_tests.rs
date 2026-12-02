@@ -22,7 +22,7 @@ use reqwest::{header::LOCATION, redirect::Policy};
 use url::Url;
 
 use super::{DIRECTIVES, SCOPE_REGISTRY};
-use crate::environments::{self, test_support::ENV_LOCK};
+use crate::environments;
 
 /// The built-in environments that ship a compiled-in OAuth client. Each client
 /// keeps its own allow-list, so a scope has to be registered on both.
@@ -46,8 +46,11 @@ const UNREGISTERED_SCOPE: &str = "gddy-allowlist-check.nonexistent:read";
 enum Verdict {
     /// Redirected on to sign-in, meaning the scope passed validation.
     Allowed,
-    /// Redirected back to the client with an OAuth error.
-    Rejected(String),
+    /// Redirected back to the client with an OAuth error. `error` is the
+    /// standard code (`invalid_scope`, `invalid_client`, ...), kept apart from
+    /// the description so a caller can tell a scope rejection from any other
+    /// failure.
+    Rejected { error: String, description: String },
 }
 
 async fn probe(
@@ -91,13 +94,13 @@ async fn probe(
     }
     let query: std::collections::HashMap<_, _> = target.query_pairs().collect();
     match query.get("error") {
-        Some(error) => {
-            let description = query
+        Some(error) => Ok(Verdict::Rejected {
+            error: error.to_string(),
+            description: query
                 .get("error_description")
-                .map(|d| format!(" ({d})"))
-                .unwrap_or_default();
-            Ok(Verdict::Rejected(format!("{error}{description}")))
-        }
+                .map(|d| d.to_string())
+                .unwrap_or_default(),
+        }),
         None => Err(format!("callback redirect without an error: {location}")),
     }
 }
@@ -107,10 +110,6 @@ async fn probe(
 #[tokio::test]
 #[ignore = "calls the real authorization servers; run with `-- --ignored`"]
 async fn every_registered_scope_is_allowlisted_on_the_oauth_clients() {
-    let _lock = ENV_LOCK.lock().await;
-    // A developer's own override would send the probes to a different server.
-    let _auth_url = environments::test_support::EnvGuard::unset("GDDY_AUTH_URL");
-
     let http = reqwest::Client::builder()
         .redirect(Policy::none())
         .timeout(Duration::from_secs(30))
@@ -119,10 +118,12 @@ async fn every_registered_scope_is_allowlisted_on_the_oauth_clients() {
 
     let mut failures = Vec::new();
     for env in ENVS {
-        let config = environments::resolve(env).expect("built-in environment resolves");
+        let config = environments::resolve_builtin(env).expect("built-in environment resolves");
 
         // Control: if the server accepts a scope that can't exist, it isn't
-        // validating, and the "allowed" results below would mean nothing.
+        // validating, and the "allowed" results below would mean nothing. It
+        // must be `invalid_scope` specifically: another error (`invalid_client`,
+        // `server_error`, ...) says nothing about scope validation.
         let control = probe(
             &http,
             &config.auth_url,
@@ -131,9 +132,9 @@ async fn every_registered_scope_is_allowlisted_on_the_oauth_clients() {
         )
         .await;
         assert!(
-            matches!(control, Ok(Verdict::Rejected(_))),
-            "[{env}] expected {UNREGISTERED_SCOPE:?} to be rejected, so this check can't tell \
-             allowed from disallowed scopes; got {control:?}"
+            matches!(&control, Ok(Verdict::Rejected { error, .. }) if error == "invalid_scope"),
+            "[{env}] expected {UNREGISTERED_SCOPE:?} to be rejected with `invalid_scope`, so this \
+             check can't tell allowed from disallowed scopes; got {control:?}"
         );
 
         for info in SCOPE_REGISTRY {
@@ -146,8 +147,11 @@ async fn every_registered_scope_is_allowlisted_on_the_oauth_clients() {
             };
             match probe(&http, &config.auth_url, &config.client_id, info.scope).await {
                 Ok(Verdict::Allowed) => {}
-                Ok(Verdict::Rejected(why)) => {
-                    failures.push(format!("[{env}] {kind} scope {:?}: {why}", info.scope));
+                Ok(Verdict::Rejected { error, description }) => {
+                    failures.push(format!(
+                        "[{env}] {kind} scope {:?}: {error} ({description})",
+                        info.scope
+                    ));
                 }
                 Err(err) => failures.push(format!(
                     "[{env}] {kind} scope {:?}: could not be checked: {err}",
@@ -172,9 +176,6 @@ async fn every_registered_scope_is_allowlisted_on_the_oauth_clients() {
 #[tokio::test]
 #[ignore = "calls the real authorization servers; run with `-- --ignored`"]
 async fn the_combined_login_request_is_accepted_on_the_oauth_clients() {
-    let _lock = ENV_LOCK.lock().await;
-    let _auth_url = environments::test_support::EnvGuard::unset("GDDY_AUTH_URL");
-
     let http = reqwest::Client::builder()
         .redirect(Policy::none())
         .timeout(Duration::from_secs(30))
@@ -183,7 +184,7 @@ async fn the_combined_login_request_is_accepted_on_the_oauth_clients() {
 
     let combined = super::DEFAULT_OAUTH_SCOPES.join(" ");
     for env in ENVS {
-        let config = environments::resolve(env).expect("built-in environment resolves");
+        let config = environments::resolve_builtin(env).expect("built-in environment resolves");
         let verdict = probe(&http, &config.auth_url, &config.client_id, &combined).await;
         assert_eq!(
             verdict,
