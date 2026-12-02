@@ -121,9 +121,10 @@ impl CatalogClient {
     /// missing. No part of a response body reaches an error, and neither does the
     /// text of an `errors` entry: see [`graphql_error`].
     ///
-    /// `fields` are the root fields the operation selects. A server answers with
-    /// an entry for each, `null` when there is nothing, so one that is absent
-    /// means the answer is not an answer to this query. Without that check a
+    /// `fields` are the root fields the operation selects, and any nullable field
+    /// below one whose absence would read as "nothing there" (see [`answers`]). A
+    /// server answers with an entry for each, `null` when there is nothing, so one
+    /// that is absent means the answer is not an answer to this query. Without that check a
     /// `data` that is empty, or holds something else, reads as "no results", and
     /// a broken response would look like an empty catalog.
     async fn send<Q: GraphQLQuery>(
@@ -264,7 +265,7 @@ impl CatalogClient {
                         in_: Some(values.to_vec()),
                     }),
                 },
-                &["skuGroups"],
+                &["skuGroups.edges"],
                 if after.is_some() {
                     bad_continue_token
                 } else {
@@ -317,7 +318,7 @@ impl CatalogClient {
                         in_: Some(values.to_vec()),
                     }),
                 },
-                &["skuGroup"],
+                &["skuGroup.skus.edges"],
                 if after.is_some() {
                     bad_continue_token
                 } else {
@@ -531,12 +532,34 @@ fn is_plain(text: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
 }
 
-/// Whether `data` has an entry for every root field in `fields`. A server
-/// answers with one for each field a query selects, `null` when there is nothing,
-/// so a missing one means the answer is not an answer to the query.
-fn answers(data: &Value, fields: &[&str]) -> bool {
-    data.as_object()
-        .is_some_and(|data| fields.iter().all(|field| data.contains_key(*field)))
+/// Whether `data` has an entry for every path in `paths`, each a field name or
+/// dotted names for one inside it (`skuGroup.skus`). A path needs every name along
+/// it, so it stands for its own prefixes too. A server answers with an entry for
+/// each field a query selects, `null` when there is nothing, so a missing one
+/// means the answer is not an answer to the query.
+///
+/// A path is followed through objects and stops, satisfied, at a `null`: a product
+/// that is not there has no variants to be missing. An entry that is absent from
+/// an object that is there is what fails, since a nullable field that was left out
+/// reads the same as one that is empty, and an empty page ends a walk.
+fn answers(data: &Value, paths: &[&str]) -> bool {
+    // The answer itself has to be an object: only something below a root field can
+    // be `null` and still count.
+    data.is_object()
+        && paths.iter().all(|path| {
+            let mut current = data;
+            for name in path.split('.') {
+                match current {
+                    Value::Null => return true,
+                    Value::Object(members) => match members.get(name) {
+                        Some(next) => current = next,
+                        None => return false,
+                    },
+                    _ => return false,
+                }
+            }
+            true
+        })
 }
 
 /// The error for a request the subgraph says it cannot act on, when nothing in

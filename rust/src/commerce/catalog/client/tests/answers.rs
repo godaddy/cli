@@ -185,6 +185,17 @@ fn an_answer_has_to_contain_every_field_that_was_asked_for() {
         (json!(null), vec!["a"], false),
         (json!([1]), vec!["a"], false),
         (json!({ "a": 1 }), vec![], true),
+        // a path goes below a root field: a missing member is a failure, `null`
+        // (nothing there) is not, and something that is not an object cannot have one
+        (json!({ "a": { "b": 1 } }), vec!["a", "a.b"], true),
+        (json!({ "a": { "b": null } }), vec!["a", "a.b"], true),
+        (json!({ "a": { "b": { "c": null } } }), vec!["a.b.c"], true),
+        (json!({ "a": null }), vec!["a", "a.b"], true),
+        (json!({ "a": {} }), vec!["a", "a.b"], false),
+        (json!({ "a": { "b": {} } }), vec!["a.b.c"], false),
+        (json!({ "a": 1 }), vec!["a.b"], false),
+        (json!({ "a": [] }), vec!["a.b"], false),
+        (json!(null), vec![], false),
     ] {
         assert_eq!(answers(&data, &fields), expected, "{data} {fields:?}");
     }
@@ -416,4 +427,81 @@ async fn a_refused_variant_cursor_is_a_bad_continue_token_only_when_one_was_sent
         "{}",
         text_of(&without)
     );
+}
+
+// --- fields that are nullable but whose absence ends a walk ---------------
+
+/// A nullable field that was left out reads the same as one that is empty, and an
+/// empty page ends a walk: a product whose `skus` is missing would list as having
+/// no variants, and a page whose `edges` is missing would end the list early. Each
+/// is refused, while an explicit `null` (nothing there) is still accepted.
+#[tokio::test]
+async fn a_missing_nested_field_is_refused_and_an_explicit_null_is_not() {
+    for (label, body) in [
+        (
+            "skuGroup without skus",
+            json!({ "data": { "skuGroup": { "id": "p-1" } } }),
+        ),
+        (
+            "skus without edges",
+            json!({ "data": { "skuGroup": { "id": "p-1", "skus": {
+                "totalCount": 3, "pageInfo": { "hasNextPage": true, "endCursor": "c1" }
+            } } } }),
+        ),
+    ] {
+        let error = list_variants_with_body(body, None)
+            .await
+            .expect_err("an incomplete answer is a failure");
+
+        assert_eq!(code_of(&error), codes::UNEXPECTED_ERROR, "{label}");
+        assert!(
+            text_of(&error).contains("did not contain what was asked for"),
+            "{label}: {}",
+            text_of(&error)
+        );
+    }
+
+    for (label, body) in [
+        (
+            "skus null",
+            json!({ "data": { "skuGroup": { "id": "p-1", "skus": null } } }),
+        ),
+        (
+            "edges null",
+            json!({ "data": { "skuGroup": { "id": "p-1", "skus": {
+                "totalCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null },
+                "edges": null
+            } } } }),
+        ),
+        ("skuGroup null", json!({ "data": { "skuGroup": null } })),
+    ] {
+        let answered = list_variants_with_body(body, None).await;
+
+        assert!(answered.is_ok(), "{label} was refused");
+    }
+}
+
+/// The same for a list of products: a `skuGroups` with no `edges` is not an empty
+/// page.
+#[tokio::test]
+async fn a_product_page_without_edges_is_refused_and_null_edges_is_not() {
+    let missing = list_with_body(json!({ "data": { "skuGroups": {
+        "totalCount": 3, "pageInfo": { "hasNextPage": true, "endCursor": "c1" }
+    } } }))
+    .await
+    .expect_err("an incomplete answer is a failure");
+    assert_eq!(code_of(&missing), codes::UNEXPECTED_ERROR);
+    assert!(
+        text_of(&missing).contains("did not contain what was asked for"),
+        "{}",
+        text_of(&missing)
+    );
+
+    let explicit = list_with_body(json!({ "data": { "skuGroups": {
+        "totalCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "edges": null
+    } } }))
+    .await
+    .expect("an explicit null is nothing there");
+    assert!(explicit.is_some());
 }
