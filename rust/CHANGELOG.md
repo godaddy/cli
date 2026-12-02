@@ -1,5 +1,97 @@
 # Changelog
 
+## [0.3.2](https://github.com/godaddy/cli/compare/v0.3.1...v0.3.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **dns:** look up SRV and TLSA write conflicts at the composed owner ([#431](https://github.com/godaddy/cli/issues/431)) ([e9d7ea6](https://github.com/godaddy/cli/commit/e9d7ea69c8f0eb03bf0fc2b1f939fcfe946a0242))
+
+## [0.3.1](https://github.com/godaddy/cli/compare/v0.3.0...v0.3.1) (2026-11-30)
+
+
+### Features
+
+* **domain-connect:** add template init, validate and submit commands ([#404](https://github.com/godaddy/cli/issues/404)) ([0535092](https://github.com/godaddy/cli/commit/053509298c68c44812d63fd9feb77a11b12a0429))
+
+
+### Documentation
+
+* **hosting:** distinguish Web Hosting from Airo in --help and the gddy skill ([#429](https://github.com/godaddy/cli/issues/429)) ([33419d7](https://github.com/godaddy/cli/commit/33419d7f6f485cd8990a819af03b4e4a22936a4a))
+
+
+### Miscellaneous
+
+* **commerce:** add the generated commerce-client crate and spec pipeline ([#403](https://github.com/godaddy/cli/issues/403)) ([99f2f1b](https://github.com/godaddy/cli/commit/99f2f1b2682cc1520f7ee39ef2b647e4f8669bc0))
+* **commerce:** add the per-environment store selection and store id resolution ([#411](https://github.com/godaddy/cli/issues/411)) ([1ab1f0a](https://github.com/godaddy/cli/commit/1ab1f0aaf6dbc14e0da514450fbe2c24454e1706))
+* **commerce:** add the v1 store read to the generated client ([#418](https://github.com/godaddy/cli/issues/418)) ([5f49431](https://github.com/godaddy/cli/commit/5f49431d28f2061b24703e384319dc54290642c2))
+* **commerce:** vendor the catalog-products GraphQL schema without deprecated nodes ([#407](https://github.com/godaddy/cli/issues/407)) ([5fe02c9](https://github.com/godaddy/cli/commit/5fe02c9ee1937f7f088674e5d2b1c559afa76868))
+
+## [0.3.0](https://github.com/godaddy/cli/compare/v0.2.42...v0.3.0) (2026-11-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **dns:** make dry runs and real writes report the same records ([#383](https://github.com/godaddy/cli/issues/383))
+
+### Features
+
+* **dns:** add `dns export` and `dns import` ([#408](https://github.com/godaddy/cli/issues/408)) ([53f9d47](https://github.com/godaddy/cli/commit/53f9d47dda3b38e9ff33fe1ec2cd6d1abf982bee))
+* **dns:** let add and set take a different priority, tag or port for each --data value ([#386](https://github.com/godaddy/cli/issues/386)) ([9db0bba](https://github.com/godaddy/cli/commit/9db0bbafbe1cbf57b6a3e60ee1ccb34b6c2c9f9b))
+* **hosting:** support Node.js apps hosted on Airo App Builder ([#419](https://github.com/godaddy/cli/issues/419)) ([94e7e1f](https://github.com/godaddy/cli/commit/94e7e1fe82dabf1b6b9c1bb8558a28a941b41868))
+
+
+### Bug Fixes
+
+* **dns:** make dry runs and real writes report the same records ([#383](https://github.com/godaddy/cli/issues/383)) ([53172c0](https://github.com/godaddy/cli/commit/53172c01ca17792f59087e0338bd61e8986fc487))
+* **dns:** report DNS failures with stable error codes and reject flags a record type ignores ([#395](https://github.com/godaddy/cli/issues/395)) ([b1c673c](https://github.com/godaddy/cli/commit/b1c673ce5e89d650f1f4901a8c3dcd0b05d58d62))
+
+
+### Documentation
+
+* **api:** split the GraphQL commands into their own guide ([#401](https://github.com/godaddy/cli/issues/401)) ([84d94f7](https://github.com/godaddy/cli/commit/84d94f780f8cf7582b3b5ce9c19ce8f341f36c49))
+* **platform:** rework gotchas and validation sections of the settings guide ([#414](https://github.com/godaddy/cli/issues/414)) ([0e5db36](https://github.com/godaddy/cli/commit/0e5db3630596a7b93409b02b66dd4e47c5488a1b))
+
+## [0.2.42](https://github.com/godaddy/cli/compare/v0.2.41...v0.2.42) (2026-11-23)
+
+
+### Features
+
+* **update:** add an upgrades guide and suggest it after a breaking update ([#400](https://github.com/godaddy/cli/issues/400)) ([5f0feee](https://github.com/godaddy/cli/commit/5f0feee9d4ebc40629873a37245f5377e1e98dee))
+
+
+### Bug Fixes
+
+* **deps:** bump url to 2.5.9 to resolve RUSTSEC-2026-0592 ([#413](https://github.com/godaddy/cli/issues/413)) ([23bfab3](https://github.com/godaddy/cli/commit/23bfab34ed20f88b41da9930f33522499d7a0bb6))
+
+
+### Documentation
+
+* align the merged guides with the new guide patterns ([#397](https://github.com/godaddy/cli/issues/397)) ([cdb8c44](https://github.com/godaddy/cli/commit/cdb8c4443f84e724bb7ce9546f36cfa6dea101a1))
+* **api:** fix style findings in the API explorer guide ([#392](https://github.com/godaddy/cli/issues/392)) ([ecefb42](https://github.com/godaddy/cli/commit/ecefb424ada8d7f5a291924e41c4ff8902e2dcef))
+* **hosting:** fix style findings in the hosting guides ([#390](https://github.com/godaddy/cli/issues/390)) ([e4aa782](https://github.com/godaddy/cli/commit/e4aa782749baf4e1d15ee3a26761a02d7531ee77))
+* **platform:** fix style findings in the platform guides ([#393](https://github.com/godaddy/cli/issues/393)) ([5597f4b](https://github.com/godaddy/cli/commit/5597f4bca450c22c91f867a2ac58b47e59b88508))
+
+## [0.2.41](https://github.com/godaddy/cli/compare/v0.2.40...v0.2.41) (2026-11-20)
+
+
+### Features
+
+* **hosting:** release Managed WordPress by removing the hosting-mhwp flag ([#402](https://github.com/godaddy/cli/issues/402)) ([cd6a5c5](https://github.com/godaddy/cli/commit/cd6a5c5612be5e31cbf304b0296926b18c34561f))
+
+
+### Documentation
+
+* **domain:** fix style findings in the domain guides ([#391](https://github.com/godaddy/cli/issues/391)) ([dbfaa81](https://github.com/godaddy/cli/commit/dbfaa81090f0c328e542301307b5ce8993b3d8ff))
+
+## [0.2.40](https://github.com/godaddy/cli/compare/v0.2.39...v0.2.40) (2026-11-19)
+
+
+### Features
+
+* **dns:** show priority, port, service and protocol in listings, delete previews and set results ([#379](https://github.com/godaddy/cli/issues/379)) ([e6a7346](https://github.com/godaddy/cli/commit/e6a7346c403654964e6218626893de04093e603b))
+* **platform-app:** set an application's distribution type on init and update ([#372](https://github.com/godaddy/cli/issues/372)) ([44a23dd](https://github.com/godaddy/cli/commit/44a23ddf9119cd21a8625451623c0c550c9d177f))
+
 ## [0.2.39](https://github.com/godaddy/cli/compare/v0.2.38...v0.2.39) (2026-11-18)
 
 

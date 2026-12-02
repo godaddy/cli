@@ -73,9 +73,9 @@ gddy dns set example.com --type TXT --name @ --data "v=spf1 -all"
 gddy dns delete example.com --type A --name www
 ```
 
-`add` appends a new record; `set` replaces every record matching that type+name; `delete` removes every record matching that type+name. Type-specific requirements: `MX`/`SRV` need `--priority`; `SRV` also needs `--port`, `--weight`, `--protocol`, `--service`; `CAA` requires `--tag` (`--flag` is optional).
+`add` appends a new record; `set` replaces every record matching that type+name; `delete` removes every record matching that type+name. Type-specific requirements: `MX`/`SRV` need `--priority`; `SRV` also needs `--port`, `--weight`, `--protocol`, `--service`; `CAA` requires `--tag` (`--flag` is optional). To write records that differ, such as MX records at different priorities, repeat the per-record flag once per `--data` value (`--data a --priority 1 --data b --priority 5`); a flag given once applies to all of them. Use `set` to converge on exactly that set.
 
-`set` and `delete` are destructive. Run with `--dry-run` first and show the user what would change before applying it for real.
+To see what the `add`, `set` and `delete` commands will change, add the `--dry-run` flag. This will validate the command and list the modifications. `add --dry-run` also flags values already in the zone that the API would refuse (duplicates, CNAME conflicts). A preview doesn't guarantee the API will accept the write, so check the real result.
 
 ## Payment Methods
 
@@ -87,9 +87,20 @@ Run `gddy guide hosting` to see the hosting products and which guide covers each
 
 ### Node.js Hosting
 
-Run `gddy guide hosting-nodejs` for a walkthrough of deploying a Node.js app. Publishing needs the app attached to a Web Hosting plan the customer owns. If the user wants to buy Node.js Hosting, or has no plan with a free slot, see "Buy a plan" in that guide. It starts with `gddy shopping catalog search --category webHosting`.
+Run `gddy guide hosting-nodejs` for a walkthrough of deploying a Node.js app.
+
+A Node.js app runs on one of two products, and that choice decides what the deploy flow looks like. Before publishing, check `hostingProduct` with `gddy hosting app get --app-id <app-id>`:
+
+- `WEB_HOSTING` (Web Hosting) — the app must be attached to a Web Hosting plan the customer owns before its first publish (`gddy hosting subscription attach`). Check for an open slot on an existing plan before suggesting a purchase. If the user wants to buy Node.js Hosting, or has no plan with a free slot, see "Buy a plan" in the guide. It starts with `gddy shopping catalog search --category webHosting`.
+- `AIRO` (Airo App Builder) — the app uses the customer's Airo App Builder plan. Do not attach a subscription and do not buy a Web Hosting plan; `subscription get`/`attach` fail on these apps.
+
+Without `--hosting-product` on `gddy hosting app create`, GoDaddy picks the product for the account, so you can't assume which one a given app is on until you read it back.
 
 Use the `hosting app restart` command after creating, updating or deleting an application's secrets.
+
+### Managed WordPress
+
+Run `gddy guide hosting-wordpress` for a walkthrough of creating a WordPress site (`--app-type MHWP`).
 
 ## Global flags
 

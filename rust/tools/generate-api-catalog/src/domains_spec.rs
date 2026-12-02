@@ -12,6 +12,8 @@ use std::{
 use anyhow::{Context, Result};
 use serde_json::{Map, Value};
 
+use crate::spec_normalize::{keep_only_json_content, prune_unreferenced_schemas, rewrite_refs};
+
 const V1_OPENAPI_URL: &str = "https://developer.godaddy.com/openapi/domains-v1.json";
 const HOST: &str = "https://api.godaddy.com";
 const USER_AGENT: &str = "godaddy-cli-api-catalog-generator";
@@ -48,10 +50,12 @@ const V1_RETAINED_OPS: &[(&str, &str)] = &[("/v1/domains/agreements", "agreement
 /// `domains.domain-lifecycle-specification` v3 OpenAPI doc — dereferenced
 /// with `common_types` the same way the catalog processing dereferences it,
 /// since it spans multiple files) merged with a freshly-pulled, trimmed copy
-/// of the v1 spec. Set `SKIP_DOMAINS_REFRESH` to leave `out_path` untouched
-/// (useful for local iteration without a network dependency).
+/// of the v1 spec and the Domain Connect Templates operations from
+/// `domain_connect_spec_path`. Set `SKIP_DOMAINS_REFRESH` to leave `out_path`
+/// untouched (useful for local iteration without a network dependency).
 pub(crate) fn refresh(
     v3_spec_path: &Path,
+    domain_connect_spec_path: &Path,
     common_types: Option<&Path>,
     out_path: &Path,
 ) -> Result<()> {
@@ -82,9 +86,11 @@ pub(crate) fn refresh(
         }
     };
 
-    let mut v3 = load_v3(v3_spec_path, common_types)?;
+    let mut v3 = load_dereferenced(v3_spec_path, common_types)?;
 
     merge(&mut v3, v1)?;
+    crate::domain_connect_spec::merge_into(&mut v3, domain_connect_spec_path, common_types)?;
+    prune_unreferenced_schemas(&mut v3);
 
     let json = serde_json::to_string_pretty(&v3).context("failed to serialize merged spec")?;
     if let Some(parent) = out_path.parent() {
@@ -101,7 +107,7 @@ pub(crate) fn refresh(
 // v3: dereference (spans multiple files) and flatten into components.schemas
 // ---------------------------------------------------------------------------
 
-/// Loads and fully dereferences the v3 spec via the catalog's own
+/// Loads and fully dereferences a spec via the catalog's own
 /// dereferencer (it spans multiple files — external `$ref`s into sibling
 /// `models`/`enums`/`common-types` directories, unlike the old vendored,
 /// pre-bundled `swagger_domains.v3.yaml` this replaced), then flattens the
@@ -110,9 +116,9 @@ pub(crate) fn refresh(
 /// shape `merge` and progenitor expect. Any other `components.*` sections
 /// the spec already declares (parameters, responses, ...) are left as-is;
 /// `should_lift_to_defs` only ever lifts `schemas`/`definitions` refs.
-fn load_v3(spec_path: &Path, common_types: Option<&Path>) -> Result<Value> {
+pub(crate) fn load_dereferenced(spec_path: &Path, common_types: Option<&Path>) -> Result<Value> {
     let (mut dereffed, defs) = crate::dereference::load_and_dereference(spec_path, common_types)
-        .with_context(|| format!("failed to dereference v3 spec {}", spec_path.display()))?;
+        .with_context(|| format!("failed to dereference spec {}", spec_path.display()))?;
 
     let schemas = dereffed
         .as_object_mut()
@@ -220,25 +226,6 @@ fn trim_v1(spec: &Value) -> Result<Value> {
     });
     crate::spec_normalize::strip_external_formats(&mut out, false);
     Ok(out)
-}
-
-/// Reduces a response's `content` map to just `application/json`, when
-/// present — the API also advertises identical-schema xml/javascript
-/// variants that would otherwise multiply progenitor's generated surface for
-/// no benefit to a JSON-only client.
-fn keep_only_json_content(op: &mut Value) {
-    let Some(responses) = op.get_mut("responses").and_then(Value::as_object_mut) else {
-        return;
-    };
-    for response in responses.values_mut() {
-        let Some(content) = response.get_mut("content").and_then(Value::as_object_mut) else {
-            continue;
-        };
-        if let Some(json_body) = content.remove("application/json") {
-            content.clear();
-            content.insert("application/json".to_owned(), json_body);
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -430,7 +417,7 @@ fn filter_2xx_responses(op: &mut Value) {
 
 /// Applies [`filter_2xx_responses`] to every HTTP-method operation under each
 /// path item.
-fn only_2xx_paths(paths: &mut Value) {
+pub(crate) fn only_2xx_paths(paths: &mut Value) {
     const METHODS: &[&str] = &["get", "post", "put", "patch", "delete"];
     let Some(paths) = paths.as_object_mut() else {
         return;
@@ -450,7 +437,7 @@ fn only_2xx_paths(paths: &mut Value) {
 /// Drops `required` and marks array properties nullable so a present-but-null
 /// value deserializes to `None` rather than erroring. `nullable_key` is
 /// `"x-nullable"` for the Swagger 2.0 side or `"nullable"` for OAS3.
-fn relax(defn: &mut Value, nullable_key: &str) {
+pub(crate) fn relax(defn: &mut Value, nullable_key: &str) {
     let Some(map) = defn.as_object_mut() else {
         return;
     };
@@ -525,114 +512,6 @@ fn collect_ref_names_into(value: &Value, out: &mut HashSet<String>) {
             }
         }
         _ => {}
-    }
-}
-
-/// Collects the set of `#/components/schemas/<name>` targets referenced in
-/// `value` (OAS3 side only — narrower than [`collect_ref_names`], which
-/// would also match parameter/response refs).
-fn collect_schema_ref_names(value: &Value) -> HashSet<String> {
-    let mut out = HashSet::new();
-    collect_schema_ref_names_into(value, &mut out);
-    out
-}
-
-fn collect_schema_ref_names_into(value: &Value, out: &mut HashSet<String>) {
-    match value {
-        Value::Object(map) => {
-            if let Some(Value::String(r)) = map.get("$ref")
-                && let Some(name) = r.strip_prefix("#/components/schemas/")
-            {
-                out.insert(name.to_owned());
-            }
-            for v in map.values() {
-                collect_schema_ref_names_into(v, out);
-            }
-        }
-        Value::Array(items) => {
-            for v in items {
-                collect_schema_ref_names_into(v, out);
-            }
-        }
-        _ => {}
-    }
-}
-
-/// Rewrites every `#/components/<section>/<name>` `$ref` via `rename`.
-fn rewrite_refs(value: &mut Value, rename: fn(&str, &str) -> String) {
-    match value {
-        Value::Object(map) => {
-            if let Some(Value::String(r)) = map.get("$ref") {
-                let parts: Vec<&str> = r.split('/').collect();
-                if parts.len() == 4 && parts[0] == "#" && parts[1] == "components" {
-                    let renamed = rename(parts[2], parts[3]);
-                    map.insert(
-                        "$ref".to_owned(),
-                        Value::String(format!("#/components/{}/{renamed}", parts[2])),
-                    );
-                }
-            }
-            for v in map.values_mut() {
-                rewrite_refs(v, rename);
-            }
-        }
-        Value::Array(items) => {
-            for v in items {
-                rewrite_refs(v, rename);
-            }
-        }
-        _ => {}
-    }
-}
-
-/// Drops component schemas unreachable from the (2xx-stripped) paths and the
-/// other component sections. After stripping error responses this removes
-/// the orphaned error-envelope model whose sanitized Rust name (`Error`)
-/// would otherwise collide with the common `error` schema.
-fn prune_unreferenced_schemas(doc: &mut Value) {
-    let Some(schemas) = doc
-        .pointer("/components/schemas")
-        .and_then(Value::as_object)
-        .cloned()
-    else {
-        return;
-    };
-
-    let mut seed = doc
-        .get("paths")
-        .map(collect_schema_ref_names)
-        .unwrap_or_default();
-    if let Some(components) = doc.pointer("/components").and_then(Value::as_object) {
-        for (section, members) in components {
-            if section != "schemas" {
-                seed.extend(collect_schema_ref_names(members));
-            }
-        }
-    }
-
-    let mut reachable: HashSet<String> = HashSet::new();
-    let mut stack: Vec<String> = seed.into_iter().collect();
-    while let Some(name) = stack.pop() {
-        if !reachable.insert(name.clone()) {
-            continue;
-        }
-        if let Some(schema) = schemas.get(&name) {
-            stack.extend(collect_schema_ref_names(schema));
-        }
-    }
-
-    if let Some(schemas) = doc
-        .pointer_mut("/components/schemas")
-        .and_then(Value::as_object_mut)
-    {
-        let to_remove: Vec<String> = schemas
-            .keys()
-            .filter(|k| !reachable.contains(k.as_str()))
-            .cloned()
-            .collect();
-        for name in to_remove {
-            schemas.remove(&name);
-        }
     }
 }
 

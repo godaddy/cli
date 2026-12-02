@@ -1,6 +1,6 @@
 [package]
 name = "godaddy-cli"
-version = "0.2.39"
+version = "0.3.2"
 edition = "2024"
 description = "GoDaddy developer CLI"
 license = "Proprietary"
@@ -15,6 +15,8 @@ members = [
     "email-client",
     "generated-client-support",
     "platform-app-client",
+    "rfc1035-format",
+    "commerce-client",
 ]
 
 [[bin]]
@@ -29,13 +31,14 @@ async-trait = "0.1"
 bytes = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 clap = { version = "4.5", features = ["std", "string", "derive", "env"] }
-cli-engine = { version = "0.10.6", features = ["pkce-auth"] }
+cli-engine = { version = "0.10.7", features = ["pkce-auth"] }
 dirs = "6"
 domains-client = { path = "domains-client" }
 email-client = { path = "email-client" }
 generated-client-support = { path = "generated-client-support" }
 hosting-client = { path = "hosting-client" }
 platform-app-client = { path = "platform-app-client" }
+rfc1035-format = { path = "rfc1035-format" }
 shopping-client = { path = "shopping-client" }
 fancy-regex = "0.14"
 flate2 = { version = "1.1.9", default-features = false, features = ["rust_backend"] }

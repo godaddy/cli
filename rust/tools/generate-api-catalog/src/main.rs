@@ -1,9 +1,13 @@
 mod app_registry_spec;
+mod catalog_products_spec;
+mod commerce_merge;
 mod dereference;
+mod domain_connect_spec;
 mod domains_spec;
 mod email_spec;
 mod github;
 mod graphql;
+mod graphql_sdl;
 mod hosting_spec;
 mod manifest;
 mod openapi;
@@ -92,8 +96,18 @@ fn main() -> Result<()> {
     let common_types: Option<&Path> = if ct_dir.exists() { Some(&ct_dir) } else { None };
 
     if let Some(domains_source) = sources.iter().find(|s| s.domain == "domains") {
+        // The Domain Connect Templates operations share the Domains API host
+        // and its generated client, so the client spec needs both sources.
+        let domain_connect_source = sources
+            .iter()
+            .find(|s| s.domain == "domain-connect")
+            .context(
+                "the domains-client codegen spec also needs the 'domain-connect' source; \
+                 include its repository in API_CATALOG_REPOS",
+            )?;
         domains_spec::refresh(
             &domains_source.spec_file,
+            &domain_connect_source.spec_file,
             common_types,
             &domains_spec::domains_client_oas3_path(),
         )
@@ -129,6 +143,17 @@ fn main() -> Result<()> {
             &app_registry_spec::app_registry_client_schema_path(),
         )
         .context("failed to refresh platform-app-client codegen schema")?;
+    }
+
+    // `stores` is likewise a normal remote source reused here as
+    // progenitor's codegen input for the `commerce-client` crate.
+    if let Some(stores_source) = sources.iter().find(|s| s.domain == "stores") {
+        commerce_merge::refresh(
+            &stores_source.spec_file,
+            common_types,
+            &commerce_merge::commerce_client_oas3_path(),
+        )
+        .context("failed to refresh commerce-client codegen spec")?;
     }
 
     sources.extend(local_spec_sources(&source_manifest)?);
@@ -194,6 +219,17 @@ fn main() -> Result<()> {
             .context("failed to serialize catalog domain")?;
         std::fs::write(&out_path, &json)
             .with_context(|| format!("failed to write {}", out_path.display()))?;
+
+        // The Catalog subgraph's SDL rides on its one REST wrapper operation,
+        // so it is vendored from the processed catalog entry rather than from a
+        // spec file of its own.
+        if source.domain == catalog_products_spec::DOMAIN {
+            catalog_products_spec::vendor_sdl(
+                &catalog,
+                &catalog_products_spec::catalog_products_graphql_path(),
+            )
+            .context("failed to vendor the catalog-products GraphQL schema")?;
+        }
 
         let ep_count = catalog.endpoints.len();
         eprintln!(

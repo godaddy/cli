@@ -596,9 +596,9 @@ checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 
 [[package]]
 name = "cli-engine"
-version = "0.10.6"
+version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0976976d62d9aadfe680bd5a38f9102a7b6b4c6deb5046343768a1e2f7a4ab0f"
+checksum = "4697764d9eb37e51309a16cdf3cbff38b29d3d3b02669ec0820259a0cd3a57df"
 dependencies = [
  "async-trait",
  "base64",
@@ -674,6 +674,26 @@ checksum = "ba5a308b75df32fe02788e748662718f03fde005016435c444eea572398219fd"
 dependencies = [
  "bytes",
  "memchr",
+]
+
+[[package]]
+name = "commerce-client"
+version = "0.3.2"
+dependencies = [
+ "bytes",
+ "generated-client-support",
+ "httpmock",
+ "openapiv3",
+ "prettyplease",
+ "progenitor",
+ "progenitor-client",
+ "reqwest 0.13.4",
+ "schemars 1.2.2",
+ "serde",
+ "serde_json",
+ "syn 2.0.119",
+ "thiserror 2.0.19",
+ "tokio",
 ]
 
 [[package]]
@@ -1049,7 +1069,7 @@ dependencies = [
 
 [[package]]
 name = "domains-client"
-version = "0.2.39"
+version = "0.3.2"
 dependencies = [
  "bytes",
  "futures",
@@ -1094,7 +1114,7 @@ checksum = "9e5e8f6c15a24b9a3ee5efec809ccd006d3b30e8b3bb63c39af737c7f87daa1d"
 
 [[package]]
 name = "email-client"
-version = "0.2.39"
+version = "0.3.2"
 dependencies = [
  "bytes",
  "futures",
@@ -1299,9 +1319,9 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "form_urlencoded"
-version = "1.2.2"
+version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
@@ -1440,13 +1460,14 @@ dependencies = [
 
 [[package]]
 name = "generate-api-catalog"
-version = "0.2.39"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "async-graphql-parser",
  "async-graphql-value",
  "base64",
  "chrono",
+ "graphql-parser",
  "indexmap",
  "reqwest 0.12.28",
  "serde",
@@ -1457,7 +1478,7 @@ dependencies = [
 
 [[package]]
 name = "generated-client-support"
-version = "0.2.39"
+version = "0.3.2"
 dependencies = [
  "http",
  "httpmock",
@@ -1533,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "godaddy-cli"
-version = "0.2.39"
+version = "0.3.2"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1565,6 +1586,7 @@ dependencies = [
  "progenitor-client",
  "regex",
  "reqwest 0.13.4",
+ "rfc1035-format",
  "schemars 1.2.2",
  "self-replace",
  "semver",
@@ -1783,7 +1805,7 @@ dependencies = [
 
 [[package]]
 name = "hosting-client"
-version = "0.2.39"
+version = "0.3.2"
 dependencies = [
  "bytes",
  "futures",
@@ -3078,7 +3100,7 @@ checksum = "19f132c84eca552bf34cab8ec81f1c1dcc229b811638f9d283dceabe58c5569e"
 
 [[package]]
 name = "platform-app-client"
-version = "0.2.39"
+version = "0.3.2"
 dependencies = [
  "generated-client-support",
  "graphql_client",
@@ -3581,6 +3603,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rfc1035-format"
+version = "0.3.2"
+
+[[package]]
 name = "ring"
 version = "0.17.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4059,7 +4085,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "shopping-client"
-version = "0.2.39"
+version = "0.3.2"
 dependencies = [
  "bytes",
  "futures",
@@ -4863,9 +4889,9 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "url"
-version = "2.5.8"
+version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
 dependencies = [
  "form_urlencoded",
  "idna",

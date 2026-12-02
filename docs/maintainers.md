@@ -42,6 +42,14 @@ To integrate an API with the CLI you should do the following:
 1. Annotate commands with required scopes to automatically enable consent step-ups.
 1. Ensure the `api.godaddy.com` gateway is configured for coarse-grained authorization with the required scopes.
 
+## Breaking releases
+
+`gddy guide upgrades` lists what users have to change when they upgrade across a breaking release. A release is breaking when it moves the major version, or the minor version while the major version is 0, so release-please makes that jump only when a commit is marked `!` or carries a `BREAKING CHANGE:` footer.
+
+The [Breaking change docs](../.github/workflows/breaking-docs.yml) workflow fails a pull request marked as breaking (a `!` in its title or a commit subject, or a `BREAKING CHANGE:` footer) unless it changes [`upgrades.md`](../rust/src/update/guides/upgrades.md) and the guide has the section for that upgrade. A breaking change that touches nothing under `rust/` (the GitHub Action in `action/` is released on its own) is exempt, since it doesn't change the CLI. Its logic is in [`check-breaking-docs.sh`](../.github/scripts/check-breaking-docs.sh), with tests in `check-breaking-docs-test.sh`. The workflow isn't a required check yet; add it under the branch protection rules to block merges on it.
+
+A second check backs it up at release time. A test in [`update/breaking.rs`](../rust/src/update/breaking.rs) fails when the version in `rust/Cargo.toml` is in a breaking line that has no section in [`upgrades.md`](../rust/src/update/guides/upgrades.md). If the release PR fails that test, add the missing section to `main` and let release-please update the PR. Writing the section in the breaking PR itself avoids the failure. See [`.agents/skills/breaking-changes/SKILL.md`](../.agents/skills/breaking-changes/SKILL.md).
+
 ## Updating CODEOWNERS
 
 The [`CODEOWNERS`](../.github/CODEOWNERS) file is auto-generated. It merges together two sets of reviewers:
@@ -60,12 +68,11 @@ The CLI embeds a catalog of upstream API specs (browsable with `gddy api ...`) a
 
 1. Get a token that can read the spec repositories in the `gdcorp-platform` org. `gh auth token` works if your account has access; CI uses a read-only GitHub App instead.
 1. From `rust/`, run `GITHUB_TOKEN=<token> cargo run -p generate-api-catalog`. Which specs are pulled is configured in [`api-catalog-sources.json`](../rust/api-catalog-sources.json).
-1. Review the diff. The generator rewrites these paths:
+1. Review the diff with `git status`. The generator rewrites two kinds of file:
    - [`rust/schemas/api/`](../rust/schemas/api) — the embedded catalog. `manifest.json` carries a generated-at timestamp that changes on every run; the workflow ignores it, so a timestamp-only change is not drift.
-   - `rust/domains-client/openapi/domains.oas3.json`, `rust/hosting-client/openapi/hosting.oas3.json`, `rust/email-client/openapi/email.oas3.json` and `rust/shopping-client/openapi/shopping.oas3.json` — inputs to the generated clients.
-   - `rust/platform-app-client/graphql/schema.graphql` — input to the platform app client.
+   - The codegen input checked in under each generated client crate (`rust/*-client/`, in its `openapi/` or `graphql/` directory).
 
-   The drift workflow compares only the catalog, the Domains spec and the Hosting spec, so it can pass while the other codegen specs are stale. Commit everything the generator changed, not only what the workflow flagged.
+   The drift workflow checks only some of those inputs (see `spec_targets` in the workflow), so it can pass while others are stale. Commit everything the generator changed, not only what the workflow flagged.
 1. Run the checks in [`AGENTS.md`](../AGENTS.md#verification-checklist-required-before-finishing-work). Generated clients are rebuilt from the updated specs, so an upstream breaking change shows up as a compile error or test failure here; fix the affected commands in the same PR.
 1. Commit the result as `fix(api-catalog): resync spec drift with ...` and name the APIs that changed (see [#321](https://github.com/godaddy/cli/pull/321)), since the commit title is surfaced in release notes.
 
@@ -73,3 +80,4 @@ Notes:
 
 - The domains v1 `agreements` spec comes from a public endpoint and is best-effort: if the fetch fails, the generator logs a warning and leaves `domains.oas3.json` untouched. Set `SKIP_DOMAINS_REFRESH` to skip that fetch deliberately, for example when working offline. Don't commit with it set unless you mean to leave that file alone.
 - Operations the upstream spec marks `x-visibility: private` are intentionally dropped from the catalog, so they will not appear after a refresh.
+- `domains.oas3.json` also carries the Domain Connect template operations, merged in from `domains.domain-connections-specification` by [`domain_connect_spec.rs`](../rust/tools/generate-api-catalog/src/domain_connect_spec.rs). That file names the request and response types the `gddy domain-connect` commands depend on. If the generator stops with `Domain Connect spec has no <type>`, the upstream spec renamed one: update the names there, regenerate, and fix the commands in the same PR.
