@@ -54,7 +54,7 @@ Each entry in `requirements` has these fields:
 | ----- | ----------- |
 | `type` | The agreement's identifier. Pass it as `--consent` on `email create`. |
 | `title` | A readable title for the agreement. |
-| `reference` | A pointer to the full agreement text, which might be a link or a plain identifier. Read the agreement before you pass its `type` as a consent. |
+| `reference` | A pointer to the full agreement text or the text of the agreement itself. Read the agreement before you pass its `type` as a consent. |
 
 1. Run the eligibility check:
 
