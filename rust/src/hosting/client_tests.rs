@@ -938,3 +938,27 @@ async fn get_server_operation_reads_the_operation_on_that_server() {
     mock.assert_async().await;
     assert_eq!(body["error"]["details"][0]["issue"], "ERROR");
 }
+
+#[tokio::test]
+async fn next_page_token_reaches_the_server_encoded_once() {
+    let server = MockServer::start_async().await;
+    let mock = server
+        .mock_async(|when, then| {
+            when.method(GET)
+                .path("/v1/hosting/servers")
+                .query_param("pageToken", "a+b=");
+            then.status(200)
+                .json_body(json!({ "items": [], "links": [] }));
+        })
+        .await;
+    let page =
+        json!({ "links": [{ "rel": "next", "href": "/v1/hosting/servers?pageToken=a%2Bb%3D" }] });
+
+    let token = crate::hosting::common::next_page_token(&page);
+    client(&server.base_url())
+        .list_servers(token.as_deref(), None)
+        .await
+        .expect("list servers with an encoded token");
+
+    mock.assert_async().await;
+}

@@ -17,9 +17,15 @@ use cli_engine::{GroupSpec, Module, RuntimeGroupSpec};
 
 pub fn module() -> Module {
     Module::new("Hosting", |ctx| {
-        // Registered here, not on the Module, so the guide is offered only
-        // while the flag that shows the `vps` commands is on.
-        if common::vps_enabled(&ctx.middleware().flag_policy) {
+        // Registered here, not on the Module, so the index section and the
+        // guide are offered only while the flag that shows `vps` is on.
+        let vps = common::vps_enabled(&ctx.middleware().flag_policy);
+        // One call per guide: a call sorts its files by name, which would list
+        // `hosting-nodejs` ahead of the `hosting` index.
+        ctx.add_guides_from_markdown([("hosting.md", common::hosting_guide(vps))]);
+        ctx.add_guides_from_markdown([("hosting-nodejs.md", common::NODEJS_GUIDE)]);
+        ctx.add_guides_from_markdown([("hosting-wordpress.md", common::WORDPRESS_GUIDE)]);
+        if vps {
             ctx.add_guides_from_markdown([("hosting-vps.md", common::VPS_GUIDE)]);
         }
         RuntimeGroupSpec::new(
@@ -64,11 +70,6 @@ pub fn module() -> Module {
         .with_group(operation::group())
         .with_group(vps::group())
     })
-    // One call per guide: a call sorts its files by name, which would list
-    // `hosting-nodejs` ahead of the `hosting` index.
-    .with_guides_from_markdown([("hosting.md", common::HOSTING_GUIDE)])
-    .with_guides_from_markdown([("hosting-nodejs.md", common::NODEJS_GUIDE)])
-    .with_guides_from_markdown([("hosting-wordpress.md", common::WORDPRESS_GUIDE)])
 }
 
 #[cfg(test)]

@@ -3,7 +3,7 @@ use cli_engine::{
 };
 use serde_json::Value;
 
-use crate::hosting::common::{HostingServerOperation, client_err, make_client};
+use crate::hosting::common::{HostingServerOperation, make_client, server_client_err};
 use crate::next_action::next_action;
 use crate::scopes::HOSTING_SERVER_READ as SERVER_READ;
 
@@ -36,7 +36,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             let data = client
                 .get_server_operation(&args.server_id, &args.operation_id)
                 .await
-                .map_err(client_err)?;
+                .map_err(server_client_err)?;
             let actions = next_actions(&data, &args.server_id, &args.operation_id);
             Ok(CommandResult::new(data).with_next_actions(actions))
         },

@@ -34,6 +34,8 @@ gddy hosting vps get --server-id VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001
 
 The command shows the ID, name, status, image, plan, and primary IP address. `status` is the platform's own value, for example `ACTIVE` (running) or `STOPPED`.
 
+The next actions depend on the state. An `ACTIVE` server suggests `stop` and `restart`, a `STOPPED` server suggests `start`, and any other state suggests none. You add `--confirm` yourself.
+
 ## Start, stop or restart
 
 ```sh

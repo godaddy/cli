@@ -84,6 +84,16 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_hosting_index_links_the_vps_guide_only_while_its_flag_is_on() {
+        let off = run_guide(&cli(), Some("hosting")).await;
+        assert!(!off.contains("hosting-vps"), "{off}");
+        assert!(!off.contains("Virtual private servers"), "{off}");
+        let on = run_guide(&cli_with_vps(), Some("hosting")).await;
+        assert_eq!(on.matches("gddy guide hosting-vps").count(), 1, "{on}");
+        assert!(on.contains("hosting vps list"), "{on}");
+    }
+
+    #[tokio::test]
     async fn every_vps_command_is_registered() {
         let cli = cli_with_vps();
         for command in ["list", "get", "start", "stop", "restart", "operation"] {
