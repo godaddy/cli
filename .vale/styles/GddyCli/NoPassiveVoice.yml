@@ -1,4 +1,5 @@
 # Matches a short list of common passive phrases. A manual check finds the rest.
+# Passive voice hides who acts. A guide reader needs to know whether they run a step or the system does.
 extends: existence
 message: "Passive voice detected ('%s'). Prefer active voice."
 level: warning
