@@ -14,7 +14,7 @@ The following terms and concepts are relevant to deploying a Node.js application
 
 **Hosting product**: what hosts the app. A Node.js app runs either on a Web Hosting plan you own (`WEB_HOSTING`) or on your Airo App Builder plan (`AIRO`). The app's `hostingProduct` field shows which one.
 
-**Environment**: each app has a PREVIEW (staging) and PUBLISH (production) environment. The CLI calls an environment a `variant`. Uploads land on PREVIEW. You can promote an upload to PUBLISH after the platform accepts it.
+**Environment**: each app has a PREVIEW (staging) and PUBLISH (production) environment. The CLI calls an environment a `variant`. Uploads land on PREVIEW. Promote an upload to PUBLISH after testing that the version in PREVIEW is ready to go live.
 
 **Subscription**: a Web Hosting plan you pay for. A subscription can host one or more apps. Attach a Web Hosting app to one before its first publish. An app on Airo App Builder has no subscription to attach. If you don't have a plan, go to the "Buy a plan" section in this guide.
 
