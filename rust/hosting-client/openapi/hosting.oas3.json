@@ -1,6 +1,11 @@
 {
   "components": {
     "headers": {
+      "CacheControlNoStore": {
+        "schema": {
+          "type": "string"
+        }
+      },
       "Location": {
         "schema": {
           "type": "string"
@@ -142,6 +147,57 @@
         }
       },
       "DeploymentUnprocessableEntity": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error"
+            }
+          }
+        },
+        "description": "Response",
+        "headers": {
+          "X-Request-Id": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ExecutionConflict": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error"
+            }
+          }
+        },
+        "description": "Response",
+        "headers": {
+          "X-Request-Id": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ExecutionNotFound": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error"
+            }
+          }
+        },
+        "description": "Response",
+        "headers": {
+          "X-Request-Id": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ExecutionOutputNotFound": {
         "content": {
           "application/json": {
             "schema": {
@@ -356,6 +412,10 @@
         "properties": {
           "createdAt": {
             "$ref": "#/components/schemas/date-time",
+            "readOnly": true
+          },
+          "hostingProduct": {
+            "$ref": "#/components/schemas/AppHostingProduct",
             "readOnly": true
           },
           "id": {
@@ -695,6 +755,222 @@
         "title": "EnvironmentVariant",
         "type": "object"
       },
+      "Execution": {
+        "$id": "https://godaddy.com/schemas/hosting/models/execution.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "appId": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "command": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "nullable": true,
+            "type": "array",
+            "writeOnly": true,
+            "x-sensitivity": {
+              "classification": "confidential"
+            }
+          },
+          "completedAt": {
+            "$ref": "#/components/schemas/date-time",
+            "nullable": true,
+            "readOnly": true
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/date-time",
+            "readOnly": true
+          },
+          "error": {
+            "$ref": "#/components/schemas/error",
+            "nullable": true,
+            "readOnly": true
+          },
+          "executionId": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "exitCode": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 32,
+            "type": "object",
+            "writeOnly": true,
+            "x-sensitivity": {
+              "classification": "confidential"
+            }
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/link-description"
+            },
+            "nullable": true,
+            "readOnly": true,
+            "type": "array"
+          },
+          "outputAvailable": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "outputExpiresAt": {
+            "$ref": "#/components/schemas/date-time",
+            "nullable": true,
+            "readOnly": true
+          },
+          "runner": {
+            "$ref": "#/components/schemas/ExecutionRunnerType"
+          },
+          "startedAt": {
+            "$ref": "#/components/schemas/date-time",
+            "nullable": true,
+            "readOnly": true
+          },
+          "status": {
+            "$ref": "#/components/schemas/OperationStatus",
+            "readOnly": true
+          },
+          "truncated": {
+            "readOnly": true,
+            "type": "boolean"
+          }
+        },
+        "title": "Execution",
+        "type": "object"
+      },
+      "ExecutionAction": {
+        "$id": "https://godaddy.com/schemas/hosting/models/execution-action.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "key": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "title": "ExecutionAction",
+        "type": "object"
+      },
+      "ExecutionDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Execution"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "ExecutionOutput": {
+        "$id": "https://godaddy.com/schemas/hosting/models/execution-output.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "content": {
+            "readOnly": true,
+            "type": "string",
+            "x-sensitivity": {
+              "classification": "confidential"
+            }
+          },
+          "executionId": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/link-description"
+            },
+            "nullable": true,
+            "readOnly": true,
+            "type": "array"
+          },
+          "stream": {
+            "$ref": "#/components/schemas/LogSource",
+            "readOnly": true
+          },
+          "truncated": {
+            "readOnly": true,
+            "type": "boolean"
+          }
+        },
+        "title": "ExecutionOutput",
+        "type": "object"
+      },
+      "ExecutionRunner": {
+        "$id": "https://godaddy.com/schemas/hosting/models/execution-runner.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "acceptsCommand": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "acceptsInputs": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionAction"
+            },
+            "nullable": true,
+            "readOnly": true,
+            "type": "array"
+          },
+          "commandRequired": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "maxConcurrentPerApp": {
+            "minimum": 1,
+            "readOnly": true,
+            "type": "integer"
+          },
+          "runner": {
+            "$ref": "#/components/schemas/ExecutionRunnerType",
+            "readOnly": true
+          }
+        },
+        "title": "ExecutionRunner",
+        "type": "object"
+      },
+      "ExecutionRunnerList": {
+        "$id": "https://godaddy.com/schemas/hosting/models/execution-runner-list.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionRunner"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/link-description"
+            },
+            "nullable": true,
+            "readOnly": true,
+            "type": "array"
+          }
+        },
+        "title": "ExecutionRunnerList",
+        "type": "object"
+      },
+      "ExecutionRunnerType": {
+        "$id": "https://godaddy.com/schemas/hosting/enums/execution-runner-type.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ExecutionRunnerType",
+        "type": "string"
+      },
       "GitHubSource": {
         "$id": "https://godaddy.com/schemas/hosting/models/github-source.v1",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -876,6 +1152,25 @@
               "items": {
                 "items": {
                   "$ref": "#/components/schemas/Domain"
+                },
+                "nullable": true,
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "PagedExecutions": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PagedList"
+          },
+          {
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/ExecutionDetail"
                 },
                 "nullable": true,
                 "type": "array"
@@ -1349,6 +1644,8 @@
               "hosting.deployment:execute": "Trigger deployments, restarts, and publish-state changes",
               "hosting.domain:read": "Read attached domains",
               "hosting.domain:write": "Attach or remove domains",
+              "hosting.execution:execute": "Run allowlisted commands on applications",
+              "hosting.execution:read": "Read command executions and their output",
               "hosting.log:read": "Read application logs",
               "hosting.secret:read": "List application secrets",
               "hosting.secret:write": "Create or update application secrets",
@@ -1370,7 +1667,7 @@
       "url": "https://www.godaddy.com/legal/agreements/software-license-agreement"
     },
     "title": "Hosted Application Lifecycle Management API",
-    "version": "1.2.4"
+    "version": "1.2.5"
   },
   "openapi": "3.0.3",
   "paths": {
@@ -2005,6 +2302,310 @@
         {
           "in": "path",
           "name": "domainId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/v1/hosting/apps/{appId}/execution-runners": {
+      "get": {
+        "operationId": "listExecutionRunners",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionRunnerList"
+                }
+              }
+            },
+            "description": "Response",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "hosting.execution:read"
+            ]
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "appId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/v1/hosting/apps/{appId}/executions": {
+      "get": {
+        "operationId": "listExecutions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pageToken",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Pagination_pageToken"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Pagination_pageSize"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedExecutions"
+                }
+              }
+            },
+            "description": "Response",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "hosting.execution:read"
+            ]
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "appId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "createExecution",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Execution"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionDetail"
+                }
+              }
+            },
+            "description": "Response",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "hosting.execution:execute"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/hosting/apps/{appId}/executions/{executionId}": {
+      "get": {
+        "operationId": "getExecution",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionDetail"
+                }
+              }
+            },
+            "description": "Response",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "hosting.execution:read"
+            ]
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "appId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "executionId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/v1/hosting/apps/{appId}/executions/{executionId}/output": {
+      "get": {
+        "operationId": "getExecutionOutput",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "stream",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LogSource"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionOutput"
+                }
+              }
+            },
+            "description": "Response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "hosting.execution:read"
+            ]
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "appId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "executionId",
           "required": true,
           "schema": {
             "type": "string"

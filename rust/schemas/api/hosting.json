@@ -71,6 +71,11 @@
           "$ref": "#/$defs/date-time",
           "readOnly": true
         },
+        "hostingProduct": {
+          "$ref": "#/$defs/AppHostingProduct",
+          "description": "The same value as `Application.hostingProduct`, so a caller that let the service choose can see which product it got without a further `GET /apps/{appId}`. Omitted for `MHWP` applications.\n",
+          "readOnly": true
+        },
         "id": {
           "description": "Server-assigned identifier of the created application, in the same form as `Application.id`. Use it for all subsequent calls.\n",
           "examples": [
@@ -623,6 +628,343 @@
     "Error": {
       "$ref": "#/$defs/error"
     },
+    "Execution": {
+      "$id": "https://godaddy.com/schemas/hosting/models/execution.v1",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One command run against an application. Executions are asynchronous: poll `links[rel=self]` until `status` is `COMPLETED` or `FAILED`, then fetch captured output via `links[rel=output]`. `POST /apps/{appId}/executions` takes an `Execution` carrying only the writable fields `runner`, `action`, `command` and `inputs`. In responses, `executionId`, `appId`, `runner`, `action`, `status`, `exitCode`, `error`, `truncated`, `outputAvailable`, `outputExpiresAt`, `createdAt`, `startedAt`, `completedAt`, and `links` are always present. `command` and `inputs` are write-only and are never returned.\n",
+      "properties": {
+        "action": {
+          "description": "Key of one of the runner's `actions` (see `GET /apps/{appId}/execution-runners`), for example `plugin.list`. An action key is an opaque identifier defined by the runner, conventionally lower-case and dot-separated (for example `plugin.list`); it is not an UPPER_SNAKE_CASE value. See `ExecutionAction.key`.\n",
+          "examples": [
+            "plugin.list"
+          ],
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "appId": {
+          "description": "Application the execution ran against.",
+          "readOnly": true,
+          "type": "string"
+        },
+        "command": {
+          "description": "Command arguments for runners with `acceptsCommand: true`, without the runner binary, for example `[\"plugin\", \"list\", \"--format=json\"]`. Omit for runners that do not accept a command. Required and must be non-empty when the runner's `commandRequired` is `true`. At submit, `command` must not use a global option the runner refuses; for `WP_CLI`: `--path`, `--require`, `--exec`, `--ssh`, `--http`, `--config`, `--user`, a leading `@alias`, or the `--` separator. Such a `command` returns `403` with `POLICY_REJECTED`. Whether `command` matches `action`, and any per-action argument checks, are enforced when the command runs: a mismatch or a disallowed argument ends the execution `FAILED` with `details[].issue` `POLICY_REJECTED`. Write-only: never returned.\n",
+          "examples": [
+            [
+              "plugin",
+              "list",
+              "--format=json"
+            ]
+          ],
+          "items": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "type": "array",
+          "writeOnly": true,
+          "x-sensitivity": {
+            "classification": "confidential"
+          }
+        },
+        "completedAt": {
+          "description": "When the execution finished. `null` until it reaches `COMPLETED` or `FAILED`.\n",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "readOnly": true
+        },
+        "createdAt": {
+          "$ref": "#/$defs/date-time",
+          "description": "When the execution was created.",
+          "readOnly": true
+        },
+        "error": {
+          "description": "`null` until the execution ends `FAILED`, and stays `null` for `COMPLETED`. `details[].issue` includes: `POLICY_REJECTED`, the command ran but did not match `action` or used a disallowed argument; `COMMAND_NON_ZERO_EXIT`, the command ran and exited non-zero (see `exitCode` and output); `TIMEOUT`, the platform timed out running the command; `TRANSPORT_FAILURE`, the platform could not run the command; `EXPIRED`, the execution never reached a verdict (it did not run, or it was lost) before `outputExpiresAt`; or `INTERNAL_ERROR`. Clients must tolerate codes not listed here.\n",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/error"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "readOnly": true
+        },
+        "executionId": {
+          "description": "Opaque execution identifier, unique within the application. Clients must not parse it.",
+          "readOnly": true,
+          "type": "string"
+        },
+        "exitCode": {
+          "description": "Process exit code. `null` until the command has run, and stays `null` if it never ran. `COMPLETED` means the command exited with code 0; a non-zero exit is `FAILED` with `COMMAND_NON_ZERO_EXIT`.\n",
+          "readOnly": true,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "inputs": {
+          "additionalProperties": {
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "description": "Named inputs for runners with `acceptsInputs: true`. Omit otherwise. Write-only: never returned.\n",
+          "maxProperties": 32,
+          "type": "object",
+          "writeOnly": true,
+          "x-sensitivity": {
+            "classification": "confidential"
+          }
+        },
+        "links": {
+          "description": "`rel=self` is the canonical URL and the poll target; `rel=output` is the output URL.\n",
+          "items": {
+            "$ref": "#/$defs/link-description"
+          },
+          "readOnly": true,
+          "type": "array"
+        },
+        "outputAvailable": {
+          "description": "`true` when output for this execution can be read from `GET /apps/{appId}/executions/{executionId}/output`: the execution is `COMPLETED` or `FAILED`, it produced output, and `outputExpiresAt` has not passed. `false` otherwise, including for executions that never ran. For an execution that has reached `COMPLETED` or `FAILED`, output expiry never changes `status`, `exitCode` or `error`; only `outputAvailable` becomes `false`.\n",
+          "readOnly": true,
+          "type": "boolean"
+        },
+        "outputExpiresAt": {
+          "description": "When captured output stops being available. Normally set when the execution is accepted, so it may be non-null while `PENDING`. Output is kept until this time, and an execution that has not finished by then ends `FAILED` with `EXPIRED`. No minimum retention is guaranteed. `null` when no output location was recorded for the execution.\n",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "readOnly": true
+        },
+        "runner": {
+          "$ref": "#/$defs/ExecutionRunnerType",
+          "description": "Kind of command runner that executes this submission."
+        },
+        "startedAt": {
+          "description": "When the platform began processing the execution (it became `IN_PROGRESS`). `null` until then. It may be set for an execution whose command was then rejected when it ran (`POLICY_REJECTED`) or did not run.\n",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "readOnly": true
+        },
+        "status": {
+          "$ref": "#/$defs/OperationStatus",
+          "description": "Current state of the execution.",
+          "readOnly": true
+        },
+        "truncated": {
+          "description": "Whether captured output exceeded the size limit and was cut off. This is reported for the execution as a whole, not per stream.\n",
+          "readOnly": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "runner",
+        "action"
+      ],
+      "title": "Execution",
+      "type": "object"
+    },
+    "ExecutionAction": {
+      "$id": "https://godaddy.com/schemas/hosting/models/execution-action.v1",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "An action a runner can perform. The `key` is what `POST /apps/{appId}/executions` sends as `action`. Further optional fields may be added.\n",
+      "properties": {
+        "key": {
+          "description": "Action key. An opaque identifier defined by the runner, conventionally lower-case and dot-separated (for example `plugin.list`); it is not an UPPER_SNAKE_CASE value.\n",
+          "examples": [
+            "plugin.list"
+          ],
+          "maxLength": 64,
+          "minLength": 1,
+          "readOnly": true,
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "title": "ExecutionAction",
+      "type": "object"
+    },
+    "ExecutionDetail": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/Execution"
+        },
+        {
+          "required": [
+            "executionId",
+            "appId",
+            "runner",
+            "action",
+            "status",
+            "exitCode",
+            "error",
+            "truncated",
+            "outputAvailable",
+            "outputExpiresAt",
+            "createdAt",
+            "startedAt",
+            "completedAt",
+            "links"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "An `Execution` as returned in responses. The fields listed in `required` are always present; nullable ones carry `null`. `command` and `inputs` are never returned.\n"
+    },
+    "ExecutionOutput": {
+      "$id": "https://godaddy.com/schemas/hosting/models/execution-output.v1",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One captured output stream of an execution. Unlike `DeploymentLogs`, the stream is returned as a single string, not split into lines. Captured output is subject to a size limit; `truncated` reports whether it was cut off.\n",
+      "properties": {
+        "content": {
+          "description": "Captured stream content. It may contain sensitive site data. Bytes that are not valid UTF-8 are replaced with U+FFFD. Truncated output may end mid-line, so structured output such as `--format=json` may not parse when `truncated` is `true`.\n",
+          "readOnly": true,
+          "type": "string",
+          "x-sensitivity": {
+            "classification": "confidential"
+          }
+        },
+        "executionId": {
+          "description": "Identifier of the execution this output belongs to.",
+          "readOnly": true,
+          "type": "string"
+        },
+        "links": {
+          "description": "`rel=self` is the canonical URL.",
+          "items": {
+            "$ref": "#/$defs/link-description"
+          },
+          "readOnly": true,
+          "type": "array"
+        },
+        "stream": {
+          "$ref": "#/$defs/LogSource",
+          "description": "Which stream this is.",
+          "readOnly": true
+        },
+        "truncated": {
+          "description": "Whether captured output exceeded the size limit and was cut off. This is reported for the execution as a whole, not per stream.\n",
+          "readOnly": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "executionId",
+        "stream",
+        "content",
+        "truncated",
+        "links"
+      ],
+      "title": "ExecutionOutput",
+      "type": "object"
+    },
+    "ExecutionRunner": {
+      "$id": "https://godaddy.com/schemas/hosting/models/execution-runner.v1",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A command runner available on an application. `actions` lists the actions available to callers of the customer's type.\n",
+      "properties": {
+        "acceptsCommand": {
+          "description": "Whether submissions for this runner take `command`.",
+          "readOnly": true,
+          "type": "boolean"
+        },
+        "acceptsInputs": {
+          "description": "Whether submissions for this runner take `inputs`.",
+          "readOnly": true,
+          "type": "boolean"
+        },
+        "actions": {
+          "description": "`actions` lists the actions available to callers of the customer's type.\n",
+          "items": {
+            "$ref": "#/$defs/ExecutionAction"
+          },
+          "readOnly": true,
+          "type": "array"
+        },
+        "commandRequired": {
+          "description": "Whether a submission for this runner must include a non-empty `command`. When `true`, a missing or empty `command` is rejected with `400`. `true` implies `acceptsCommand` is `true`.\n",
+          "readOnly": true,
+          "type": "boolean"
+        },
+        "maxConcurrentPerApp": {
+          "description": "Maximum executions that may be queued or running on one application at a time, counted across all runners. Further submissions return `409` with `EXECUTION_CONCURRENCY_LIMIT`.\n",
+          "minimum": 1,
+          "readOnly": true,
+          "type": "integer"
+        },
+        "runner": {
+          "$ref": "#/$defs/ExecutionRunnerType",
+          "description": "Runner identifier.",
+          "readOnly": true
+        }
+      },
+      "required": [
+        "runner",
+        "actions",
+        "acceptsCommand",
+        "acceptsInputs",
+        "commandRequired",
+        "maxConcurrentPerApp"
+      ],
+      "title": "ExecutionRunner",
+      "type": "object"
+    },
+    "ExecutionRunnerList": {
+      "$id": "https://godaddy.com/schemas/hosting/models/execution-runner-list.v1",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The runners available on an application, returned as a single, unpaginated list. An application offers only a handful of runners, so no `links[rel=next]` is emitted and no cursor is required.\n",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ExecutionRunner"
+          },
+          "type": "array"
+        },
+        "links": {
+          "description": "HATEOAS links for this list. Optional and not emitted today; clients must not rely on it being present, and must ignore relations they do not recognise.\n",
+          "items": {
+            "$ref": "#/$defs/link-description"
+          },
+          "readOnly": true,
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "ExecutionRunnerList",
+      "type": "object"
+    },
+    "ExecutionRunnerType": {
+      "$id": "https://godaddy.com/schemas/hosting/enums/execution-runner-type.v1",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Kind of command runner an execution uses. `WP_CLI` runs allowlisted WP-CLI commands on Managed Hosting for WordPress (`MHWP`) applications; further runners may be added for other products. Clients must tolerate values not listed here.\n",
+      "examples": [
+        "WP_CLI"
+      ],
+      "title": "ExecutionRunnerType",
+      "type": "string"
+    },
     "GitHubSource": {
       "$id": "https://godaddy.com/schemas/hosting/models/github-source.v1",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -895,6 +1237,24 @@
         }
       ],
       "description": "Domain attachments for an application. Returned as a single page in current implementations; navigate future pages via `links[rel=next]` if it is present in the response.\n"
+    },
+    "PagedExecutions": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/PagedList"
+        },
+        {
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/ExecutionDetail"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      ]
     },
     "PagedList": {
       "properties": {
@@ -1547,7 +1907,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -1649,7 +2009,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -1744,7 +2104,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -1820,7 +2180,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -1903,7 +2263,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -1939,7 +2299,7 @@
       "summary": "Update an application"
     },
     {
-      "description": "Permanently deletes the application, its deployments, imported source, secrets, and attached domains. This action cannot be undone. Returns `204 No Content` on success.\n\nFor `MHWP` applications, deletion is asynchronous. The `204` response starts the teardown, and `GET /apps/{appId}` returns the application with `status` `DELETING` while it runs. Once removal is complete, `GET /apps/{appId}` returns `404`. A repeat `DELETE` during the teardown also returns `204` and starts nothing new. While another write holds the application's lock, the request answers `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and `Retry-After: 5`; retry after that delay.\nDeleting a Node.js application built in Airo through the API is being rolled out. Until it is offered for the caller, the request answers `501` with `details[].issue` `NOT_APPLICABLE` and the application is not deleted.\n",
+      "description": "Permanently deletes the application, its deployments, imported source, secrets, and attached domains. This action cannot be undone. Returns `204 No Content` on success.\n\nFor `MHWP` applications, deletion is asynchronous. The `204` response starts the teardown, and `GET /apps/{appId}` returns the application with `status` `DELETING` while it runs. Once removal is complete, `GET /apps/{appId}` returns `404`. A repeat `DELETE` during the teardown also returns `204` and starts nothing new. While another write holds the application's lock, the request answers `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and `Retry-After: 5`; retry after that delay.\n\nDeleting a Node.js application built in Airo through the API is being rolled out. Until it is offered for the caller, the request answers `501` with `details[].issue` `NOT_APPLICABLE` and the application is not deleted.\n",
       "method": "DELETE",
       "operationId": "deleteApp",
       "parameters": [
@@ -1976,7 +2336,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -2079,7 +2439,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -2115,7 +2475,7 @@
       "summary": "List deployments"
     },
     {
-      "description": "Builds the latest imported source and deploys it to the publish environment. Returns `202 Accepted`. Poll `GET /apps/{appId}/deployments/{deploymentId}` until `status` is `COMPLETED` or `FAILED`.\n\nThis endpoint is only applicable to Node.js applications (`appType: NODEJS`): a deployment builds the imported source and publishes it through the Node.js application agent, which other hosting products do not have. Other product types return `501`.\n\nFor a Node.js application not built in Airo, when the account's live-site limit is reached, the request answers `422` with `details[].issue` `PUBLISH_LIMIT_EXCEEDED`, the same code `PUT /apps/{appId}/publish-state` uses for `MHWP`. Other `422` issue codes may apply.\nFor a Node.js application built in Airo, going live is governed by the application's Airo App Builder plan. When that plan does not allow the application to go live, for example a free plan or a plan whose live-site limit is reached, the request answers `422` with `details[].issue` `PLAN_UPGRADE_REQUIRED`. The fix is to upgrade the plan: the error carries a `links` entry with `rel: upgrade` (`links[rel=upgrade]`) whose `href` is the Airo App Builder plan page for the application. Treat `href` as opaque; do not build or parse it.\nWhen a Node.js application built in Airo is suspended, the request answers `422` with `details[].issue` `APP_SUSPENDED` and nothing is published.\nPublishing a Node.js application built in Airo through the API is being rolled out. Until it is offered for the caller, the request answers `501` with `details[].issue` `NOT_APPLICABLE` and nothing is published.\nWhen the application's plan cannot be checked, the request answers `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and a `Retry-After` header, and nothing is published. Retry after that delay.\n",
+      "description": "Builds the latest imported source and deploys it to the publish environment. Returns `202 Accepted`. Poll `GET /apps/{appId}/deployments/{deploymentId}` until `status` is `COMPLETED` or `FAILED`.\n\nThis endpoint is only applicable to Node.js applications (`appType: NODEJS`): a deployment builds the imported source and publishes it through the Node.js application agent, which other hosting products do not have. Other product types return `501`.\n\nFor a Node.js application not built in Airo, when the account's live-site limit is reached, the request answers `422` with `details[].issue` `PUBLISH_LIMIT_EXCEEDED`, the same code `PUT /apps/{appId}/publish-state` uses for `MHWP`. Other `422` issue codes may apply.\n\nFor a Node.js application built in Airo, going live is governed by the application's Airo App Builder plan. When that plan does not allow the application to go live, for example a free plan or a plan whose live-site limit is reached, the request answers `422` with `details[].issue` `PLAN_UPGRADE_REQUIRED`. The fix is to upgrade the plan: the error carries a `links` entry with `rel: upgrade` (`links[rel=upgrade]`) whose `href` is the Airo App Builder plan page for the application. Treat `href` as opaque; do not build or parse it.\n\nWhen a Node.js application built in Airo is suspended, the request answers `422` with `details[].issue` `APP_SUSPENDED` and nothing is published.\n\nPublishing a Node.js application built in Airo through the API is being rolled out. Until it is offered for the caller, the request answers `501` with `details[].issue` `NOT_APPLICABLE` and nothing is published.\n\nWhen the application's plan cannot be checked, the request answers `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and a `Retry-After` header, and nothing is published. Retry after that delay.\n",
       "method": "POST",
       "operationId": "createDeployment",
       "parameters": [
@@ -2171,7 +2531,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -2262,7 +2622,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -2338,7 +2698,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -2437,7 +2797,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -2534,7 +2894,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -2616,7 +2976,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -2650,6 +3010,478 @@
         "hosting.domain:write"
       ],
       "summary": "Remove a domain attachment"
+    },
+    {
+      "description": "Lists the runners available on this application. For each runner, `actions` lists the actions available to callers of the customer's type. Clients should use it to discover what `POST /apps/{appId}/executions` accepts rather than hardcoding actions. Each action carries its `key`, which is what the `POST` sends as `action`; `WP_CLI` has `commandRequired: true` and `acceptsInputs: false`.\n\nThis endpoint is only applicable to Managed Hosting for WordPress applications (`appType: MHWP`): it lists the `WP_CLI` runner, which other hosting products do not offer. Other product types return `501` with `details[].issue` `NOT_APPLICABLE`.\n",
+      "method": "GET",
+      "operationId": "listExecutionRunners",
+      "parameters": [
+        {
+          "description": "W3C Trace Context identifier for this request. Clients should send a `traceparent` on every request so the trace can be correlated across services. See https://www.w3.org/TR/trace-context/ for the format.\n",
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Application identifier in `{PRODUCT}-{id}` form. The prefix is the application type in upper case — an upper-case letter followed by any number of upper-case letters, digits, or underscores — then a hyphen, then the identifier. For `NODEJS`, the suffix is a 10-character nanoid. Example: `NODEJS-aBcDeFgHiJ`. For `MHWP`, the suffix is a 10-character nanoid of lower-case letters and digits only. Example: `MHWP-a1b2c3d4e5`.\n",
+          "in": "path",
+          "name": "appId",
+          "required": true,
+          "schema": {
+            "pattern": "^[A-Z][A-Z0-9_]*-[A-Za-z0-9_-]+$",
+            "type": "string"
+          }
+        }
+      ],
+      "path": "/apps/{appId}/execution-runners",
+      "responses": {
+        "200": {
+          "description": "Runners available on this application.",
+          "schema": {
+            "$ref": "#/$defs/ExecutionRunnerList"
+          }
+        },
+        "401": {
+          "description": "Authentication credentials are missing or invalid. The response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle this status.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "403": {
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "404": {
+          "description": "The requested resource does not exist.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "429": {
+          "description": "Rate limit exceeded. A `429` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available on every `429`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "501": {
+          "description": "The request is contract-valid, but the operation, or a value the request names, is not applicable to this deployment or to this application. `details[].issue` is always `NOT_APPLICABLE`. For example, deployments and restarts are offered for `NODEJS` applications only, and a hosting product this deployment does not serve is answered here rather than with a `400`. Node.js applications built in Airo answer `501` for `GET` and `PUT /apps/{appId}/subscription`, for `DELETE /apps/{appId}` until deleting them through the API is offered for the caller, and for `POST /apps/{appId}/deployments` until publishing them through the API is offered for the caller.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "503": {
+          "description": "The service is temporarily unable to handle the request. Retry after a short delay. May include a `Retry-After` header hinting at when to retry. When a dependency the request needs could not be read, such as the plan limit behind `PUT /apps/{appId}/publish-state` or the plan check behind `POST /apps/{appId}/deployments`, `details[].issue` is `UPSTREAM_UNAVAILABLE`. For `MHWP` applications, `PATCH /apps/{appId}`, `DELETE /apps/{appId}` and `PUT /apps/{appId}/publish-state` also answer `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and `Retry-After: 5` while another write holds the application's lock.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        }
+      },
+      "scopes": [
+        "hosting.execution:read"
+      ],
+      "summary": "List command execution runners"
+    },
+    {
+      "description": "Returns executions for the application, newest first. Items are metadata only; read each execution's output via its `links[rel=output]`. Follow `links[rel=next]` to page. An execution submitted while you page may make an item appear on two pages. `totalItems` and `totalPages` are not returned for this collection.\n\nLists only executions submitted with `POST /apps/{appId}/executions` for this application. Executions the platform runs internally are not listed, and their identifiers answer `404` with `EXECUTION_NOT_FOUND`. A submission refused with `403` creates no execution.\n\nThis endpoint is only applicable to Managed Hosting for WordPress applications (`appType: MHWP`): commands run through the `WP_CLI` runner, which other hosting products do not offer. Other product types return `501` with `details[].issue` `NOT_APPLICABLE`.\n",
+      "method": "GET",
+      "operationId": "listExecutions",
+      "parameters": [
+        {
+          "description": "W3C Trace Context identifier for this request. Clients should send a `traceparent` on every request so the trace can be correlated across services. See https://www.w3.org/TR/trace-context/ for the format.\n",
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Application identifier in `{PRODUCT}-{id}` form. The prefix is the application type in upper case — an upper-case letter followed by any number of upper-case letters, digits, or underscores — then a hyphen, then the identifier. For `NODEJS`, the suffix is a 10-character nanoid. Example: `NODEJS-aBcDeFgHiJ`. For `MHWP`, the suffix is a 10-character nanoid of lower-case letters and digits only. Example: `MHWP-a1b2c3d4e5`.\n",
+          "in": "path",
+          "name": "appId",
+          "required": true,
+          "schema": {
+            "pattern": "^[A-Z][A-Z0-9_]*-[A-Za-z0-9_-]+$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Opaque pagination cursor. Clients should navigate by following `links[rel=next].href` from the previous response rather than constructing URLs manually; this parameter is documented so that the endpoint's contract is discoverable.\n",
+          "in": "query",
+          "name": "pageToken",
+          "required": false,
+          "schema": {
+            "$ref": "#/$defs/Pagination_pageToken"
+          }
+        },
+        {
+          "description": "Maximum number of items to return.",
+          "in": "query",
+          "name": "pageSize",
+          "required": false,
+          "schema": {
+            "$ref": "#/$defs/Pagination_pageSize"
+          }
+        }
+      ],
+      "path": "/apps/{appId}/executions",
+      "responses": {
+        "200": {
+          "description": "Paginated list of executions, newest first.",
+          "schema": {
+            "$ref": "#/$defs/PagedExecutions"
+          }
+        },
+        "400": {
+          "description": "The request body or parameters did not pass schema validation.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "401": {
+          "description": "Authentication credentials are missing or invalid. The response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle this status.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "403": {
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "404": {
+          "description": "The requested resource does not exist.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "429": {
+          "description": "Rate limit exceeded. A `429` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available on every `429`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "501": {
+          "description": "The request is contract-valid, but the operation, or a value the request names, is not applicable to this deployment or to this application. `details[].issue` is always `NOT_APPLICABLE`. For example, deployments and restarts are offered for `NODEJS` applications only, and a hosting product this deployment does not serve is answered here rather than with a `400`. Node.js applications built in Airo answer `501` for `GET` and `PUT /apps/{appId}/subscription`, for `DELETE /apps/{appId}` until deleting them through the API is offered for the caller, and for `POST /apps/{appId}/deployments` until publishing them through the API is offered for the caller.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "503": {
+          "description": "The service is temporarily unable to handle the request. Retry after a short delay. May include a `Retry-After` header hinting at when to retry. When a dependency the request needs could not be read, such as the plan limit behind `PUT /apps/{appId}/publish-state` or the plan check behind `POST /apps/{appId}/deployments`, `details[].issue` is `UPSTREAM_UNAVAILABLE`. For `MHWP` applications, `PATCH /apps/{appId}`, `DELETE /apps/{appId}` and `PUT /apps/{appId}/publish-state` also answer `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and `Retry-After: 5` while another write holds the application's lock.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        }
+      },
+      "scopes": [
+        "hosting.execution:read"
+      ],
+      "summary": "List command executions"
+    },
+    {
+      "description": "Runs an allowlisted command against the application asynchronously. The available runners and actions come from `GET /apps/{appId}/execution-runners`. Responds `202 Accepted` and returns the accepted `Execution`, normally `PENDING`. Poll `links[rel=self]` (also returned in `Location`) until `status` is `COMPLETED` or `FAILED`, then read the output from `links[rel=output]`.\n\nExecution replays return the execution's current state rather than the original response. A retry with the same `Idempotency-Key` and the same body returns `202` with the same execution in its current state, which may already be `IN_PROGRESS`, `COMPLETED` or `FAILED`; it does not start a new execution.\n\nExecutions run against the application's live (`PUBLISH`) site; there is no variant selection in this version.\n\nAt most `maxConcurrentPerApp` executions (see `GET /apps/{appId}/execution-runners`) may be queued or running on one application at a time, counted across all runners. Further submissions return `409` with `details[].issue` `EXECUTION_CONCURRENCY_LIMIT`.\n\nThe body is an `Execution` carrying only its writable fields: `runner`, `action`, and `command` and `inputs` only when the runner's `acceptsCommand` and `acceptsInputs` are `true`. A body that has any other field, the read-only `executionId`, `status`, `createdAt` and `links` included, is a `400`.\n\n`action` selects one entry from the runner's `actions` (see `GET /apps/{appId}/execution-runners`). At submit, `403 POLICY_REJECTED` means the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses — for `WP_CLI`: `--path`, `--require`, `--exec`, `--ssh`, `--http`, `--config`, `--user`, a leading `@alias`, or the `--` separator. Whether `command` matches `action`, and any per-action argument checks, are enforced when the command runs: a mismatch or a disallowed argument ends the execution `FAILED` with `details[].issue` `POLICY_REJECTED`. A submission refused with `403` creates no execution.\n\nThis endpoint is only applicable to Managed Hosting for WordPress applications (`appType: MHWP`): commands run through the `WP_CLI` runner, which other hosting products do not offer. Other product types return `501` with `details[].issue` `NOT_APPLICABLE`.\n\nErrors carry `details[].issue`. A `403` carries `POLICY_REJECTED` as described above. A `400` is for a malformed body: a `runner` not listed by `GET /apps/{appId}/execution-runners` for this application, a missing `action`, a missing or empty `command` when the runner's `commandRequired` is `true`, a `command` element containing a NUL, carriage-return or line-feed character, `command`/`inputs` sent to a runner that does not accept them, or a field other than `runner`, `action`, `command` and `inputs` (read-only fields included). A `409` carries `EXECUTION_CONCURRENCY_LIMIT` when `maxConcurrentPerApp` is reached, or `IDEMPOTENCY_IN_PROGRESS` while a request with the same `Idempotency-Key` is still in flight. A `422` carries `IDEMPOTENCY_KEY_MISMATCH` when an `Idempotency-Key` is reused with a different body. `429` is rate limiting only; its body may be empty.\n",
+      "method": "POST",
+      "operationId": "createExecution",
+      "parameters": [
+        {
+          "description": "W3C Trace Context identifier for this request. Clients should send a `traceparent` on every request so the trace can be correlated across services. See https://www.w3.org/TR/trace-context/ for the format.\n",
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Application identifier in `{PRODUCT}-{id}` form. The prefix is the application type in upper case — an upper-case letter followed by any number of upper-case letters, digits, or underscores — then a hyphen, then the identifier. For `NODEJS`, the suffix is a 10-character nanoid. Example: `NODEJS-aBcDeFgHiJ`. For `MHWP`, the suffix is a 10-character nanoid of lower-case letters and digits only. Example: `MHWP-a1b2c3d4e5`.\n",
+          "in": "path",
+          "name": "appId",
+          "required": true,
+          "schema": {
+            "pattern": "^[A-Z][A-Z0-9_]*-[A-Za-z0-9_-]+$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Client-generated UUID that makes a request safe to retry. Supplying the same key on a retry with an identical request body returns the original response without triggering a second operation. Retrying with the same key while the first request is still in flight returns `409 Conflict` with `details[].issue` `IDEMPOTENCY_IN_PROGRESS`. Reusing a key with a different request body returns `422 Unprocessable Entity` with `details[].issue` `IDEMPOTENCY_KEY_MISMATCH`. Keys are retained for 24 hours after the operation completes, after which the key may be reused.\n",
+          "in": "header",
+          "name": "Idempotency-Key",
+          "required": false,
+          "schema": {
+            "format": "uuid",
+            "type": "string"
+          }
+        }
+      ],
+      "path": "/apps/{appId}/executions",
+      "requestBody": {
+        "contentType": "application/json",
+        "required": true,
+        "schema": {
+          "$ref": "#/$defs/Execution"
+        }
+      },
+      "responses": {
+        "202": {
+          "description": "Execution accepted; returns the accepted `Execution`, normally `PENDING` (a replay returns its current state). Poll `links[rel=self]` until status is terminal.\n",
+          "schema": {
+            "$ref": "#/$defs/ExecutionDetail"
+          }
+        },
+        "400": {
+          "description": "The request body or parameters did not pass schema validation.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "401": {
+          "description": "Authentication credentials are missing or invalid. The response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle this status.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "403": {
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "404": {
+          "description": "The requested resource does not exist.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "409": {
+          "description": "The request conflicts with an execution or request already in progress. `details[].issue` is `EXECUTION_CONCURRENCY_LIMIT` when `maxConcurrentPerApp` executions, counted across all runners, are already queued or running on this application — retry after one finishes — or `IDEMPOTENCY_IN_PROGRESS` when a request with the same `Idempotency-Key` is still being processed — retry after a short delay.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "422": {
+          "description": "The request was well-formed but could not be processed due to a business rule violation.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "429": {
+          "description": "Rate limit exceeded. A `429` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available on every `429`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "501": {
+          "description": "The request is contract-valid, but the operation, or a value the request names, is not applicable to this deployment or to this application. `details[].issue` is always `NOT_APPLICABLE`. For example, deployments and restarts are offered for `NODEJS` applications only, and a hosting product this deployment does not serve is answered here rather than with a `400`. Node.js applications built in Airo answer `501` for `GET` and `PUT /apps/{appId}/subscription`, for `DELETE /apps/{appId}` until deleting them through the API is offered for the caller, and for `POST /apps/{appId}/deployments` until publishing them through the API is offered for the caller.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "503": {
+          "description": "The service is temporarily unable to handle the request. Retry after a short delay. May include a `Retry-After` header hinting at when to retry. When a dependency the request needs could not be read, such as the plan limit behind `PUT /apps/{appId}/publish-state` or the plan check behind `POST /apps/{appId}/deployments`, `details[].issue` is `UPSTREAM_UNAVAILABLE`. For `MHWP` applications, `PATCH /apps/{appId}`, `DELETE /apps/{appId}` and `PUT /apps/{appId}/publish-state` also answer `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and `Retry-After: 5` while another write holds the application's lock.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        }
+      },
+      "scopes": [
+        "hosting.execution:execute"
+      ],
+      "summary": "Submit a command execution"
+    },
+    {
+      "description": "Returns the current state of an execution submitted with `POST /apps/{appId}/executions`. Use as the poll target until `status` is `COMPLETED` or `FAILED`. On `FAILED`, `error.details[].issue` explains why. A `404` carries `APP_NOT_FOUND` or `EXECUTION_NOT_FOUND`. An `executionId` that belongs to another application or customer, or to an execution the platform runs internally, answers `404` with `EXECUTION_NOT_FOUND`, the same as one that does not exist.\n\nThis endpoint is only applicable to Managed Hosting for WordPress applications (`appType: MHWP`): commands run through the `WP_CLI` runner, which other hosting products do not offer. Other product types return `501` with `details[].issue` `NOT_APPLICABLE`.\n",
+      "method": "GET",
+      "operationId": "getExecution",
+      "parameters": [
+        {
+          "description": "W3C Trace Context identifier for this request. Clients should send a `traceparent` on every request so the trace can be correlated across services. See https://www.w3.org/TR/trace-context/ for the format.\n",
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Application identifier in `{PRODUCT}-{id}` form. The prefix is the application type in upper case — an upper-case letter followed by any number of upper-case letters, digits, or underscores — then a hyphen, then the identifier. For `NODEJS`, the suffix is a 10-character nanoid. Example: `NODEJS-aBcDeFgHiJ`. For `MHWP`, the suffix is a 10-character nanoid of lower-case letters and digits only. Example: `MHWP-a1b2c3d4e5`.\n",
+          "in": "path",
+          "name": "appId",
+          "required": true,
+          "schema": {
+            "pattern": "^[A-Z][A-Z0-9_]*-[A-Za-z0-9_-]+$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Execution identifier returned in the `executionId` field of `POST /apps/{appId}/executions`. Opaque; an identifier of another application's or customer's execution, or of an execution the platform runs internally, answers `404` with `details[].issue` `EXECUTION_NOT_FOUND`.\n",
+          "in": "path",
+          "name": "executionId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "path": "/apps/{appId}/executions/{executionId}",
+      "responses": {
+        "200": {
+          "description": "Execution details.",
+          "schema": {
+            "$ref": "#/$defs/ExecutionDetail"
+          }
+        },
+        "401": {
+          "description": "Authentication credentials are missing or invalid. The response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle this status.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "403": {
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "404": {
+          "description": "The application or execution does not exist. `details[].issue` is `APP_NOT_FOUND` when there is no such application, or it is not the caller's, or `EXECUTION_NOT_FOUND` when there is no such execution on this application; an execution of another application or customer, or one the platform runs internally, answers the same way.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "429": {
+          "description": "Rate limit exceeded. A `429` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available on every `429`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "501": {
+          "description": "The request is contract-valid, but the operation, or a value the request names, is not applicable to this deployment or to this application. `details[].issue` is always `NOT_APPLICABLE`. For example, deployments and restarts are offered for `NODEJS` applications only, and a hosting product this deployment does not serve is answered here rather than with a `400`. Node.js applications built in Airo answer `501` for `GET` and `PUT /apps/{appId}/subscription`, for `DELETE /apps/{appId}` until deleting them through the API is offered for the caller, and for `POST /apps/{appId}/deployments` until publishing them through the API is offered for the caller.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "503": {
+          "description": "The service is temporarily unable to handle the request. Retry after a short delay. May include a `Retry-After` header hinting at when to retry. When a dependency the request needs could not be read, such as the plan limit behind `PUT /apps/{appId}/publish-state` or the plan check behind `POST /apps/{appId}/deployments`, `details[].issue` is `UPSTREAM_UNAVAILABLE`. For `MHWP` applications, `PATCH /apps/{appId}`, `DELETE /apps/{appId}` and `PUT /apps/{appId}/publish-state` also answer `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and `Retry-After: 5` while another write holds the application's lock.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        }
+      },
+      "scopes": [
+        "hosting.execution:read"
+      ],
+      "summary": "Get a command execution"
+    },
+    {
+      "description": "Returns one captured stream of an execution as a single string. Until the execution reaches `COMPLETED` or `FAILED`, and for an execution that never ran (for example `FAILED` with `EXPIRED`), this returns `404` with `details[].issue` `OUTPUT_NOT_AVAILABLE`; output is never partial. After `outputExpiresAt` it returns `404` with `OUTPUT_EXPIRED`. An unknown application answers `404` with `APP_NOT_FOUND`, and an unknown execution, one of another application or customer, or one the platform runs internally, with `EXECUTION_NOT_FOUND`. `truncated` reports whether captured output exceeded the size limit; it is reported for the execution as a whole, not per stream.\n\nOutput is kept until the execution's `outputExpiresAt`; no minimum retention is guaranteed. `outputExpiresAt` is normally set when the execution is accepted, and is `null` when no output location was recorded for the execution. For an execution that has reached `COMPLETED` or `FAILED`, output expiry never changes `status`, `exitCode` or `error`; only `outputAvailable` becomes `false`. An execution still `PENDING` or `IN_PROGRESS` when `outputExpiresAt` passes ends `FAILED` with `EXPIRED`.\n\nOutput may contain sensitive site data. The `200` is served with `Cache-Control: private, no-store`; do not cache or log it.\n\nThis endpoint is only applicable to Managed Hosting for WordPress applications (`appType: MHWP`): commands run through the `WP_CLI` runner, which other hosting products do not offer. Other product types return `501` with `details[].issue` `NOT_APPLICABLE`.\n",
+      "method": "GET",
+      "operationId": "getExecutionOutput",
+      "parameters": [
+        {
+          "description": "W3C Trace Context identifier for this request. Clients should send a `traceparent` on every request so the trace can be correlated across services. See https://www.w3.org/TR/trace-context/ for the format.\n",
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Application identifier in `{PRODUCT}-{id}` form. The prefix is the application type in upper case — an upper-case letter followed by any number of upper-case letters, digits, or underscores — then a hyphen, then the identifier. For `NODEJS`, the suffix is a 10-character nanoid. Example: `NODEJS-aBcDeFgHiJ`. For `MHWP`, the suffix is a 10-character nanoid of lower-case letters and digits only. Example: `MHWP-a1b2c3d4e5`.\n",
+          "in": "path",
+          "name": "appId",
+          "required": true,
+          "schema": {
+            "pattern": "^[A-Z][A-Z0-9_]*-[A-Za-z0-9_-]+$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Execution identifier returned in the `executionId` field of `POST /apps/{appId}/executions`. Opaque; an identifier of another application's or customer's execution, or of an execution the platform runs internally, answers `404` with `details[].issue` `EXECUTION_NOT_FOUND`.\n",
+          "in": "path",
+          "name": "executionId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Which captured stream to return: `STDOUT` (the default when omitted) or `STDERR`. Other values return `400`, even if `LogSource` gains members.\n",
+          "in": "query",
+          "name": "stream",
+          "required": false,
+          "schema": {
+            "$ref": "#/$defs/LogSource"
+          }
+        }
+      ],
+      "path": "/apps/{appId}/executions/{executionId}/output",
+      "responses": {
+        "200": {
+          "description": "Captured output for the requested stream.",
+          "schema": {
+            "$ref": "#/$defs/ExecutionOutput"
+          }
+        },
+        "400": {
+          "description": "The request body or parameters did not pass schema validation.",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "401": {
+          "description": "Authentication credentials are missing or invalid. The response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle this status.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "403": {
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "404": {
+          "description": "The execution's output is not available. `details[].issue` is `APP_NOT_FOUND` when there is no such application, or it is not the caller's; `EXECUTION_NOT_FOUND` when there is no such execution on this application, an execution of another application or customer included; `OUTPUT_NOT_AVAILABLE` when the execution exists but has not reached `COMPLETED` or `FAILED`, or never ran; or `OUTPUT_EXPIRED` when the captured output is no longer retained.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "429": {
+          "description": "Rate limit exceeded. A `429` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available on every `429`.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "501": {
+          "description": "The request is contract-valid, but the operation, or a value the request names, is not applicable to this deployment or to this application. `details[].issue` is always `NOT_APPLICABLE`. For example, deployments and restarts are offered for `NODEJS` applications only, and a hosting product this deployment does not serve is answered here rather than with a `400`. Node.js applications built in Airo answer `501` for `GET` and `PUT /apps/{appId}/subscription`, for `DELETE /apps/{appId}` until deleting them through the API is offered for the caller, and for `POST /apps/{appId}/deployments` until publishing them through the API is offered for the caller.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        },
+        "503": {
+          "description": "The service is temporarily unable to handle the request. Retry after a short delay. May include a `Retry-After` header hinting at when to retry. When a dependency the request needs could not be read, such as the plan limit behind `PUT /apps/{appId}/publish-state` or the plan check behind `POST /apps/{appId}/deployments`, `details[].issue` is `UPSTREAM_UNAVAILABLE`. For `MHWP` applications, `PATCH /apps/{appId}`, `DELETE /apps/{appId}` and `PUT /apps/{appId}/publish-state` also answer `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and `Retry-After: 5` while another write holds the application's lock.\n",
+          "schema": {
+            "$ref": "#/$defs/Error"
+          }
+        }
+      },
+      "scopes": [
+        "hosting.execution:read"
+      ],
+      "summary": "Get command execution output"
     },
     {
       "description": "Imports source code for an application. The `Content-Type` header determines the import type:\n- `multipart/form-data`: upload a ZIP archive directly. - `application/json`: upload from a connected GitHub repository.\nReturns `202 Accepted` with a `SourceImport` resource. The `importType` field identifies what was submitted. Poll `GET /apps/{appId}/imports/{importId}` until `status` is `COMPLETED` or `FAILED`.\n",
@@ -2715,7 +3547,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -2812,7 +3644,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -2973,7 +3805,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -3049,7 +3881,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -3138,7 +3970,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -3249,7 +4081,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -3334,7 +4166,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -3413,7 +4245,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -3521,7 +4353,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -3609,7 +4441,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -3645,7 +4477,7 @@
       "summary": "Get application runtime status"
     },
     {
-      "description": "Returns the subscription currently attached to this application. Returns `404` if no subscription has ever been attached.\n`MHWP-` ids return `501` with `details[].issue` `NOT_APPLICABLE`. Node.js applications built in Airo are billed by their Airo App Builder plan, not by a Web Hosting subscription, so their `NODEJS-` ids also return `501` with `details[].issue` `NOT_APPLICABLE`.\n",
+      "description": "Returns the subscription currently attached to this application. Returns `404` if no subscription has ever been attached.\n\n`MHWP-` ids return `501` with `details[].issue` `NOT_APPLICABLE`. Node.js applications built in Airo are billed by their Airo App Builder plan, not by a Web Hosting subscription, so their `NODEJS-` ids also return `501` with `details[].issue` `NOT_APPLICABLE`.\n",
       "method": "GET",
       "operationId": "getSubscriptionAttachment",
       "parameters": [
@@ -3685,7 +4517,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -3721,7 +4553,7 @@
       "summary": "Get the subscription attached to an application"
     },
     {
-      "description": "Attaches a hosting subscription to the application. The subscription must have at least one free slot. If not, a `409` is returned with `details[].issue` `NO_CAPACITY`.\n`MHWP-` ids return `501` with `details[].issue` `NOT_APPLICABLE`. Node.js applications built in Airo are billed by their Airo App Builder plan, not by a Web Hosting subscription, so their `NODEJS-` ids also return `501` with `details[].issue` `NOT_APPLICABLE`.\n",
+      "description": "Attaches a hosting subscription to the application. The subscription must have at least one free slot. If not, a `409` is returned with `details[].issue` `NO_CAPACITY`.\n\n`MHWP-` ids return `501` with `details[].issue` `NOT_APPLICABLE`. Node.js applications built in Airo are billed by their Airo App Builder plan, not by a Web Hosting subscription, so their `NODEJS-` ids also return `501` with `details[].issue` `NOT_APPLICABLE`.\n",
       "method": "PUT",
       "operationId": "attachSubscription",
       "parameters": [
@@ -3774,7 +4606,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -3867,7 +4699,7 @@
           }
         },
         "403": {
-          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
+          "description": "The caller is authenticated, but the request is not permitted: the access token does not carry the scope this operation requires, the operation is disabled for this account, or the account is not entitled to it. An entitlement `403` names the reason in `details[].issue`: for example `PUT /apps/{appId}/publish-state` answers `SUBSCRIPTION_INACTIVE` when the subscription that owns the application is not active, and `POST /apps?appType=MHWP` answers `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account. `POST /apps/{appId}/executions` answers `POLICY_REJECTED` when the `action` is not one the caller may submit on this runner, or `command` uses a global option the runner refuses. When the access token does not carry the required scope, the response body may be empty and may not include `details[].issue`, so clients should not rely on the body to handle that case.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -3899,5 +4731,5 @@
   ],
   "name": "hosting",
   "title": "Hosted Application Lifecycle Management API",
-  "version": "1.2.4"
+  "version": "1.2.5"
 }
