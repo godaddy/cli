@@ -51,13 +51,27 @@ fn inputs(count: usize) -> Vec<variant_create::CreateSKUInput> {
 /// with one.
 fn stopped_with(batch: VariantBatch) -> CliCoreError {
     match batch.failure {
-        Some(VariantBatchFailure::Error(error)) => error,
+        Some(VariantBatchFailure::Refused(error))
+        | Some(VariantBatchFailure::Unknown { error, .. }) => error,
         Some(VariantBatchFailure::ProductNotFound) => {
             GddyError::unexpected("the run stopped because the product was not found")
                 .into_cli_error()
         }
         None => GddyError::unexpected("the run did not stop").into_cli_error(),
     }
+}
+
+/// The span a run said it cannot vouch for, if its failure was an unknown outcome:
+/// where it starts in the order the variants were given, and how many.
+fn uncertain_span(batch: &VariantBatch) -> Option<(usize, usize)> {
+    match batch.failure {
+        Some(VariantBatchFailure::Unknown { from, count, .. }) => Some((from, count)),
+        _ => None,
+    }
+}
+
+fn is_refused(batch: &VariantBatch) -> bool {
+    matches!(batch.failure, Some(VariantBatchFailure::Refused(_)))
 }
 
 fn codes_sent(request: &HttpMockRequest) -> Vec<String> {
@@ -195,6 +209,7 @@ async fn a_failed_request_stops_the_run_and_keeps_what_was_made_before_it() {
         25,
         "the first request's rows were made"
     );
+    assert!(is_refused(&batch), "a refusal is a known outcome");
     let error = stopped_with(batch);
     assert_eq!(code_of(&error), codes::VALIDATION_ERROR);
     assert_eq!(later.calls_async().await, 0, "no request after the failure");
@@ -312,4 +327,217 @@ async fn a_variant_mutation_answer_without_its_field_is_malformed() {
     ] {
         assert_eq!(code_of(&error), codes::UNEXPECTED_ERROR);
     }
+}
+
+// --- a request whose outcome is not known ---------------------------------
+
+/// A server that makes the first 25 and then answers the second request with
+/// `second`, so a test can see what a run says about a request that failed in
+/// each way.
+async fn serve_then(server: &MockServer, second: Answer) {
+    server
+        .mock_async(|when, then| {
+            when.method(POST)
+                .is_true(|request| codes_sent(request).first().map(String::as_str) == Some("C25"));
+            then.respond_with(move |_request: &HttpMockRequest| second());
+        })
+        .await;
+    server
+        .mock_async(|when, then| {
+            when.method(POST)
+                .is_true(|request| codes_sent(request).first().map(String::as_str) == Some("C0"));
+            then.respond_with(|request: &HttpMockRequest| {
+                let rows: Vec<Value> = codes_sent(request).iter().map(|code| made(code)).collect();
+                HttpMockResponse::builder()
+                    .status(200)
+                    .header("content-type", "application/json")
+                    .body(json!({ "data": { "createSkus": rows } }).to_string())
+                    .build()
+            });
+        })
+        .await;
+}
+
+/// How a server answers the second request of a run: a function, so a case is a
+/// plain value.
+type Answer = fn() -> HttpMockResponse;
+
+fn answer_with(status: u16, body: &str) -> HttpMockResponse {
+    HttpMockResponse::builder()
+        .status(status)
+        .header("content-type", "application/json")
+        .body(body.to_owned())
+        .build()
+}
+
+/// The API may have committed a request and the answer been lost on the way back.
+/// Each of these says nothing of whether the second request's 25 variants exist, so
+/// the run reports that outcome as unknown, with the span to look at, and not as
+/// "none were made".
+#[tokio::test]
+async fn an_answer_that_does_not_say_what_happened_is_an_unknown_outcome() {
+    let cases: [(&str, Answer); 5] = [
+        ("an answer that is not JSON", || answer_with(200, "<html>")),
+        ("an answer cut off", || {
+            answer_with(200, "{\"data\": {\"createSk")
+        }),
+        ("a gateway error", || answer_with(502, "")),
+        ("a server error", || answer_with(500, "")),
+        ("a timeout at the gateway", || answer_with(504, "")),
+    ];
+
+    for (what, second) in cases {
+        let server = MockServer::start_async().await;
+        serve_then(&server, second).await;
+
+        let batch = client_for(&server, STORE_ID)
+            .create_variants(inputs(60))
+            .await;
+
+        assert_eq!(batch.created.len(), 25, "{what}: only what was confirmed");
+        assert_eq!(
+            uncertain_span(&batch),
+            Some((25, 25)),
+            "{what}: the second request is the one to look at"
+        );
+        assert!(!is_refused(&batch), "{what}");
+    }
+}
+
+/// An answer with data in the wrong shape, or with the wrong number of variants,
+/// does not say which were made either.
+#[tokio::test]
+async fn an_answer_of_the_wrong_size_or_shape_is_an_unknown_outcome() {
+    let cases: [(&str, Answer); 4] = [
+        ("no variants", || {
+            answer_with(200, r#"{"data":{"createSkus":[]}}"#)
+        }),
+        ("null", || {
+            answer_with(200, r#"{"data":{"createSkus":null}}"#)
+        }),
+        ("another field", || {
+            answer_with(200, r#"{"data":{"sku":null}}"#)
+        }),
+        ("neither data nor an error", || answer_with(200, "{}")),
+    ];
+
+    for (what, second) in cases {
+        let server = MockServer::start_async().await;
+        serve_then(&server, second).await;
+
+        let batch = client_for(&server, STORE_ID)
+            .create_variants(inputs(60))
+            .await;
+
+        assert_eq!(batch.created.len(), 25, "{what}");
+        assert_eq!(uncertain_span(&batch), Some((25, 25)), "{what}");
+    }
+}
+
+/// A refusal is the API saying it did not do it, and a 4xx is it declining before it
+/// did anything: both are known outcomes, so nothing is reported as uncertain and
+/// the caller can say the rest was not made.
+#[tokio::test]
+async fn a_refusal_and_a_client_error_are_known_outcomes() {
+    let cases: [(&str, Answer); 3] = [
+        ("a conflict", || {
+            answer_with(
+                200,
+                r#"{"errors":[{"message":"x","extensions":{"code":"CONFLICT"}}],"data":null}"#,
+            )
+        }),
+        ("a validation error", || {
+            answer_with(
+                200,
+                r#"{"errors":[{"message":"x","extensions":{"code":"VALIDATION_ERROR"}}],"data":null}"#,
+            )
+        }),
+        ("a 403", || answer_with(403, "")),
+    ];
+
+    for (what, second) in cases {
+        let server = MockServer::start_async().await;
+        serve_then(&server, second).await;
+
+        let batch = client_for(&server, STORE_ID)
+            .create_variants(inputs(60))
+            .await;
+
+        assert_eq!(batch.created.len(), 25, "{what}");
+        assert!(is_refused(&batch), "{what} is a known outcome");
+        assert_eq!(uncertain_span(&batch), None, "{what}");
+    }
+}
+
+/// The span to look at is the failed request's own place in the order, wherever it
+/// falls: the first request, a later one, and a last one that is short.
+#[tokio::test]
+async fn the_uncertain_span_is_where_the_failed_request_was() {
+    for (count, failing, expected) in [
+        (10, "C0", (0, 10)),
+        (60, "C50", (50, 10)),
+        (51, "C50", (50, 1)),
+    ] {
+        let server = MockServer::start_async().await;
+        let first = failing.to_owned();
+        server
+            .mock_async(move |when, then| {
+                when.method(POST).is_true(move |request| {
+                    codes_sent(request).first().map(String::as_str) == Some(first.as_str())
+                });
+                then.status(502);
+            })
+            .await;
+        server
+            .mock_async(|when, then| {
+                when.method(POST);
+                then.respond_with(|request: &HttpMockRequest| {
+                    let rows: Vec<Value> =
+                        codes_sent(request).iter().map(|code| made(code)).collect();
+                    HttpMockResponse::builder()
+                        .status(200)
+                        .header("content-type", "application/json")
+                        .body(json!({ "data": { "createSkus": rows } }).to_string())
+                        .build()
+                });
+            })
+            .await;
+
+        let batch = client_for(&server, STORE_ID)
+            .create_variants(inputs(count))
+            .await;
+
+        assert_eq!(
+            uncertain_span(&batch),
+            Some(expected),
+            "{count} at {failing}"
+        );
+        assert_eq!(batch.created.len(), expected.0, "{count} at {failing}");
+    }
+}
+
+/// A request that never got an answer at all (nothing was listening, the connection
+/// dropped) may still have been acted on, if the connection was lost after the API
+/// received it, and is indistinguishable from one that never arrived. So it is an
+/// unknown outcome, not a refusal.
+#[tokio::test]
+async fn a_request_that_got_no_answer_at_all_is_an_unknown_outcome() {
+    let free_port = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
+        listener.local_addr().expect("an address").port()
+    };
+    let client = CatalogClient::new(
+        ReqwestClient::builder(),
+        &format!("http://127.0.0.1:{free_port}"),
+        "tok",
+        STORE_ID,
+        "ote",
+    )
+    .expect("build client");
+
+    let batch = client.create_variants(inputs(3)).await;
+
+    assert!(batch.created.is_empty());
+    assert_eq!(uncertain_span(&batch), Some((0, 3)));
+    assert!(!is_refused(&batch));
 }

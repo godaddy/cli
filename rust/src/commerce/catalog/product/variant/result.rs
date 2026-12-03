@@ -69,6 +69,7 @@ pub(super) type Detail<'a> = (&'a str, Option<String>);
 pub(super) fn preview(
     action: &str,
     variant_id: Option<&str>,
+    product_id: Option<&str>,
     details: &[Detail<'_>],
 ) -> CommandResult {
     let mut changes = serde_json::Map::new();
@@ -85,6 +86,11 @@ pub(super) fn preview(
     data.insert("action".to_owned(), Value::from(action));
     if let Some(id) = variant_id {
         data.insert("variantId".to_owned(), Value::from(id));
+    }
+    // A variant that does not exist yet has no id, so a preview of creating one is
+    // told apart from another by the product it would be added to.
+    if let Some(id) = product_id {
+        data.insert("productId".to_owned(), Value::from(id));
     }
     data.insert("changes".to_owned(), Value::Object(changes));
     if !clears.is_empty() {

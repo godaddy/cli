@@ -2,7 +2,7 @@
 
 use std::future::Future;
 
-use cli_engine::{CommandResult, CommandSpec, Result, RuntimeCommandSpec, Tier};
+use cli_engine::{CliCoreError, CommandResult, CommandSpec, Result, RuntimeCommandSpec, Tier};
 use serde_json::to_value;
 
 use super::{
@@ -18,11 +18,12 @@ use crate::{
             operations::variant_create::CreateSKUInput,
             product::{
                 fields::{parse_handle, parse_name},
-                get::{parse_product_id, product_not_found},
+                get::{named_store, parse_product_id, product_not_found},
             },
         },
         store::StoreIdArg,
     },
+    error::GddyError,
     scopes::COMMERCE_PRODUCT_WRITE,
 };
 
@@ -135,6 +136,39 @@ fn details(args: &CreateArgs) -> Vec<Detail<'static>> {
     ]
 }
 
+/// The error for a create whose outcome is not known: the cause, and how to find out
+/// whether the variant exists before trying again. A variant is found by listing
+/// the product's variants, by the code if one was given and else by the name.
+fn maybe_created(
+    cause: CliCoreError,
+    name: &str,
+    code: Option<&str>,
+    product_id: &str,
+    store_flag: Option<&str>,
+) -> CliCoreError {
+    let find = match code {
+        Some(code) => format!("the variant with code {code}"),
+        None => format!("a variant named {name:?}"),
+    };
+    let list = named_store(
+        &format!("gddy commerce catalog product variant list {product_id}"),
+        store_flag,
+    );
+    // What went wrong is the cause's to say, and it is not repeated here: it is the
+    // one thing about this failure that does not help, and it can carry detail that
+    // belongs in a debug trace. What matters is that the outcome is not known.
+    let _ = cause;
+    GddyError::unexpected(
+        "the variant may or may not have been created: the answer was lost or could not be read",
+    )
+    .with_fix(format!(
+        "Do not run create again yet. Check whether it exists with: {list}, looking for {find}. \
+         Create it only if it is not there."
+    ))
+    .with_system("commerce")
+    .into_cli_error()
+}
+
 /// What `create` does, with the way it reaches the API passed in so a test can see
 /// that a bad product id is refused before anything is requested. Under
 /// `--dry-run` the product is read, since the real run needs it to be there, and
@@ -160,6 +194,7 @@ where
         return Ok(preview(
             "dry-run: would create variant",
             None,
+            Some(&product_id),
             &details(args),
         ));
     }
@@ -168,11 +203,28 @@ where
         Some(VariantBatchFailure::ProductNotFound) => {
             Err(product_not_found(&product_id, env, store_flag))
         }
-        Some(VariantBatchFailure::Error(error)) => Err(error),
+        Some(VariantBatchFailure::Refused(error)) => Err(error),
+        // The one request may have been acted on, and the answer was all there was
+        // to say so. Saying only that it failed would invite a second create. The API
+        // refuses a repeat, since a code and a handle are unique across the store, but
+        // as "already in use", which is also what a create that did succeed would say
+        // and which hides that the first exists. So the error says to look first, and
+        // how.
+        Some(VariantBatchFailure::Unknown { error, from, count }) => {
+            // One variant was sent, so the span is exactly that one.
+            debug_assert_eq!((from, count), (0, 1));
+            Err(maybe_created(
+                error,
+                &args.name,
+                args.code.as_deref(),
+                &product_id,
+                store_flag,
+            ))
+        }
         None => {
             let variant = batch.created.into_iter().next().map(VariantDetail::from);
             let variant = variant.ok_or_else(|| {
-                crate::error::GddyError::unexpected("the variant could not be shown")
+                GddyError::unexpected("the variant could not be shown")
                     .with_system("commerce")
                     .into_cli_error()
             })?;
