@@ -28,6 +28,13 @@ permissions:
   contents: read
   pull-requests: write # post/update the owner-validation comment
 
+# One run per PR at a time: the owner check reads then writes a PR comment, so
+# overlapping runs could post duplicates or let an older run resurrect a comment
+# a newer run just removed.
+concurrency:
+  group: codeowners-drift-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   drift:
     runs-on: ubuntu-latest
@@ -60,14 +67,22 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           marker='<!-- codeowners-owner-check -->'
+          bot_login='github-actions[bot]'
           comments_url="repos/${REPO}/issues/${PR_NUMBER}/comments"
 
           errors="$(gh api "repos/${REPO}/codeowners/errors?ref=${HEAD_SHA}")"
-          existing_id="$(gh api --paginate "$comments_url" \
-            --jq ".[] | select(.body | contains(\"${marker}\")) | .id" | head -n1)"
 
-          if [[ "$(jq '.errors | length' <<<"$errors")" -eq 0 ]]; then
-            echo "Every owner in CODEOWNERS is valid."
+          # Only manage a comment this workflow's bot posted, never a person's
+          # comment that happens to quote the marker.
+          existing_id="$(gh api --paginate "$comments_url" \
+            --jq ".[] | select(.user.login == \"${bot_login}\" and (.body | contains(\"${marker}\"))) | .id" | head -n1)"
+
+          # Every error becomes an annotation; only unknown owners drive the comment.
+          jq -r '.errors[] | "::warning file=\(.path),line=\(.line),col=\(.column)::\(.kind): \(.suggestion)"' <<<"$errors"
+          owners="$(jq -r '[.errors[] | select(.kind == "Unknown owner") | .suggestion | capture("make sure (?<owner>@\\S+) ").owner] | unique[]' <<<"$errors")"
+
+          if [[ -z "$owners" ]]; then
+            echo "No unknown owners in CODEOWNERS."
             if [[ -n "$existing_id" ]]; then
               gh api -X DELETE "repos/${REPO}/issues/comments/${existing_id}" \
                 || echo "::warning::Couldn't remove the stale owner-check comment."
@@ -75,10 +90,8 @@ jobs:
             exit 0
           fi
 
-          jq -r '.errors[] | "::warning file=\(.path),line=\(.line),col=\(.column)::\(.kind): \(.suggestion)"' <<<"$errors"
-
           # Backticked so the comment lists handles without @-mentioning them.
-          owners_md="$(jq -r '[.errors[] | .suggestion | capture("make sure (?<owner>@\\S+) ").owner] | unique | map("- `" + . + "`") | join("\n")' <<<"$errors")"
+          owners_md="$(sed 's/.*/- `&`/' <<<"$owners")"
 
           body="$(cat <<EOF
           ${marker}
