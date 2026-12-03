@@ -10,8 +10,12 @@
 //!    raw data access. The login request ([`DEFAULT_OAUTH_SCOPES`]) is derived
 //!    from these sections, so there is nothing else to keep in sync.
 //! 2. Reference the new constant from the command via `.with_scopes(&[scopes::…])`.
-//! 3. **Register the same scope on the CLI's OAuth client**, or it will be
-//!    ungrantable at runtime.
+//! 3. **Register the same scope on the CLI's OAuth client** (all environments)
+//!    or it will be ungrantable at runtime. A default scope the client
+//!    rejects fails `gddy auth login` for everyone. CI probes the real
+//!    authorization servers and fails the pull request until the scope is
+//!    registered; to check locally, run
+//!    `cargo test --bin gddy scopes::allowlist_tests -- --ignored`.
 //!
 //! This registry covers the scopes the CLI requests for *itself* (login defaults
 //! plus per-command step-up). It intentionally does NOT cover scopes that are

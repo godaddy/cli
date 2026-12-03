@@ -1,3 +1,5 @@
+# Replaces non-preferred terms with the standard one, for example blocklist for blacklist and use for utilize.
+# One term for each idea keeps the guides consistent.
 extends: substitution
 message: "Use '%s' instead of '%s'."
 level: error

@@ -1,3 +1,5 @@
+# Long sentences are hard to scan. Readers follow a guide while they do the task, so each
+# sentence should be easy to take in at a glance. The limit is 30 words.
 extends: occurrence
 message: "Sentence has %d words. Keep sentences under 30 words for readability."
 level: warning

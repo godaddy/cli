@@ -1,3 +1,4 @@
+# Latin abbreviations such as 'e.g.', 'viz.' and 'ergo' are easy to misread or skip. Plain words are clearer.
 # The swaps match the trailing space or comma and put it back, so a one-click fix
 # turns "e.g. the" into "for example the", not "for examplethe".
 extends: substitution
