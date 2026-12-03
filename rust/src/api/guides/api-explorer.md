@@ -62,7 +62,7 @@ gddy api operation get /businesses --method POST
 
 ### Read the parameter and response tables
 
-Each parameter and response row shows a **Type** (for example `string`, `object`, `array<string>`) and, when there's more to it than that single word, a **Schema ID**. A schema ID is something you can pass to `gddy api schema get` to see the full nested structure: every property, its type, and whether it's required. Go to the "Look up a schema" section later in this guide for details. A row with no schema ID (most simple string, number, and boolean parameters) has nothing further to look up. Its type is the whole story.
+Each parameter and response row shows a Type (for example `string`, `object`, `array<string>`) and, when there's more to it than that single word, a Schema ID. A schema ID is something you can pass to `gddy api schema get` to see the full nested structure: every property, its type, and whether it's required. Go to the "Look up a schema" section later in this guide for details. A row with no schema ID (most simple string, number, and boolean parameters) has nothing further to look up. Its type is the whole story.
 
 When an operation has a lot of parameters or responses, `operation get` shows only a preview (the table's footer tells you how many of the total it shows). To see the rest, follow the "Next steps" it prints: `gddy api parameter list` or `gddy api response list` for that operation.
 
