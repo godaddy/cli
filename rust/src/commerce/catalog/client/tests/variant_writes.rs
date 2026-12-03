@@ -1,0 +1,315 @@
+//! Tests for the client's variant mutations: how a run of creations is split into
+//! requests of at most 25, what a failure part of the way through leaves behind,
+//! and how a conflict and a variant that is not there are told apart. Split from
+//! `tests.rs` for the repository's per-file size limit; the helpers are that
+//! file's.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use super::*;
+use crate::commerce::catalog::operations::{variant_create, variant_update};
+use httpmock::HttpMockResponse;
+
+const PRODUCT_ID: &str = "0c3b1a52-77de-4c0e-8f6b-1d2a9e4f5b60";
+
+fn made(code: &str) -> Value {
+    json!({
+        "id": format!("id-{code}"), "name": format!("name-{code}"), "label": format!("Label {code}"),
+        "code": code, "status": "DRAFT", "description": null,
+        "weight": null, "unitOfWeight": null, "disableShipping": null,
+        "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
+        "archivedAt": null, "skuGroup": { "id": PRODUCT_ID }
+    })
+}
+
+/// A server that gives the same answer to every request.
+async fn serve(server: &MockServer, body: Value) {
+    server
+        .mock_async(move |when, then| {
+            when.method(POST);
+            then.status(200).json_body(body.clone());
+        })
+        .await;
+}
+
+fn input(code: &str) -> variant_create::CreateSKUInput {
+    variant_create::CreateSKUInput {
+        sku_group_id: Some(PRODUCT_ID.to_owned()),
+        label: format!("Label {code}"),
+        code: Some(code.to_owned()),
+        ..variant_create::CreateSKUInput::default()
+    }
+}
+
+fn inputs(count: usize) -> Vec<variant_create::CreateSKUInput> {
+    (0..count)
+        .map(|index| input(&format!("C{index}")))
+        .collect()
+}
+
+/// The error a run stopped with, or a failure of the test itself if it did not stop
+/// with one.
+fn stopped_with(batch: VariantBatch) -> CliCoreError {
+    match batch.failure {
+        Some(VariantBatchFailure::Error(error)) => error,
+        Some(VariantBatchFailure::ProductNotFound) => {
+            GddyError::unexpected("the run stopped because the product was not found")
+                .into_cli_error()
+        }
+        None => GddyError::unexpected("the run did not stop").into_cli_error(),
+    }
+}
+
+fn codes_sent(request: &HttpMockRequest) -> Vec<String> {
+    from_slice::<Value>(request.body_ref())
+        .ok()
+        .and_then(|body| body.pointer("/variables/input").cloned())
+        .and_then(|input| input.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .map(|row| row["code"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+/// A server that makes whatever it is asked for, so a test can see how many
+/// requests it took and what each carried.
+async fn serve_creation(server: &MockServer, batches: &'static AtomicUsize) {
+    server
+        .mock_async(move |when, then| {
+            when.method(POST);
+            then.respond_with(move |request: &HttpMockRequest| {
+                batches.fetch_add(1, Ordering::SeqCst);
+                let rows: Vec<Value> = codes_sent(request).iter().map(|code| made(code)).collect();
+                HttpMockResponse::builder()
+                    .status(200)
+                    .header("content-type", "application/json")
+                    .body(json!({ "data": { "createSkus": rows } }).to_string())
+                    .build()
+            });
+        })
+        .await;
+}
+
+/// The API takes 25 variants a request. More are sent as several requests, each of
+/// at most 25, in the order given and with none lost or repeated.
+#[tokio::test]
+async fn more_than_the_limit_is_split_into_requests_of_at_most_25_in_order() {
+    static BATCHES: AtomicUsize = AtomicUsize::new(0);
+    BATCHES.store(0, Ordering::SeqCst);
+    let server = MockServer::start_async().await;
+    serve_creation(&server, &BATCHES).await;
+
+    let batch = client_for(&server, STORE_ID)
+        .create_variants(inputs(60))
+        .await;
+
+    assert!(batch.failure.is_none());
+    assert_eq!(BATCHES.load(Ordering::SeqCst), 3, "25 + 25 + 10");
+    let codes: Vec<String> = batch
+        .created
+        .iter()
+        .map(|variant| variant.code.clone())
+        .collect();
+    let expected: Vec<String> = (0..60).map(|index| format!("C{index}")).collect();
+    assert_eq!(codes, expected);
+}
+
+#[tokio::test]
+async fn exactly_the_limit_is_one_request_and_one_over_is_two() {
+    for (count, requests) in [(1, 1), (25, 1), (26, 2), (50, 2), (51, 3)] {
+        static BATCHES: AtomicUsize = AtomicUsize::new(0);
+        BATCHES.store(0, Ordering::SeqCst);
+        let server = MockServer::start_async().await;
+        serve_creation(&server, &BATCHES).await;
+
+        let batch = client_for(&server, STORE_ID)
+            .create_variants(inputs(count))
+            .await;
+
+        assert_eq!(batch.created.len(), count, "{count}");
+        assert_eq!(BATCHES.load(Ordering::SeqCst), requests, "{count}");
+    }
+}
+
+#[tokio::test]
+async fn nothing_to_create_sends_nothing() {
+    static BATCHES: AtomicUsize = AtomicUsize::new(0);
+    BATCHES.store(0, Ordering::SeqCst);
+    let server = MockServer::start_async().await;
+    serve_creation(&server, &BATCHES).await;
+
+    let batch = client_for(&server, STORE_ID)
+        .create_variants(Vec::new())
+        .await;
+
+    assert!(batch.created.is_empty() && batch.failure.is_none());
+    assert_eq!(BATCHES.load(Ordering::SeqCst), 0);
+}
+
+/// A request that fails leaves what came before it created and stops: none of its
+/// own rows were made (the API makes a request's rows all or none), and no later
+/// request is sent, so the caller can say exactly which were made and which were
+/// not.
+#[tokio::test]
+async fn a_failed_request_stops_the_run_and_keeps_what_was_made_before_it() {
+    let server = MockServer::start_async().await;
+    let later = server
+        .mock_async(|when, then| {
+            when.method(POST)
+                .is_true(|request| codes_sent(request).first().map(String::as_str) == Some("C50"));
+            then.status(200)
+                .json_body(json!({ "data": { "createSkus": [] } }));
+        })
+        .await;
+    server
+        .mock_async(|when, then| {
+            when.method(POST)
+                .is_true(|request| codes_sent(request).first().map(String::as_str) == Some("C25"));
+            then.status(200).json_body(json!({ "errors": [{
+                "message": "SKU with code 'C30' already exists",
+                "extensions": { "code": "CONFLICT" }
+            }], "data": null }));
+        })
+        .await;
+    server
+        .mock_async(|when, then| {
+            when.method(POST)
+                .is_true(|request| codes_sent(request).first().map(String::as_str) == Some("C0"));
+            then.respond_with(|request: &HttpMockRequest| {
+                let rows: Vec<Value> = codes_sent(request).iter().map(|code| made(code)).collect();
+                HttpMockResponse::builder()
+                    .status(200)
+                    .header("content-type", "application/json")
+                    .body(json!({ "data": { "createSkus": rows } }).to_string())
+                    .build()
+            });
+        })
+        .await;
+
+    let batch = client_for(&server, STORE_ID)
+        .create_variants(inputs(60))
+        .await;
+
+    assert_eq!(
+        batch.created.len(),
+        25,
+        "the first request's rows were made"
+    );
+    let error = stopped_with(batch);
+    assert_eq!(code_of(&error), codes::VALIDATION_ERROR);
+    assert_eq!(later.calls_async().await, 0, "no request after the failure");
+}
+
+/// A conflict is a person's input, so it says what to change, and it does not quote
+/// the API's text, which names the value.
+#[tokio::test]
+async fn a_conflict_is_a_validation_error_that_does_not_quote_the_api() {
+    let server = MockServer::start_async().await;
+    serve(
+        &server,
+        json!({ "errors": [{
+            "message": "SKU with code 'SECRET-CODE-9' already exists",
+            "extensions": { "code": "CONFLICT" }
+        }], "data": null }),
+    )
+    .await;
+
+    let batch = client_for(&server, STORE_ID)
+        .create_variants(inputs(1))
+        .await;
+
+    let error = stopped_with(batch);
+    let text = text_of(&error);
+    assert_eq!(code_of(&error), codes::VALIDATION_ERROR);
+    assert!(text.contains("already in use"), "{text}");
+    assert!(
+        text.contains("--code") && text.contains("--handle"),
+        "{text}"
+    );
+    assert!(!text.contains("SECRET-CODE-9"), "{text}");
+}
+
+/// A mutation that names a product the store does not have is answered with
+/// `ENTITY_NOT_FOUND`, which is not the `NOT_FOUND` a missing variant gets. Both
+/// mean it is not there.
+#[tokio::test]
+async fn a_product_that_is_not_there_is_told_apart_from_a_failure() {
+    let server = MockServer::start_async().await;
+    serve(
+        &server,
+        json!({ "errors": [{
+            "message": "x", "extensions": { "code": "ENTITY_NOT_FOUND" }
+        }], "data": null }),
+    )
+    .await;
+
+    let batch = client_for(&server, STORE_ID)
+        .create_variants(inputs(1))
+        .await;
+
+    assert!(matches!(
+        batch.failure,
+        Some(VariantBatchFailure::ProductNotFound)
+    ));
+    assert!(batch.created.is_empty());
+}
+
+#[tokio::test]
+async fn an_answer_with_the_wrong_number_of_variants_is_malformed() {
+    for rows in [json!([]), json!(null)] {
+        let server = MockServer::start_async().await;
+        serve(&server, json!({ "data": { "createSkus": rows } })).await;
+
+        let batch = client_for(&server, STORE_ID)
+            .create_variants(inputs(2))
+            .await;
+
+        let error = stopped_with(batch);
+        assert_eq!(code_of(&error), codes::UNEXPECTED_ERROR);
+    }
+}
+
+#[tokio::test]
+async fn an_update_or_archive_of_a_missing_variant_is_none_not_a_failure() {
+    let server = MockServer::start_async().await;
+    serve(
+        &server,
+        json!({ "errors": [{ "message": "x", "extensions": { "code": "NOT_FOUND" } }], "data": null }),
+    )
+    .await;
+    let client = client_for(&server, STORE_ID);
+
+    assert!(
+        client
+            .update_variant("v-1", variant_update::MutationUpdateSkuInput::default())
+            .await
+            .expect("not a failure")
+            .is_none()
+    );
+    assert!(
+        client
+            .archive_variant("v-1")
+            .await
+            .expect("not a failure")
+            .is_none()
+    );
+}
+
+/// A mutation's answer must carry its own field, so an answer to some other
+/// operation is not read as "the variant is gone".
+#[tokio::test]
+async fn a_variant_mutation_answer_without_its_field_is_malformed() {
+    let server = MockServer::start_async().await;
+    serve(&server, json!({ "data": { "sku": null } })).await;
+    let client = client_for(&server, STORE_ID);
+
+    for error in [
+        client
+            .update_variant("v-1", variant_update::MutationUpdateSkuInput::default())
+            .await
+            .expect_err("malformed"),
+        client.archive_variant("v-1").await.expect_err("malformed"),
+    ] {
+        assert_eq!(code_of(&error), codes::UNEXPECTED_ERROR);
+    }
+}

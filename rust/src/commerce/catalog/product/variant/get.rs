@@ -23,8 +23,8 @@ use crate::{
 output_schema!(VariantResult {
     "id": "string";
     "code": "string";
-    "label": "string";
     "name": "string";
+    "handle": "string";
     "status": "string", optional;
     "weight": "number", optional;
     "unitOfWeight": "string", optional;
@@ -37,12 +37,12 @@ output_schema!(VariantResult {
 });
 
 /// The fields `get` shows people, labelled in merchant terms.
-fn view_columns() -> Vec<TableColumn> {
+pub(super) fn view_columns() -> Vec<TableColumn> {
     vec![
         TableColumn::new("id", "ID"),
         TableColumn::new("code", "Code"),
-        TableColumn::new("label", "Name"),
-        TableColumn::new("name", "Handle"),
+        TableColumn::new("name", "Name"),
+        TableColumn::new("handle", "Handle"),
         TableColumn::new("status", "Status"),
         TableColumn::new("productId", "Product"),
         TableColumn::new("description", "Description"),
@@ -106,7 +106,7 @@ where
 /// The variant id in the form the API takes: a UUID, hyphenated. Checked here,
 /// before anything is sent, so a mistyped id is named as one instead of coming
 /// back as a refused request.
-fn parse_variant_id(value: &str, store_flag: Option<&str>) -> Result<String> {
+pub(super) fn parse_variant_id(value: &str, store_flag: Option<&str>) -> Result<String> {
     Uuid::parse_str(value.trim())
         .map(|id| id.hyphenated().to_string())
         .map_err(|_| {
@@ -132,7 +132,11 @@ fn list_command(store_flag: Option<&str>) -> String {
 }
 
 /// The error for a variant the store does not have.
-fn variant_not_found(variant_id: &str, env: &str, store_flag: Option<&str>) -> CliCoreError {
+pub(super) fn variant_not_found(
+    variant_id: &str,
+    env: &str,
+    store_flag: Option<&str>,
+) -> CliCoreError {
     GddyError::not_found(format!(
         "no variant {variant_id:?} was found in this store in the {env} environment"
     ))

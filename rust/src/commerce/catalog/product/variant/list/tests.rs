@@ -678,3 +678,74 @@ fn every_column_is_a_field_the_command_advertises() {
         );
     }
 }
+
+/// What `get`, `update` and `archive` take is the variant's id, and the code beside
+/// it looks like something that could be. The id comes first, in the columns and
+/// in the default fields, and is never hidden or cut short on a narrow terminal,
+/// where a cut id cannot be pasted into the next command.
+#[test]
+fn the_id_is_the_first_column_and_is_never_hidden_or_cut_short() {
+    let columns = view_columns();
+
+    assert_eq!(columns[0].field, "id");
+    assert!(
+        columns[0].essential,
+        "the id has to survive a narrow terminal"
+    );
+    assert!(
+        columns.iter().skip(1).all(|column| !column.essential),
+        "only the id is essential: the rest give way to it"
+    );
+    let defaults = command().spec.default_fields.expect("default fields");
+    assert_eq!(defaults.split(',').next(), Some("id"), "{defaults}");
+}
+
+#[tokio::test]
+async fn the_list_shows_the_id_before_the_code() {
+    let server = MockServer::start_async().await;
+    serve(&server, answer(&["a"], None, 1)).await;
+    let result = run(&server, &args(PRODUCT_ID, &[]), None, 25)
+        .await
+        .expect("a page");
+
+    let rendered = preview_human_view(result.data, &view_columns());
+
+    let header = rendered.lines().next().expect("a header");
+    let id = header.find("ID").expect("an ID heading");
+    let code = header.find("CODE").expect("a CODE heading");
+    assert!(id < code, "the id comes first: {header}");
+    assert!(header.trim_start().starts_with("ID"), "{header}");
+}
+
+/// A listing's rows say `name` for what customers see and `handle` for the
+/// identifier, and not `label`, in the data, the schema and the table.
+#[tokio::test]
+async fn the_list_calls_the_display_text_name_and_has_no_label() {
+    let server = MockServer::start_async().await;
+    serve(&server, answer(&["a"], None, 1)).await;
+    let result = run(&server, &args(PRODUCT_ID, &[]), None, 25)
+        .await
+        .expect("a page");
+
+    let shown = &result.data[0];
+    assert_eq!(shown["name"], "Variant a");
+    assert_eq!(shown["handle"], "name-a");
+    assert!(shown.get("label").is_none(), "{shown}");
+    let advertised: Vec<&str> = VariantListItem::fields().iter().map(|f| f.name).collect();
+    assert!(advertised.contains(&"name") && advertised.contains(&"handle"));
+    assert!(!advertised.contains(&"label"), "{advertised:?}");
+    let columns = view_columns();
+    assert!(
+        columns
+            .iter()
+            .any(|c| c.field == "name" && c.header == "Name")
+    );
+    assert!(
+        command()
+            .spec
+            .default_fields
+            .expect("default fields")
+            .split(',')
+            .any(|field| field == "name"),
+    );
+}

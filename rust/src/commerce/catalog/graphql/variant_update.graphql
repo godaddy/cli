@@ -1,0 +1,19 @@
+mutation VariantUpdate($id: String!, $input: MutationUpdateSkuInput!) {
+  updateSku(id: $id, input: $input) {
+    id
+    name
+    label
+    code
+    status
+    description
+    weight
+    unitOfWeight
+    disableShipping
+    createdAt
+    updatedAt
+    archivedAt
+    skuGroup {
+      id
+    }
+  }
+}

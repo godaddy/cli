@@ -84,3 +84,33 @@ pub(super) struct Variant;
     response_derives = "Debug, Clone"
 )]
 pub(super) struct VariantList;
+
+/// Create variants (`createSkus`), up to 25 in one request and all or none.
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "schemas/graphql/catalog-products.graphql",
+    query_path = "src/commerce/catalog/graphql/variant_create.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Debug, Clone, Default"
+)]
+pub(super) struct VariantCreate;
+
+/// Change a variant's own fields (`updateSku`).
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "schemas/graphql/catalog-products.graphql",
+    query_path = "src/commerce/catalog/graphql/variant_update.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Debug, Clone, Default"
+)]
+pub(super) struct VariantUpdate;
+
+/// Archive a variant (`archiveSku`).
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "schemas/graphql/catalog-products.graphql",
+    query_path = "src/commerce/catalog/graphql/variant_archive.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Debug, Clone, Default"
+)]
+pub(super) struct VariantArchive;

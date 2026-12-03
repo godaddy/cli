@@ -1,0 +1,185 @@
+//! `gddy commerce catalog product variant create` — add a variant to a product.
+
+use std::future::Future;
+
+use cli_engine::{CommandResult, CommandSpec, Result, RuntimeCommandSpec, Tier};
+use serde_json::to_value;
+
+use super::{
+    fields::{parse_code, parse_status, parse_unit, parse_weight},
+    output::VariantDetail,
+    result::{ChangeResult, Detail, change_columns, changed, preview},
+};
+use crate::{
+    commerce::{
+        catalog::{
+            client::{CatalogClient, VariantBatchFailure},
+            connect,
+            operations::variant_create::CreateSKUInput,
+            product::{
+                fields::{parse_handle, parse_name},
+                get::{parse_product_id, product_not_found},
+            },
+        },
+        store::StoreIdArg,
+    },
+    scopes::COMMERCE_PRODUCT_WRITE,
+};
+
+#[derive(Debug, Clone, clap::Args)]
+struct CreateArgs {
+    #[command(flatten)]
+    store: StoreIdArg,
+
+    /// The product to add the variant to, as listed by `gddy commerce catalog
+    /// product list`.
+    #[arg(value_name = "PRODUCT_ID")]
+    product_id: String,
+
+    /// The variant's name, as customers see it, for example "Medium".
+    #[arg(long, value_name = "NAME", value_parser = parse_name)]
+    name: String,
+
+    /// The variant's own code (1 to 128 letters, digits, `-` and `_`). The API
+    /// generates this if it's omitted. Codes are unique across the store.
+    #[arg(long, value_name = "CODE", value_parser = parse_code)]
+    code: Option<String>,
+
+    /// A short handle for the variant: lowercase letters, digits, `-` and `_`.
+    /// This is generated from the name when not specified. Handles are unique
+    /// across the store, so two variants with the same name each need a
+    /// --handle.
+    #[arg(long, value_name = "HANDLE", value_parser = parse_handle)]
+    handle: Option<String>,
+
+    /// A description of the variant.
+    #[arg(long, value_name = "TEXT")]
+    description: Option<String>,
+
+    /// Whether the variant is in a draft, active, or archived state.
+    #[arg(long, value_name = "STATUS", value_parser = parse_status)]
+    status: Option<String>,
+
+    /// The variant's weight, in the unit given with --weight-unit.
+    #[arg(long, value_name = "WEIGHT", value_parser = parse_weight, requires = "weight_unit")]
+    weight: Option<f64>,
+
+    /// The unit of the weight: kg, gr, lb or oz.
+    #[arg(long, value_name = "UNIT", value_parser = parse_unit, requires = "weight")]
+    weight_unit: Option<String>,
+
+    /// Whether the variant is shipped: true or false.
+    #[arg(long, value_name = "BOOL")]
+    ships: Option<bool>,
+}
+
+pub(super) fn command() -> RuntimeCommandSpec {
+    RuntimeCommandSpec::new_typed_with_context::<CreateArgs, _, _, _>(
+        CommandSpec::from_args::<CreateArgs>("create", "Add a variant to a product")
+            .with_long(
+                "Adds a variant to a product, meaning a version of the product \
+                that can be selected for purchase, such as a specific size or \
+                color. A variant needs a name. Its code and handle are made for you \
+                if you leave them off, or you can give your own. Prices and \
+                stock are added separately.\n\
+                \n\
+                Examples:\n  \
+                gddy commerce catalog product variant create 6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b --name Medium\n  \
+                gddy commerce catalog product variant create 6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b --name Large --code TEE-L --weight 0.3 --weight-unit kg",
+            )
+            .with_system("commerce")
+            .with_tier(Tier::Mutate)
+            .mutates(true)
+            .handles_dry_run(true)
+            .with_output_schema::<ChangeResult>()
+            .with_view(change_columns())
+            .with_scopes(&[COMMERCE_PRODUCT_WRITE]),
+        |ctx, args: CreateArgs| async move {
+            create(&args, &ctx.middleware.env, ctx.dry_run(), || {
+                connect(&ctx, &args.store, &[COMMERCE_PRODUCT_WRITE])
+            })
+            .await
+        },
+    )
+}
+
+/// What `create` sends: only what the person gave, so the API's own defaults apply
+/// to everything else. `shipping` is the API's flag that it is switched off, which
+/// is the opposite of `--ships`.
+fn input(args: &CreateArgs, product_id: &str) -> CreateSKUInput {
+    CreateSKUInput {
+        sku_group_id: Some(product_id.to_owned()),
+        label: args.name.clone(),
+        code: args.code.clone(),
+        name: args.handle.clone(),
+        description: args.description.clone(),
+        status: args.status.clone(),
+        weight: args.weight,
+        unit_of_weight: args.weight_unit.clone(),
+        disable_shipping: args.ships.map(|ships| !ships),
+        ..CreateSKUInput::default()
+    }
+}
+
+/// The details a preview lists, in the order the flags are shown.
+fn details(args: &CreateArgs) -> Vec<Detail<'static>> {
+    vec![
+        ("name", Some(args.name.clone())),
+        ("code", args.code.clone()),
+        ("handle", args.handle.clone()),
+        ("description", args.description.clone()),
+        ("status", args.status.clone()),
+        ("weight", args.weight.map(|weight| weight.to_string())),
+        ("weightUnit", args.weight_unit.clone()),
+        ("ships", args.ships.map(|ships| ships.to_string())),
+    ]
+}
+
+/// What `create` does, with the way it reaches the API passed in so a test can see
+/// that a bad product id is refused before anything is requested. Under
+/// `--dry-run` the product is read, since the real run needs it to be there, and
+/// nothing is created.
+async fn create<F, Fut>(
+    args: &CreateArgs,
+    env: &str,
+    dry_run: bool,
+    connect: F,
+) -> Result<CommandResult>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = Result<CatalogClient>>,
+{
+    let store_flag = args.store.store_id.as_deref();
+    let product_id = parse_product_id(&args.product_id, store_flag)?;
+    let client = connect().await?;
+    if dry_run {
+        client
+            .get_product(&product_id)
+            .await?
+            .ok_or_else(|| product_not_found(&product_id, env, store_flag))?;
+        return Ok(preview(
+            "dry-run: would create variant",
+            None,
+            &details(args),
+        ));
+    }
+    let batch = client.create_variants(vec![input(args, &product_id)]).await;
+    match batch.failure {
+        Some(VariantBatchFailure::ProductNotFound) => {
+            Err(product_not_found(&product_id, env, store_flag))
+        }
+        Some(VariantBatchFailure::Error(error)) => Err(error),
+        None => {
+            let variant = batch.created.into_iter().next().map(VariantDetail::from);
+            let variant = variant.ok_or_else(|| {
+                crate::error::GddyError::unexpected("the variant could not be shown")
+                    .with_system("commerce")
+                    .into_cli_error()
+            })?;
+            changed(to_value(variant), store_flag)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -13,8 +13,8 @@ use crate::{
 // `--dry-run` what would change.
 output_schema!(ChangeResult {
     "id": "string", optional;
+    "handle": "string", optional;
     "name": "string", optional;
-    "label": "string", optional;
     "status": "string", optional;
     "type": "string", optional;
     "description": "string", optional;
@@ -50,11 +50,11 @@ pub(super) fn change_columns() -> Vec<TableColumn> {
         optional("action", "Action"),
         optional("productId", "Product"),
         optional("clears", "Clears"),
-        optional("changes.label", "New name"),
+        optional("changes.name", "New name"),
         optional("changes.type", "New type"),
         optional("changes.description", "New description"),
         optional("changes.status", "New status"),
-        optional("changes.name", "New handle"),
+        optional("changes.handle", "New handle"),
         optional("changes.variants", "Variants"),
     ];
     columns.extend(

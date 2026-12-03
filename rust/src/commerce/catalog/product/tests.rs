@@ -71,7 +71,7 @@ async fn a_preview_refuses_what_the_real_run_would_refuse() {
                 "product",
                 "update",
                 "not-a-uuid",
-                "--label",
+                "--name",
                 "x",
             ],
         ),
@@ -130,7 +130,7 @@ async fn a_create_preview_is_readable_as_text() {
         "catalog",
         "product",
         "create",
-        "--label",
+        "--name",
         "Classic Tee",
         "--type",
         "physical",
@@ -164,15 +164,15 @@ async fn a_bad_handle_is_refused_in_a_preview_and_in_a_real_run() {
             "create",
             &[
                 "create",
-                "--label",
+                "--name",
                 "Tee",
                 "--type",
                 "physical",
-                "--name",
+                "--handle",
                 "Bad Name!",
             ],
         ),
-        ("update", &["update", PRODUCT_ID, "--name", "Bad Name!"]),
+        ("update", &["update", PRODUCT_ID, "--handle", "Bad Name!"]),
     ];
     for (what, command) in cases {
         for dry_run in [false, true] {
@@ -227,13 +227,14 @@ mod human {
         let text = rendered(json!({
             "action": "dry-run: would update product",
             "productId": PRODUCT_ID,
-            "changes": { "label": "New", "status": "ACTIVE" }
+            "changes": { "name": "New", "handle": "new-1", "status": "ACTIVE" }
         }));
 
         for wanted in [
             "Action: dry-run: would update product",
             &format!("Product: {PRODUCT_ID}"),
             "New name: New",
+            "New handle: new-1",
             "New status: ACTIVE",
         ] {
             assert!(text.contains(wanted), "{wanted} missing: {text}");
@@ -244,7 +245,7 @@ mod human {
     fn a_preview_does_not_print_a_products_empty_headings() {
         let text = rendered(json!({
             "action": "dry-run: would create product",
-            "changes": { "label": "New", "type": "DIGITAL" }
+            "changes": { "name": "New", "type": "DIGITAL" }
         }));
 
         for heading in ["ID:", "Price from", "Created:", "Variants:", "Handle:"] {
@@ -281,7 +282,7 @@ mod human {
         let mixed = rendered(json!({
             "action": "dry-run: would update product",
             "productId": PRODUCT_ID,
-            "changes": { "label": "New", "description": "" },
+            "changes": { "name": "New", "description": "" },
             "clears": ["description"]
         }));
         assert!(mixed.contains("Clears: description"), "{mixed}");
@@ -304,7 +305,7 @@ mod human {
     #[test]
     fn a_change_that_was_made_is_shown_as_the_product() {
         let text = rendered(json!({
-            "id": PRODUCT_ID, "name": "tee", "label": "Tee", "status": "ACTIVE",
+            "id": PRODUCT_ID, "handle": "tee", "name": "Tee", "status": "ACTIVE",
             "type": "PHYSICAL", "createdAt": "2026-01-01T00:00:00Z",
             "updatedAt": "2026-01-02T00:00:00Z"
         }));

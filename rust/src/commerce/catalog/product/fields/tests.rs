@@ -37,10 +37,10 @@ fn archived_is_not_a_status_to_set_and_the_error_says_where_to_archive() {
 }
 
 #[test]
-fn a_label_is_trimmed_and_cannot_be_blank() {
-    assert_eq!(parse_label("  Classic Tee  "), Ok("Classic Tee".to_owned()));
+fn a_name_is_trimmed_and_cannot_be_blank() {
+    assert_eq!(parse_name("  Classic Tee  "), Ok("Classic Tee".to_owned()));
     for given in ["", "   ", "\t"] {
-        assert!(parse_label(given).is_err(), "{given:?}");
+        assert!(parse_name(given).is_err(), "{given:?}");
     }
 }
 
