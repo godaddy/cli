@@ -1,3 +1,4 @@
+# 'Once' can mean 'one time' or 'as soon as'. 'After' has one meaning, so the order of steps is clear.
 extends: existence
 message: "Use 'After' instead of '%s' to start a sentence. 'Once' implies a one-time event."
 level: warning

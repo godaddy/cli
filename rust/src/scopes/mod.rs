@@ -1,5 +1,7 @@
 #[macro_use]
 mod declare;
+#[cfg(test)]
+mod allowlist_tests;
 mod auth_scope;
 mod command_tree;
 mod declarations;

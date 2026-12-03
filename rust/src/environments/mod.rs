@@ -118,6 +118,21 @@ pub fn instance() -> &'static Arc<Environments> {
     INSTANCE.get_or_init(|| Arc::new(build_environments()))
 }
 
+/// Resolves a compiled-in environment from its built-in defaults alone: no
+/// `environments.toml` and no `GDDY_*` overrides, unlike [`resolve`]. For tests
+/// that must exercise the shipped OAuth client rather than whatever a
+/// developer's machine overrides it with.
+#[cfg(test)]
+pub(crate) fn resolve_builtin(name: &str) -> cli_engine::Result<GddyEnvConfig> {
+    // No `with_app_id` and no `with_config_file`: those are what switch on the
+    // config-file and env-var layers.
+    let mut envs = Environments::new(DEFAULT_ENV);
+    for (builtin, config) in BUILTIN_ENVS.iter() {
+        envs = envs.with_environment(*builtin, config.clone());
+    }
+    Ok(envs.resolve::<GddyEnvConfig>(name)?)
+}
+
 /// Resolve an environment by name.
 pub fn resolve(name: &str) -> cli_engine::Result<GddyEnvConfig> {
     // `?`, not a manual `CliCoreError::message` rewrap — `EnvConfigError`

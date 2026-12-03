@@ -1,3 +1,6 @@
+# 'May' can mean permission or possibility, so the reader can't tell which one is meant.
+# Use 'might' for possibility and keep 'may' for permission. The list below holds the verbs that
+# follow 'may' when it means possibility. Add a verb if a real case is missed.
 extends: existence
 message: "Use 'might' for possibility and 'may' for permission only: '%s'."
 level: warning
