@@ -474,15 +474,22 @@ impl CatalogClient {
         &self,
         inputs: Vec<variant_create::CreateSKUInput>,
     ) -> VariantBatch {
-        let mut created: Vec<variant_create::VariantCreateCreateSkus> = Vec::new();
-        let mut remaining = inputs;
+        let mut created: Vec<variant_create::VariantCreateCreateSkus> =
+            Vec::with_capacity(inputs.len());
+        // Each variant is moved into its request once, as the iterator hands it out.
+        // Cutting the front off a vector instead copies everything after the cut, so
+        // a long run would copy its tail again for every request.
+        let mut inputs = inputs.into_iter();
         let mut from = 0;
-        while !remaining.is_empty() {
-            let rest = remaining.split_off(remaining.len().min(VARIANT_BATCH_LIMIT));
-            let sent = remaining.len();
+        loop {
+            let batch: Vec<_> = inputs.by_ref().take(VARIANT_BATCH_LIMIT).collect();
+            let sent = batch.len();
+            if sent == 0 {
+                break;
+            }
             let answered = self
                 .exchange_certain::<VariantCreate>(
-                    variant_create::Variables { input: remaining },
+                    variant_create::Variables { input: batch },
                     &["createSkus"],
                     request_refused,
                     true,
@@ -526,7 +533,6 @@ impl CatalogClient {
                 }
             }
             from += sent;
-            remaining = rest;
         }
         VariantBatch {
             created,
