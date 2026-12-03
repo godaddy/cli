@@ -9,13 +9,13 @@ The GoDaddy CLI supports two ways to authenticate:
 - **OAuth with `gddy auth login`**: interactive, browser-based login.
 - **Personal Access Token (PAT) with `gddy pat add`**: non-interactive, long-lived token. Best for CI/CD, scripts, and headless environments.
 
-Both can be configured at the same time. Per environment, the CLI prefers a PAT when one is available; otherwise it falls back to OAuth. Go to the "How the CLI chooses a credential" section later in this guide for the full precedence order.
+You can set up both at the same time. For each environment, the CLI uses a PAT when one is available. Otherwise it falls back to OAuth. Go to the "How the CLI chooses a credential" section later in this guide for the full precedence order.
 
 Each command that requires authentication also has a required set of permissions, called scopes.
 
 ## Interactive OAuth
 
-If a command requires authentication or permissions that haven't been granted yet, `gddy` opens the browser to a GoDaddy login screen. It asks you to confirm that you want to grant `gddy` permissions. If you don't have a GoDaddy account yet, you can register within the login screen.
+If a command requires authentication or permissions that you haven't granted yet, `gddy` opens the browser to a GoDaddy login screen. It asks you to confirm that you want to grant `gddy` permissions. If you don't have a GoDaddy account yet, you can register within the login screen.
 
 After you log in, `gddy` stores an access token in your OS keychain (or a protected file fallback) and reuses it until it expires. If a command needs wider scopes, the CLI may re-prompt through the browser to grant those additional permissions.
 
@@ -25,7 +25,7 @@ If you want to authenticate in advance, you can explicitly run:
 gddy auth login
 ```
 
-...and you can ask for specific scopes with repeatable `--scope x` arguments. To view a list of all available scopes, run `gddy auth scope`.
+To ask for specific scopes, repeat the `--scope x` argument for each one. To view a list of all available scopes, run `gddy auth scope`.
 
 If you want to check your current authentication status, run `gddy auth status`.
 
@@ -36,9 +36,9 @@ Personal Access Tokens, or PATs, allow you to assign permissions to the CLI in c
 ### Create a PAT
 
 1. Run `gddy pat create` (pass `--env <env>` for a non-prod environment) to open the Personal Access Token page for your environment in your browser. If the browser doesn't open, visit the URL the command prints. It already points at the right environment's Developer Portal, unlike the [prod-only page](https://developer.godaddy.com/personal-access-token) linked elsewhere in this guide.
-2. Click **+ Generate Token**.
-3. In the **Generate personal access token** dialog, fill in a **Name**, an **Expiration** (in days), and the **Scopes** the token needs, for example `domains.domain:read` or `domains.dns:update`. Go to the [PAT scopes reference](https://developer.godaddy.com/en/docs/api-users/auth#pat-scopes) for the full list. A write-scoped token also satisfies reads for the same resource; a read-scoped token is refused on writes.
-4. Click **Generate Token**. The token is shown once in a "Copy your new token" dialog. Copy it immediately. You can't retrieve it again from the Personal Access Token page; if you lose it, revoke it and generate a new one.
+2. Select **+ Generate Token**.
+3. In the **Generate personal access token** dialog, fill in a **Name**, an **Expiration** (in days), and the **Scopes** the token needs, for example `domains.domain:read` or `domains.dns:update`. Go to the [PAT scopes reference](https://developer.godaddy.com/en/docs/api-users/auth#pat-scopes) for the full list. A write-scoped token also satisfies reads for the same resource. The API refuses writes from a read-scoped token.
+4. Select **Generate Token**. A "Copy your new token" dialog shows the token once. Copy it immediately. You can't retrieve it again from the Personal Access Token page. If you lose it, revoke it and generate a new one.
 
 ### Store a PAT in the CLI
 
@@ -54,11 +54,11 @@ Alternatively, pass it explicitly:
 gddy pat add --env prod --token 'gd_pat_...' "CI token"
 ```
 
-PATs are saved to your platform's `gddy` configuration directory (for example `~/.config/gddy/pat.toml` on Linux) with owner-only permissions where the platform supports it (`0600`).
+The CLI saves PATs to your platform's `gddy` configuration directory (for example `~/.config/gddy/pat.toml` on Linux) with owner-only permissions where the platform supports it (`0600`).
 
 ### List and remove PATs
 
-List stored PATs (only the last four characters are shown):
+List stored PATs (the list shows only the last four characters):
 
 ```sh
 gddy pat list
@@ -70,7 +70,7 @@ Remove the PAT for an environment:
 gddy pat remove --env prod
 ```
 
-Removing the PAT from the CLI **doesn't** revoke it in the Developer Portal. To revoke it for real, go to the [Personal Access Token page](https://developer.godaddy.com/personal-access-token), click the trash icon next to the token, and confirm.
+Removing the PAT from the CLI **doesn't** revoke it in the Developer Portal. To revoke it for real, go to the [Personal Access Token page](https://developer.godaddy.com/personal-access-token), select the trash icon next to the token, and confirm.
 
 ### Use PATs in CI
 
@@ -100,7 +100,7 @@ For each command, the CLI resolves credentials in this order:
 3. Stored PAT for the environment in the `gddy` configuration directory (for example `~/.config/gddy/pat.toml` on Linux)
 4. OAuth token from `gddy auth login` (browser flow)
 
-If a PAT is configured, the CLI sends it as:
+If you have a PAT set up, the CLI sends it as:
 
 ```text
 Authorization: Bearer gd_pat_...
