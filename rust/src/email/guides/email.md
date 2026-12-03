@@ -38,7 +38,7 @@ To create a mailbox, run three commands in order. After the steps, a section for
 
 ### Check eligibility
 
-Before you create a mailbox, check that the email address is eligible and find which email plan to use. The domain must be owned by the authenticated GoDaddy shopper.
+Before you create a mailbox, check that the email address is eligible and find which email plan to use. The authenticated GoDaddy shopper must own the domain.
 
 The listed eligible accounts have these fields (run `gddy email check-eligibility --schema` for the full JSON schema):
 
@@ -134,7 +134,7 @@ After you've checked eligibility, create the mailbox with an account from the re
    }
    ```
 
-The mailbox isn't ready to use yet. Provisioning continues in the background; poll with `gddy email get` until `status` reaches `COMPLETED` (success) or `FAILED` (terminal error). Recommended poll interval is 2–4 seconds; don't poll faster than once per second.
+The mailbox isn't ready to use yet. Provisioning continues in the background. Poll with `gddy email get` until `status` reaches `COMPLETED` (success) or `FAILED` (terminal error). Poll every 2–4 seconds, and don't poll faster than once per second.
 
 ### Poll until ready
 
@@ -158,12 +158,12 @@ When `check-eligibility` fails, the error message lists one or more of the follo
 
 | `issue`                          | When it occurs                                                                         | Recommended action                                                                                                 |
 | -------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `EMAIL_PLAN_NOT_ELIGIBLE`        | The domain is linked to an email plan that doesn't support provisioning through this API. | Go to the [GoDaddy Email dashboard](https://productivity.godaddy.com/addnewemail) to create the mailbox manually.  |
-| `DOMAIN_IN_OTHER_EMAIL_PROVIDER` | The domain is already provisioned through a different email provider.                  | The domain can't be used with GoDaddy Business Email. No action is available through the API.                            |
+| `EMAIL_PLAN_NOT_ELIGIBLE`        | The domain's email plan doesn't support provisioning through this API. | Go to the [GoDaddy Email dashboard](https://productivity.godaddy.com/addnewemail) to create the mailbox manually.  |
+| `DOMAIN_IN_OTHER_EMAIL_PROVIDER` | The domain is already provisioned through a different email provider.                  | You can't use the domain with GoDaddy Business Email. No action is available through the API.                            |
 | `DOMAIN_NOT_ELIGIBLE`            | The domain exists but isn't eligible for API provisioning.                             | Go to the [GoDaddy Email dashboard](https://productivity.godaddy.com/addnewemail).                                 |
 | `EMAIL_PLAN_NOT_AVAILABLE`       | There is no active email plan for this domain.                                         | Run `gddy shopping catalog search --query titan` to see available email plans, select one to purchase, then retry. |
 | `EMAIL_ADDRESS_INVALID`          | The username portion fails format or length validation.                                | Fix the address. Go to the "Username rules" section later in this guide for the rules.                                                           |
-| `EMAIL_ADDRESS_ALREADY_EXISTS`   | A mailbox with this address already exists.                                            | The address is taken; choose a different username.                                                                 |
+| `EMAIL_ADDRESS_ALREADY_EXISTS`   | A mailbox with this address already exists.                                            | Another mailbox has this address. Choose a different username.                                                                 |
 
 The error's `fix` hint is specific for `EMAIL_PLAN_NOT_AVAILABLE` and `EMAIL_PLAN_NOT_ELIGIBLE`. For the other reasons, follow the action in this table.
 
@@ -174,7 +174,7 @@ The create command re-runs the eligibility check internally. A 422 can occur eve
 | `issue`                          | When it occurs                                                                                                     |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `EMAIL_PLAN_NOT_ELIGIBLE`        | Domain's plan doesn't support provisioning through this API.                                                          |
-| `DOMAIN_IN_OTHER_EMAIL_PROVIDER` | Domain is provisioned through a different email provider.                                                          |
+| `DOMAIN_IN_OTHER_EMAIL_PROVIDER` | Domain uses a different email provider.                                                                            |
 | `DOMAIN_NOT_ELIGIBLE`            | Domain exists but isn't eligible for API provisioning.                                                            |
 | `EMAIL_PLAN_NOT_AVAILABLE`       | Run `gddy shopping catalog search --query titan` to see available email plans, select one to purchase, then retry. |
 | `CONSENT_NOT_PROVIDED`           | A required agreement wasn't included in `--consent`. The `description` names the missing type.                    |
@@ -203,7 +203,7 @@ Every `gddy email` command reports a failed request as an error with `error.code
 | 403 | `NETWORK_ERROR` | Token is valid but doesn't have permission for this resource. | Confirm scopes with `gddy auth scope`, or sign in again with `gddy auth login`. |
 | 404 | `NOT_FOUND` | The requested mailbox doesn't exist or belongs to a different account. | Run `gddy email list`. |
 | 400 or 422 from `create` | `NETWORK_ERROR` | A business-rule failure, for example a missing agreement or no eligible account. The reasons are in the failure reason tables. | Run `gddy email check-eligibility --email <email>`. The two plan reasons have their own hints. |
-| Other 4xx, including 409 and 429 | `NETWORK_ERROR` | The API rejected the request. A 409 means a mailbox with the requested address already exists. A 429 means the rate limit was exceeded, so wait and retry. | A general hint to check the request. |
+| Other 4xx, including 409 and 429 | `NETWORK_ERROR` | The API rejected the request. A 409 means a mailbox with the requested address already exists. A 429 means you exceeded the rate limit, so wait and retry. | A general hint to check the request. |
 | 5xx | `NETWORK_ERROR` | The API is failing on its side. | Retry, or check service health. |
 | No response | `NETWORK_ERROR` | The CLI couldn't reach the API. | Verify connectivity with `gddy env get`. |
 
