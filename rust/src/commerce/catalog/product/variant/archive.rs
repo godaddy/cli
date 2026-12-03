@@ -85,6 +85,7 @@ where
         return Ok(preview(
             "dry-run: would archive variant",
             Some(&variant_id),
+            None,
             &[],
         ));
     }

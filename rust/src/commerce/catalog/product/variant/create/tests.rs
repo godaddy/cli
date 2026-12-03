@@ -283,6 +283,8 @@ async fn a_preview_reads_the_product_and_creates_nothing() {
     assert_eq!(write.calls_async().await, 0, "nothing was created");
     assert_eq!(read.calls_async().await, 1, "the product was read");
     assert_eq!(result.data["action"], "dry-run: would create variant");
+    assert_eq!(result.data["productId"], PRODUCT_ID);
+    assert!(result.data.get("variantId").is_none(), "{}", result.data);
     assert_eq!(
         result.data["changes"],
         json!({ "name": "Medium", "code": "TEE-M", "weight": "0.25", "weightUnit": "KG" })
@@ -350,4 +352,96 @@ async fn name_is_what_customers_see_and_handle_is_the_identifier() {
     run(&server, &given, false).await.expect("created");
 
     mock.assert_async().await;
+}
+
+/// Two previews with the same flags for different products have to differ, or a
+/// person cannot check where the variant would go. The product is the canonical id,
+/// however it was written.
+#[tokio::test]
+async fn a_preview_names_the_product_it_would_add_the_variant_to() {
+    let other = "99999999-aaaa-4bbb-8ccc-dddddddddddd";
+    let server = MockServer::start_async().await;
+    server
+        .mock_async(|when, then| {
+            when.method(POST);
+            then.status(200)
+                .json_body(json!({ "data": { "skuGroup": product() } }));
+        })
+        .await;
+    let mut first = args(None);
+    first.product_id = format!("  {}  ", PRODUCT_ID.to_uppercase());
+    let mut second = args(None);
+    second.product_id = other.to_owned();
+
+    let one = run(&server, &first, true).await.expect("a preview");
+    let two = run(&server, &second, true).await.expect("a preview");
+
+    assert_eq!(one.data["productId"], PRODUCT_ID);
+    assert_eq!(two.data["productId"], other);
+    assert_ne!(one.data, two.data);
+}
+
+/// A create whose answer was lost may have made the variant, and saying only that it
+/// failed would invite a second run. The error says it may exist, says not to run
+/// create again yet, and says how to look, in the same store.
+#[tokio::test]
+async fn a_create_with_an_unknown_outcome_says_to_look_before_trying_again() {
+    for (code, wanted) in [
+        (Some("TEE-M"), "the variant with code TEE-M"),
+        (None, "a variant named \"Medium\""),
+    ] {
+        for store in [None, Some(STORE_ID)] {
+            let server = MockServer::start_async().await;
+            server
+                .mock_async(|when, then| {
+                    when.method(POST);
+                    then.status(502);
+                })
+                .await;
+            let mut given = args(store);
+            given.code = code.map(str::to_owned);
+
+            let error = run(&server, &given, false).await.expect_err("unknown");
+
+            let envelope = build_error_envelope(&error, "commerce");
+            let text = format!(
+                "{} {}",
+                envelope.error.map(|e| e.message).unwrap_or_default(),
+                envelope.fix.unwrap_or_default()
+            );
+            assert!(text.contains("may or may not have been created"), "{text}");
+            assert!(text.contains("Do not run create again yet"), "{text}");
+            assert!(text.contains(wanted), "{wanted}: {text}");
+            assert!(
+                text.contains(&format!("product variant list {PRODUCT_ID}")),
+                "{text}"
+            );
+            assert_eq!(
+                text.contains(&format!("--store-id {STORE_ID}")),
+                store.is_some(),
+                "the store is named only when it was given: {text}"
+            );
+        }
+    }
+}
+
+/// A refusal is a known outcome: nothing was made, so there is nothing to look for
+/// and the error is the refusal's own, not "may or may not".
+#[tokio::test]
+async fn a_refused_create_is_not_reported_as_uncertain() {
+    let server = MockServer::start_async().await;
+    server
+        .mock_async(|when, then| {
+            when.method(POST);
+            then.status(200).json_body(json!({ "errors": [{
+                "message": "x", "extensions": { "code": "CONFLICT" }
+            }], "data": null }));
+        })
+        .await;
+
+    let error = run(&server, &args(None), false).await.expect_err("refused");
+
+    let text = format!("{:?}", build_error_envelope(&error, "commerce"));
+    assert_eq!(code_of(&error), codes::VALIDATION_ERROR);
+    assert!(!text.contains("may or may not"), "{text}");
 }
