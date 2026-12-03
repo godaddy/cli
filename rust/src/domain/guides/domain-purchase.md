@@ -8,9 +8,9 @@ Registering a domain is a quote-then-purchase flow.
 
 A purchase isn't reversible, so `purchase` has two gates (`--agree`, `--confirm`) on top of the quote token. The quote token locks the registration price and settings you reviewed.
 
-The quoted price doesn't include taxes and fees. The ICANN fee and any applicable taxes are added when you register, so the total charged is higher than the price shown by `suggest`, `available` and `quote`. Whether tax applies depends on the billing address of your payment method. The `Premium Fees` column is something else: it lists the extra cost of a premium domain and is empty for a non-premium domain. Once the registration completes, `purchase` gives you the order ID, and `gddy shopping order get <order-id>` shows the total charged.
+The quoted price doesn't include taxes and fees. GoDaddy adds the ICANN fee and any applicable taxes when you register, so the total charged is higher than the price shown by `suggest`, `available` and `quote`. Whether tax applies depends on the billing address of your payment method. The `Premium Fees` column is something else: it lists the extra cost of a premium domain and is empty for a non-premium domain. After the registration completes, `purchase` gives you the order ID, and `gddy shopping order get <order-id>` shows the total charged.
 
-Registration completes asynchronously. `purchase` submits the registration and waits briefly for the registry, reporting the operation's `status` (`COMPLETED` when done). Then the domain displays in `gddy domain list`. If `purchase` gives up waiting before reaching a terminal status, it will give you an operation ID which you can use to check its progress with `gddy domain operation status <operation-id>`.
+Registration completes asynchronously. `purchase` submits the registration and waits for the registry, reporting the operation's `status` (`COMPLETED` when done). Then the domain displays in `gddy domain list`. If `purchase` gives up waiting before reaching a terminal status, it will give you an operation ID which you can use to check its progress with `gddy domain operation status <operation-id>`.
 
 ## Quote and purchase a domain
 
@@ -51,8 +51,6 @@ Give `suggest` a seed word or phrase, or leave the phrase out to get suggestions
 - `--length-min` and `--length-max`: bound the name length.
 - `--limit`: cap the count (a global option).
 
-Suggestions are meant to be available, but availability is checked again when you quote.
-
 ### Quote options
 
 Set registration options when you quote, because they're locked into the quote token:
@@ -64,7 +62,7 @@ Set registration options when you quote, because they're locked into the quote t
 
 ### Quote lifetime
 
-The quote is cached locally (next to your `contacts.toml`), so **run `quote` and `purchase` on the same machine**, within the token's ~10-minute lifetime. If the token has expired or isn't found, just re-run `gddy domain quote`.
+Quotes expire after 10 minutes. Re-run `gddy domain quote` to get a new quote.
 
 ### The three decisions
 

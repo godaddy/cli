@@ -112,6 +112,30 @@ jobs:
         working-directory: rust
         run: ./scripts/smoke-test.sh
 
+  # Asks the real authorization servers whether every scope the CLI requests is
+  # allow-listed on its OAuth clients. It is separate from `test` because it
+  # needs the network and is skipped by a plain `cargo test` (the tests are
+  # `#[ignore]`d), and so a server outage shows up as its own failing job.
+  scope-allowlist:
+    name: OAuth scope allow-list
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Check scopes against the OAuth clients
+        working-directory: rust
+        run: cargo test --bin gddy scopes::allowlist_tests -- --ignored
+
   # Reads Cargo.lock only, so it needs no Rust build, cache or toolchain.
   audit:
     name: Audit dependencies
@@ -134,7 +158,7 @@ jobs:
   cicd:
     name: cicd
     if: ${{ always() }}
-    needs: [static, clippy, test, audit]
+    needs: [static, clippy, test, scope-allowlist, audit]
     runs-on: ubuntu-latest
     steps:
       # `always()` makes this job run even when a dependency failed, so it
