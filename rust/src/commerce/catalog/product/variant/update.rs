@@ -179,6 +179,7 @@ where
         return Ok(preview(
             "dry-run: would update variant",
             Some(&variant_id),
+            None,
             &details(args),
         ));
     }
