@@ -57,6 +57,23 @@ else
   if printf '%s' "$OUT" | grep -qiE 'illegal instruction|target signal 4'; then
     echo "::error::SIGILL under qemu -cpu $CPU"
     failed=1
+    # Re-run with one instruction per translation block so the last block
+    # logged is the instruction that faulted, and say which function it is in
+    # and whether it is a real extension instruction or a deliberate trap
+    # (ud2, which is what a Rust abort compiles to).
+    TRACE="$(mktemp)"
+    set +e
+    qemu-x86_64 -cpu "$CPU" -one-insn-per-tb -d in_asm -D "$TRACE" "$BIN" --version >/dev/null 2>&1
+    set -e
+    echo "== Faulting instruction (last translated blocks)"
+    grep -nE '^IN:' "$TRACE" | tail -1 || true
+    tail -n 6 "$TRACE"
+    LAST_BYTES="$(grep -E '^OBJD-T:' "$TRACE" | tail -1 | sed 's/^OBJD-T: *//')"
+    if [ -n "$LAST_BYTES" ] && command -v xxd >/dev/null 2>&1; then
+      printf '%s' "$LAST_BYTES" | xxd -r -p > "$TRACE.bin"
+      echo "decoded: $(objdump -D -b binary -mi386:x86-64 -M intel "$TRACE.bin" | grep -E '^ +[0-9a-f]+:' | head -1)"
+    fi
+    rm -f "$TRACE" "$TRACE.bin"
   else
     echo "OK: no illegal instruction under -cpu $CPU (exit code $RC)"
   fi

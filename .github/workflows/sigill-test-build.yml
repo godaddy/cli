@@ -93,25 +93,40 @@ jobs:
         working-directory: src/rust
         run: cargo build --release --locked --target "$TARGET"
 
+      # Run the binary directly on the runner (which has AVX2/BMI2), so a
+      # failure under qemu below can be told apart from a binary that is
+      # broken everywhere. Never fails the job.
+      - name: Run natively
+        continue-on-error: true
+        run: |
+          qemu-x86_64 --version | head -1
+          "src/rust/target/${TARGET}/release/gddy" --version
+
       # The fixed build must pass. The control is expected to show whether the
       # flags mattered, so its result is reported but never fails the job.
+      #
+      # The script's exit status is captured with its output redirected to a
+      # file rather than piped through `tee`: Actions runs `bash -e` without
+      # `pipefail`, so `if script | tee` takes tee's status and can never fail.
       - name: Baseline CPU check
         id: check
         continue-on-error: ${{ matrix.variant == 'control' }}
         run: |
           BIN="src/rust/target/${TARGET}/release/gddy"
-          if tooling/.github/scripts/check-x86-baseline.sh "$BIN" 2>&1 | tee check.log; then
-            RESULT=pass
-          else
-            RESULT=fail
-          fi
+          set +e
+          tooling/.github/scripts/check-x86-baseline.sh "$BIN" > check.log 2>&1
+          STATUS=$?
+          set -e
+          cat check.log
+          if [ "$STATUS" -eq 0 ]; then RESULT=pass; else RESULT=fail; fi
           {
             echo "### Baseline CPU check (${{ matrix.variant }}): **${RESULT}**"
             echo '```'
             cat check.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          [ "$RESULT" = pass ]
+          echo "result=${RESULT}" >> "$GITHUB_OUTPUT"
+          exit "$STATUS"
 
       - name: Package gddy
         if: matrix.variant == 'fixed'
@@ -130,7 +145,8 @@ jobs:
 
   publish:
     name: Publish prerelease
-    # Skipped unless the fixed build passed its CPU check.
+    # Skipped unless every build leg succeeded. The fixed leg fails when its
+    # CPU check fails; the control leg cannot fail on the check, by design.
     needs: build
     runs-on: ubuntu-latest
     permissions:
