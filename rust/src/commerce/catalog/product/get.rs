@@ -22,8 +22,8 @@ use crate::{
 // Also what `create`, `update` and `archive` print: the product as it now is.
 output_schema!(ProductResult {
     "id": "string";
+    "handle": "string";
     "name": "string";
-    "label": "string";
     "status": "string";
     "type": "string";
     "description": "string", optional;
@@ -43,8 +43,8 @@ output_schema!(ProductResult {
 pub(super) fn view_columns() -> Vec<TableColumn> {
     vec![
         TableColumn::new("id", "ID"),
-        TableColumn::new("label", "Name"),
-        TableColumn::new("name", "Handle"),
+        TableColumn::new("name", "Name"),
+        TableColumn::new("handle", "Handle"),
         TableColumn::new("status", "Status"),
         TableColumn::new("type", "Type"),
         TableColumn::new("description", "Description"),
