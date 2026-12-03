@@ -69,7 +69,7 @@ The global `--dry-run` flag short-circuits a `mutation` operation the same way i
 
 ## Find what's selectable
 
-`gddy api graphql get <id>` lists the operation's **Return Type** and its **Return Fields**, one level deep. If a field's `Type` column is a plain scalar (for example `String`, `Int` or `ID`), that's the whole story. If it's something else (for example `ClassificationListsConnection`), look that type up on its own, independent of any operation. This shows the same kind of field list, or the allowed values for an enum:
+`gddy api graphql get <id>` lists the operation's **Return Type** and its **Return Fields**, one level deep. If a field's `Type` column is a plain scalar (for example `String`, `Int`, or `ID`), that's the whole story. If it's something else (for example `ClassificationListsConnection`), look that type up on its own, independent of any operation. This shows the same kind of field list, or the allowed values for an enum:
 
 ```
 gddy api graphql type get <TypeName>
