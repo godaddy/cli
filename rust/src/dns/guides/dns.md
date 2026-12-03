@@ -13,7 +13,7 @@ summary: Manage DNS records with gddy by listing, adding, setting, deleting, exp
 | `dns set` | Yes | Replace every record for a type+name |
 | `dns delete` | Yes | Remove every record for a type+name |
 | `dns export` | No | Write all records as a zone file or JSON |
-| `dns import` | Yes | Add records from a zone file or JSON. With `--replace`, make the domain match it |
+| `dns import` | Yes | Add or replace records from a zone file or JSON |
 
 `NS` and `SOA` records are managed by GoDaddy and read-only. You can list them, but not add, set, or delete them.
 
@@ -137,11 +137,11 @@ gddy dns import example.com --file example.com.zone
 gddy dns export example.com | gddy dns import other-example.com --file -
 ```
 
-The input is a zone file in the same RFC 1035 format, like the ones `export` writes or another provider gives you, or the JSON that `dns list -o json` and `export --format json` write. `import` works out which from the content. Use `--format zone` or `--format json` to say. In a zone file, names are relative to the domain you import into. To import a file written for `example.com` into `other-example.com`, change its `$ORIGIN` line.
+The input is a zone file in the same RFC 1035 format, like the ones `export` writes or another provider gives you, or the JSON that `dns list -o json` and `export --format json` write. In a zone file, names are relative to the domain you import into. To import a file written for `example.com` into `other-example.com`, change its `$ORIGIN` line.
 
 By default an import only adds. The import leaves a record the domain already has alone, gives a record that matches except for its TTL the new TTL, and deletes nothing. A name that already holds a value can hold more, so importing an MX record with a different mail server leaves both in place.
 
-Every record is checked before anything is written. If any record is wrong (for example a TTL outside 600 to 86400 seconds, a missing priority, or a name outside the domain), the import stops without writing anything. It lists each problem with its line. Records of one type and name must share a TTL, because they're written as a set.
+If any records are invalid, the import stops without writing anything and lists each problem instead. For example, a TTL outside 600 to 86400 seconds, a missing priority, or a name outside the domain makes a record invalid.
 
 Preview any import first. A preview shows each record as create, replace or unchanged, and any that would fail:
 
@@ -180,7 +180,7 @@ A failed command returns JSON with a `error.code` property set to one of the fol
 
 ## International domain names
 
-Domain names and record names can be typed either as Unicode (`münchen.de`) or in their encoded form (`xn--mnchen-3ya.de`). Both reach the same domain. Output shows Unicode by default. Add `--punycode` to any DNS command to show the encoded form instead, or make that your default with `gddy config set punycode true` (undo it with `gddy config unset punycode`). Precedence is the `--punycode` flag, then the `GDDY_PUNYCODE` environment variable, then your saved setting, then Unicode, so `--punycode=false` turns the encoded form back off for one command. `gddy config list` shows the current value. Record values (the `--data` of a CNAME, MX or TXT record) are never converted. Enter them exactly as they should be stored.
+The CLI accepts domain and record names either in Unicode (`münchen.de`) or in the encoded ASCII Punycode format (`xn--mnchen-3ya.de`). Both reach the same domain. Output shows Unicode by default. Add `--punycode` to any DNS command to show the encoded form instead, or make that your default with `gddy config set punycode true` (undo it with `gddy config unset punycode`). Precedence is the `--punycode` flag, then the `GDDY_PUNYCODE` environment variable, then your saved setting, then Unicode, so `--punycode=false` turns the encoded form back off for one command. `gddy config list` shows the current value. Record values (the `--data` of a CNAME, MX or TXT record) are never converted, so enter exactly what you want to store.
 
 ## Type-specific flags
 
@@ -194,11 +194,11 @@ Some record types need extra flags:
 | `TLSA` | `--usage`, `--selector`, `--matching-type`, `--port`, `--protocol` | |
 | `CAA` | `--tag` (`issue`, `issuewild` or `iodef`) and `--data`, which carries the value for that tag, for example a CA domain | `--flag` (defaults to `0`) |
 
-`--service` and `--protocol` take the plain name, for example `--service sip --protocol tcp`. GoDaddy stores them with a leading underscore (`_sip._tcp`), which `gddy` adds for you. `--service _sip` works too. Any name made of letters, digits, `-` and `_` (up to 62 characters before the underscore) is accepted, so custom services work. Listings show the underscore form, since that's the DNS name.
+`--service` and `--protocol` take the plain name, for example `--service sip --protocol tcp`. GoDaddy stores them with a leading underscore (`_sip._tcp`), which `gddy` adds for you. `--service _sip` works too. Any name made of letters, digits, `-` and `_` (up to 62 characters before the underscore) is accepted. Listings show the underscore form, since that's the DNS name.
 
 ## Records with different values
 
-Every flag described earlier except `--ttl` can be given once, to apply to every `--data` value, or once per `--data` value, to pair with them in order. This is how one command writes records that differ, for example mail servers at three priorities:
+Whereas the `--ttl` flag applies across all records sharing a name and type, the other flags can differ across records. To use different values rather than the same value across all records, repeat the flag for each `--data` value. For example, here is how you would configure mail servers at three priorities:
 
 ```
 gddy dns set example.com \
