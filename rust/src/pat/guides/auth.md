@@ -70,7 +70,7 @@ Remove the PAT for an environment:
 gddy pat remove --env prod
 ```
 
-Removing the PAT from the CLI **doesn't** revoke it in the Developer Portal. To revoke it for real, go to the [Personal Access Token page](https://developer.godaddy.com/personal-access-token), select the trash icon next to the token, and confirm.
+Removing the PAT from the CLI **doesn't** revoke it in the Developer Portal. To revoke it in the Developer Portal, go to the [Personal Access Token page](https://developer.godaddy.com/personal-access-token), select the trash icon next to the token, and confirm.
 
 ### Use PATs in CI
 
