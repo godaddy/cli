@@ -12,21 +12,21 @@ name: CODEOWNERS drift
 # in place, removed once everyone is valid), so a pending invite doesn't block
 # a merge.
 #
-# Only runs on PRs that touch the files defining ownership.
+# Only does work on PRs that touch the files defining ownership. It still starts
+# on every PR to main, with no `paths` filter on the trigger: the `drift` job is a
+# required check, and a workflow filtered by `paths` never starts on a PR that
+# skips it, so the check would never report and the PR could never merge. The job
+# detects relevant changes itself and finishes green, doing nothing, when there
+# are none.
 
 on:
   pull_request:
     branches:
       - main
-    paths:
-      - .github/CODEOWNERS
-      - .github/scripts/generate-codeowners.sh
-      - .github/scripts/reviewers.json
-      - .github/workflows/codeowners-drift.yml
 
 permissions:
   contents: read
-  pull-requests: write # post/update the owner-validation comment
+  pull-requests: write # post/update the owner-validation comment; list changed files
 
 # One run per PR at a time: the owner check reads then writes a PR comment, so
 # overlapping runs could post duplicates or let an older run resurrect a comment
@@ -39,13 +39,34 @@ jobs:
   drift:
     runs-on: ubuntu-latest
     steps:
+      # Same set of paths a `paths:` filter would match. A renamed file counts under
+      # both its old and new name.
+      - name: Detect ownership changes
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          files="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)')"
+          if grep -Eq '^\.github/(CODEOWNERS|scripts/generate-codeowners\.sh|scripts/reviewers\.json|workflows/codeowners-drift\.yml)$' <<<"$files"; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No ownership changes; nothing to check."
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout code
+        if: steps.changes.outputs.relevant == 'true'
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
       - name: Regenerate CODEOWNERS from reviewers.json
+        if: steps.changes.outputs.relevant == 'true'
         run: ./.github/scripts/generate-codeowners.sh
 
       - name: Fail on drift
+        if: steps.changes.outputs.relevant == 'true'
         run: |
           if ! git diff --quiet -- .github/CODEOWNERS; then
             echo "::error::.github/CODEOWNERS is stale vs .github/scripts/reviewers.json. Regenerate with .github/scripts/generate-codeowners.sh and commit."
@@ -58,7 +79,7 @@ jobs:
       # both, and continue-on-error keeps an API/permissions hiccup from
       # blocking the PR.
       - name: Validate CODEOWNERS owners
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
