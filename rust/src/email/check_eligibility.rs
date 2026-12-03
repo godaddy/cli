@@ -192,6 +192,7 @@ mod tests {
         let data = types::EligibilityResult {
             is_eligible: true,
             eligible_accounts: vec![eligible_account(vec![types::AgreementRequirement {
+                action_type: None,
                 reference: None,
                 title: None,
                 type_: "FREETRIAL_AUTORENEW".to_owned(),

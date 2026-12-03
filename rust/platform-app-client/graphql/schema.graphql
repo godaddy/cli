@@ -325,7 +325,7 @@ input ApplicationListingInput {
   privacyPolicyUrl: String
 
   """
-  The lifecycle status of the listing. Defaults to INACTIVE on create. ACTIVE requires listing description, privacy URL, terms URL, categories, industries, icon, and screenshots.
+  The lifecycle status of the listing. Defaults to INACTIVE on create. ACTIVE requires listing description, privacy URL, terms URL, categories, industries, icon, and screenshots, and is refused for PRIVATE applications. An edit that omits status on a PRIVATE application sets an ACTIVE listing to INACTIVE.
   """
   status: ListingStatus
 
@@ -1333,7 +1333,7 @@ input MutationUpdateApplicationInput {
   description: String
 
   """
-  The distribution type for the application (PUBLIC or PRIVATE; CUSTOM is deprecated). Omit to leave unchanged.
+  The distribution type for the application: PUBLIC or PRIVATE. CUSTOM is rejected. Changing to PRIVATE deactivates the application's active listing. Omit to leave unchanged.
   """
   distributionType: DistributionType
 
