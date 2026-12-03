@@ -194,7 +194,7 @@ Some record types need extra flags:
 | `TLSA` | `--usage`, `--selector`, `--matching-type`, `--port`, `--protocol` | |
 | `CAA` | `--tag` (`issue`, `issuewild` or `iodef`) and `--data`, which carries the value for that tag, for example a CA domain | `--flag` (defaults to `0`) |
 
-`--service` and `--protocol` take the plain name, for example `--service sip --protocol tcp`. GoDaddy stores them with a leading underscore (`_sip._tcp`), which `gddy` adds for you. `--service _sip` works too. Any name made of letters, digits, `-` and `_` (up to 62 characters before the underscore) is accepted. Listings show the underscore form, since that's the DNS name.
+`--service` and `--protocol` take the plain name, for example `--service sip --protocol tcp`. GoDaddy stores them with a leading underscore (`_sip._tcp`), which `gddy` adds for you. `--service _sip` works too. Names must contain only letters, digits, `-` and `_`, and they must not exceed 62 characters. When listing these composite DNS records, the CLI outputs the combined form of the actual DNS record.
 
 ## Records with different values
 
