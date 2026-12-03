@@ -12,9 +12,9 @@ on:
 
 jobs:
   guides-lint:
-    # Lints the embedded guide text with Vale (the local rules plus one package rule, which
-    # the action downloads with `vale sync`). Findings are reported but do not fail
-    # the job yet (fail_on_error: false); a later change sets it to true.
+    # Lints the embedded guide text with Vale (the local rules plus the Microsoft package, which
+    # the action downloads with `vale sync`). A finding at error level fails the job. Warnings
+    # and suggestions show as pull request annotations and never fail it.
     # Don't make this job a required check: a workflow filtered by `paths` never starts
     # on pull requests that skip it, so a required check would wait forever.
     runs-on: ubuntu-latest
@@ -32,6 +32,6 @@ jobs:
         with:
           version: 3.24.0
           reviewdog_version: 0.21.0
-          fail_on_error: false
+          fail_on_error: true
           files: rust/src
           glob: "**/guides/*.md"
