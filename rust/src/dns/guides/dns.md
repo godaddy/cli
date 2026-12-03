@@ -198,7 +198,7 @@ Some record types need extra flags:
 
 ## Records with different values
 
-Whereas the `--ttl` flag applies across all records sharing a name and type, the other flags can differ across records. To use different values rather than the same value across all records, repeat the flag for each `--data` value. For example, here is how you would configure mail servers at three priorities:
+The `--ttl` flag applies across all records sharing a name and type, but the other flags can differ across records. To use different values rather than the same value across all records, repeat the flag for each `--data` value. For example, here is how you would configure mail servers at three priorities:
 
 ```
 gddy dns set example.com \
