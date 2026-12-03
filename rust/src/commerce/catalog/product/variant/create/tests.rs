@@ -445,3 +445,67 @@ async fn a_refused_create_is_not_reported_as_uncertain() {
     assert_eq!(code_of(&error), codes::VALIDATION_ERROR);
     assert!(!text.contains("may or may not"), "{text}");
 }
+
+/// The advice names what to look for by the most specific thing the person gave: a
+/// code or a handle is unique across the store and a name is not, so a same-named
+/// variant that already exists must not be taken for the one that was being made.
+/// It asks for the handle to be shown, since the default list does not always have
+/// room for it.
+#[tokio::test]
+async fn the_advice_looks_for_the_code_then_the_handle_then_the_name() {
+    let cases = [
+        (
+            Some("TEE-M"),
+            Some("medium-2"),
+            "the variant with code TEE-M",
+        ),
+        (None, Some("medium-2"), "the variant with handle medium-2"),
+        (None, None, "a variant named \"Medium\""),
+    ];
+
+    for (code, handle, wanted) in cases {
+        let server = MockServer::start_async().await;
+        server
+            .mock_async(|when, then| {
+                when.method(POST);
+                then.status(502);
+            })
+            .await;
+        let mut given = args(None);
+        given.code = code.map(str::to_owned);
+        given.handle = handle.map(str::to_owned);
+
+        let error = run(&server, &given, false).await.expect_err("unknown");
+
+        let fix = build_error_envelope(&error, "commerce")
+            .fix
+            .unwrap_or_default();
+        assert!(fix.contains(wanted), "{wanted}: {fix}");
+        assert!(
+            fix.contains(&format!(
+                "variant list {PRODUCT_ID} --fields id,code,name,handle"
+            )),
+            "the command shows the handle: {fix}"
+        );
+        for other in ["code TEE-M", "handle medium-2", "named"] {
+            if !wanted.contains(other) {
+                assert!(
+                    !fix.contains(&format!("looking for {other}")),
+                    "{other}: {fix}"
+                );
+            }
+        }
+    }
+}
+
+/// The command in the advice is one that runs: its fields are ones `variant list`
+/// accepts, or the advice would send a person to an error.
+#[test]
+fn the_fields_in_the_advice_are_ones_the_list_accepts() {
+    use super::super::list::view_columns;
+
+    let known: Vec<String> = view_columns().iter().map(|c| c.field.clone()).collect();
+    for field in SHOW_TO_TELL_APART.split(',') {
+        assert!(known.iter().any(|k| k == field), "{field} is not a column");
+    }
+}

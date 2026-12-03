@@ -53,6 +53,7 @@ fn view_columns() -> Vec<TableColumn> {
     vec![
         TableColumn::new("id", "ID").essential(true),
         TableColumn::new("name", "Name"),
+        TableColumn::new("handle", "Handle"),
         TableColumn::new("status", "Status"),
         TableColumn::new("type", "Type"),
         TableColumn::new("variantCount", "Variants").align(Alignment::Right),
@@ -178,7 +179,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             )
             .with_system("commerce")
             .with_tier(Tier::Read)
-            .with_default_fields("id,name,status,type,variantCount,priceMin,priceMax")
+            .with_default_fields("id,name,handle,status,type,variantCount,priceMin,priceMax")
             .with_output_schema::<ProductListItem>()
             .with_view(view_columns())
             .with_scopes(&[COMMERCE_PRODUCT_READ])
