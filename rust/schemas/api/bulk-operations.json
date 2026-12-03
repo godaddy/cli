@@ -183,6 +183,16 @@
               "separator": {
                 "description": "The separator used to split a string value into multiple parts. This is useful when a single attribute contains multiple values separated by a specific character.",
                 "type": "string"
+              },
+              "validate": {
+                "description": "Validation applied to the attribute's resolved value when the\ningestion is validated.\n",
+                "properties": {
+                  "required": {
+                    "description": "If true, an item whose resolved value is missing, null or\nblank fails validation with the code `required_field_empty`.\n",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
               }
             },
             "type": "object"
@@ -462,6 +472,25 @@
           "readOnly": true,
           "type": "array"
         },
+        "revertible": {
+          "default": true,
+          "description": "Whether the bulk operation can be reverted. False when the operation\nwas created with `revertible: false`, or when it has finished and no\nprevious values were saved to revert from.\n",
+          "type": "boolean"
+        },
+        "revertibleUntil": {
+          "$ref": "#/$defs/date-time",
+          "description": "End of the revert window. Set when the operation reaches a terminal\nstatus (COMPLETED, FAILED or CANCELED); the window is 7 days by\ndefault. Absent while the operation is processing.\n",
+          "nullable": true
+        },
+        "reverts": {
+          "description": "Revert attempts for this bulk operation, newest first. Empty if the\noperation has never been reverted.\n",
+          "items": {
+            "$ref": "#/$defs/BulkOperationRevert"
+          },
+          "maxItems": 100,
+          "readOnly": true,
+          "type": "array"
+        },
         "status": {
           "default": "PROCESSING",
           "description": "The status of the bulk operation, can be PROCESSING, COMPLETED, \nCANCELED, or FAILED\n",
@@ -545,6 +574,11 @@
             "operation": {
               "$ref": "#/$defs/BulkOperationOperation"
             },
+            "revertible": {
+              "default": true,
+              "description": "Set to false to opt this operation out of revert. When omitted, the\noperation can be reverted after it finishes.\n",
+              "type": "boolean"
+            },
             "type": {
               "description": "Bulk operation transport type. Supported value for this variant:\ngraphql.\n",
               "example": "graphql",
@@ -595,6 +629,11 @@
               "minItems": 1,
               "type": "array"
             },
+            "revertible": {
+              "default": true,
+              "description": "Set to false to opt this operation out of revert. When omitted, the\noperation can be reverted after it finishes.\n",
+              "type": "boolean"
+            },
             "type": {
               "description": "Bulk operation transport type. Supported value for this variant:\ngraphql.\n",
               "example": "graphql",
@@ -623,8 +662,13 @@
         },
         "details": {
           "additionalProperties": true,
-          "description": "Error details for the failed item. May include downstream error fields\nsuch as message or graphQLErrors, and mutationVariablesResolved when the\nitem was created from a Query-Transform-Set operation.\n",
+          "description": "Error details for the failed item. May include downstream error fields\nsuch as message or graphQLErrors, and mutationVariablesResolved when the\nitem was created from a Query-Transform-Set operation. For a revert\nerror (type REVERT), the fields describe the revert failure and\nmutationVariablesResolved is not included.\n",
           "properties": {
+            "attempt": {
+              "description": "The revert attempt that failed. Present only when type is REVERT.\n",
+              "minimum": 1,
+              "type": "integer"
+            },
             "graphQLErrors": {
               "description": "Optional GraphQL errors returned by the downstream API",
               "items": {},
@@ -644,6 +688,10 @@
                 }
               },
               "type": "object"
+            },
+            "type": {
+              "$ref": "#/$defs/BulkOperationErrorType",
+              "description": "FORWARD for a failed update, REVERT for a failed revert.\n"
             }
           },
           "type": "object"
@@ -704,6 +752,14 @@
       ],
       "title": "Bulk Operation Errors",
       "type": "object"
+    },
+    "BulkOperationErrorType": {
+      "$id": "https://godaddy.com/schemas/commerce/bulk-operations/bulk-operation-error-type.v1",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Whether an error is a failed update or a failed revert.\nFORWARD: failed update. REVERT: failed revert.\nClients must tolerate values not listed here.\n",
+      "example": "FORWARD",
+      "title": "Bulk Operation Error Type",
+      "type": "string"
     },
     "BulkOperationList": {
       "$id": "https://godaddy.com/schemas/commerce/bulk-operations/bulk-operation-list.v1",
@@ -892,6 +948,65 @@
       "title": "Bulk Operation Response",
       "type": "object"
     },
+    "BulkOperationRevert": {
+      "$id": "https://godaddy.com/schemas/commerce/bulk-operations/bulk-operation-revert.v1",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One attempt to revert a bulk operation. A bulk operation lists its\nattempts newest first.\n",
+      "properties": {
+        "attempt": {
+          "description": "The attempt number, starting at 1 and increasing with each revert request",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "completedAt": {
+          "$ref": "#/$defs/date-time",
+          "description": "When the attempt finished",
+          "nullable": true
+        },
+        "createdAt": {
+          "$ref": "#/$defs/date-time",
+          "description": "When the attempt was requested"
+        },
+        "errorCount": {
+          "default": 0,
+          "description": "The number of items that failed to revert in this attempt",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "itemCount": {
+          "description": "The number of items this attempt reverts. The first attempt covers\nevery item the operation updated; later attempts cover only the items\nthat failed in the previous attempt.\n",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "processedCount": {
+          "default": 0,
+          "description": "The number of items processed so far in this attempt",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/BulkOperationRevertStatus"
+        }
+      },
+      "required": [
+        "attempt",
+        "status",
+        "itemCount",
+        "processedCount",
+        "errorCount",
+        "createdAt"
+      ],
+      "title": "Bulk Operation Revert",
+      "type": "object"
+    },
+    "BulkOperationRevertStatus": {
+      "$id": "https://godaddy.com/schemas/commerce/bulk-operations/bulk-operation-revert-status.v1",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Status of a revert attempt. PROCESSING: running. COMPLETED: all items\nrestored. FAILED: one or more items could not be restored.\nClients must tolerate values not listed here.\n",
+      "example": "PROCESSING",
+      "title": "Bulk Operation Revert Status",
+      "type": "string"
+    },
     "BulkOperationRoundingMode": {
       "$id": "https://godaddy.com/schemas/commerce/bulk-operations/bulk-operation-rounding-mode.v1",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -997,6 +1112,16 @@
               "separator": {
                 "description": "The separator used to split a string value into multiple parts. This is useful when a single attribute contains multiple values separated by a specific character.",
                 "type": "string"
+              },
+              "validate": {
+                "description": "Validation applied to the attribute's resolved value when the\ningestion is validated.\n",
+                "properties": {
+                  "required": {
+                    "description": "If true, an item whose resolved value is missing, null or\nblank fails validation with the code `required_field_empty`.\n",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
               }
             },
             "type": "object"
@@ -1782,6 +1907,16 @@
                         "type": "integer"
                       }
                     ]
+                  },
+                  "validate": {
+                    "description": "Validation applied to the attribute's resolved value\nwhen the ingestion is validated.\n",
+                    "properties": {
+                      "required": {
+                        "description": "If true, an item whose resolved value is missing,\nnull or blank fails validation with the code\n`required_field_empty`.\n",
+                        "type": "boolean"
+                      }
+                    },
+                    "type": "object"
                   }
                 },
                 "type": "object"
@@ -2787,7 +2922,7 @@
       "summary": "Cancel a bulk operation"
     },
     {
-      "description": "Get errors during a bulk operation. For Query-Transform-Set\noperations, error details may include mutationVariablesResolved so\nclients can identify failed targets and retry them.\n",
+      "description": "Get errors during a bulk operation. Only items that are currently in\na failed state are returned; successful items are never listed. Each\nentry's `details.type` is `FORWARD` for a failed update or `REVERT`\nfor a failed revert; filter with the `type` query parameter.\n\nRevert errors reflect the latest revert attempt only. When a new\nrevert attempt starts, the items it covers are omitted until they\nfail again, so the `REVERT` list shrinks as attempts succeed.\n\nFor Query-Transform-Set operations, forward error details may\ninclude mutationVariablesResolved so clients can identify failed\ntargets and reapply them in a new bulk operation. To revert the items\nthat failed to revert, call\n`POST .../bulk-operations/{bulkOperationId}/reverts` again.\n",
       "method": "GET",
       "operationId": "listBulkOperationErrors",
       "parameters": [
@@ -2826,6 +2961,15 @@
           "schema": {
             "type": "string"
           }
+        },
+        {
+          "description": "Filter errors by type. `FORWARD` returns failed updates and `REVERT`\nreturns failed reverts. Omit to return all. Any other value returns\n`400`.\n",
+          "in": "query",
+          "name": "type",
+          "required": false,
+          "schema": {
+            "$ref": "#/$defs/BulkOperationErrorType"
+          }
         }
       ],
       "path": "/stores/{storeId}/bulk-operations/{bulkOperationId}/errors",
@@ -2847,9 +2991,59 @@
         "commerce.bulk-operation:read"
       ],
       "summary": "Get bulk operation errors"
+    },
+    {
+      "description": "Restore the items a finished bulk operation updated to their previous\nvalues. The request is accepted asynchronously: the response returns\n`202 Accepted` with the bulk operation, where `reverts[0]` is the new\n`PROCESSING` attempt. Poll `GET .../bulk-operations/{bulkOperationId}`\nfor progress.\n\nOnly operations in a terminal status (`COMPLETED`, `FAILED` or\n`CANCELED`) can be reverted, and only until `revertibleUntil`.\nOperations created with `revertible: false` cannot be reverted.\n\nIf a revert finishes with status `FAILED` (some items could not be\nrestored), calling this route again starts a new revert attempt that\ncovers only the items that failed in the previous attempt. Use\n`GET .../errors?type=REVERT` to list them. Only one revert can be in\nprogress at a time.\n",
+      "method": "POST",
+      "operationId": "revertBulkOperation",
+      "parameters": [
+        {
+          "description": "The Store ID",
+          "in": "path",
+          "name": "storeId",
+          "required": true,
+          "schema": {
+            "$ref": "#/$defs/uuid"
+          }
+        },
+        {
+          "description": "The Bulk Operation ID",
+          "in": "path",
+          "name": "bulkOperationId",
+          "required": true,
+          "schema": {
+            "$ref": "#/$defs/uuid"
+          }
+        }
+      ],
+      "path": "/stores/{storeId}/bulk-operations/{bulkOperationId}/reverts",
+      "responses": {
+        "202": {
+          "description": "Revert accepted and in progress",
+          "schema": {
+            "$ref": "#/$defs/BulkOperationResponse"
+          }
+        },
+        "404": {
+          "description": "Error",
+          "schema": {
+            "$ref": "#/$defs/error"
+          }
+        },
+        "409": {
+          "description": "Conflict with the current resource state",
+          "schema": {
+            "$ref": "#/$defs/error"
+          }
+        }
+      },
+      "scopes": [
+        "commerce.bulk-operation:write"
+      ],
+      "summary": "Revert a bulk operation"
     }
   ],
   "name": "bulk-operations",
   "title": "Bulk Operations API",
-  "version": "1.2.0"
+  "version": "1.4.0"
 }
