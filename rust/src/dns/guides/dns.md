@@ -174,7 +174,7 @@ A failed command returns JSON with a `error.code` property set to one of the fol
 | `RECORD_EXISTS` | `add` or `set` hit a record that's already there, or a name that can't hold both (a CNAME and other types) |
 | `ZONE_NOT_FOUND` | the domain has no DNS zone for your account, so check the name with `gddy domain list` |
 | `RECORD_NOT_FOUND` | the record addressed isn't there |
-| `VALIDATION_ERROR` | a flag or value was rejected, for example a flag the record type doesn't use (`--priority` on a `TXT` record), or a record in an `import` file that isn't valid |
+| `VALIDATION_ERROR` | a flag or value was rejected, like a flag the record type doesn't use (`--priority` on a `TXT` record), or a record in an `import` file that isn't valid |
 
 `add`, `set`, `delete` and `import` attempt every record and list each outcome in the message. When all the failures share one of these codes, the error carries it. When they differ, it's `UNEXPECTED_ERROR` and the message says which failed and why.
 
