@@ -79,7 +79,7 @@ Deletion removes the site and its content. It can't be undone. The command retur
 gddy hosting runtime get --app-id <app-id>
 ```
 
-The response lists each runtime with its version. A WordPress site reports PHP and WORDPRESS. An empty list isn't an error. It means the site hasn't reported a version yet. An older site may list WORDPRESS only.
+The response lists the site's WordPress and PHP versions.
 
 ## What the CLI doesn't do for WordPress sites
 
