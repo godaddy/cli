@@ -136,6 +136,10 @@ fn details(args: &CreateArgs) -> Vec<Detail<'static>> {
     ]
 }
 
+/// The columns the recovery advice asks `variant list` for: enough to tell a variant
+/// from another of the same name, which is what the code and the handle are for.
+const SHOW_TO_TELL_APART: &str = "id,code,name,handle";
+
 /// The error for a create whose outcome is not known: the cause, and how to find out
 /// whether the variant exists before trying again. A variant is found by listing
 /// the product's variants, by the code if one was given and else by the name.
@@ -143,15 +147,23 @@ fn maybe_created(
     cause: CliCoreError,
     name: &str,
     code: Option<&str>,
+    handle: Option<&str>,
     product_id: &str,
     store_flag: Option<&str>,
 ) -> CliCoreError {
-    let find = match code {
-        Some(code) => format!("the variant with code {code}"),
-        None => format!("a variant named {name:?}"),
+    // The most specific thing the person gave: a code and a handle are each unique
+    // across the store, and a name is not, so an existing variant of the same name
+    // is not the one that was being created.
+    let find = match (code, handle) {
+        (Some(code), _) => format!("the variant with code {code}"),
+        (None, Some(handle)) => format!("the variant with handle {handle}"),
+        (None, None) => format!("a variant named {name:?}"),
     };
+    // The handle is not in the list by default, so the command asks for it.
     let list = named_store(
-        &format!("gddy commerce catalog product variant list {product_id}"),
+        &format!(
+            "gddy commerce catalog product variant list {product_id} --fields {SHOW_TO_TELL_APART}"
+        ),
         store_flag,
     );
     // What went wrong is the cause's to say, and it is not repeated here: it is the
@@ -217,6 +229,7 @@ where
                 error,
                 &args.name,
                 args.code.as_deref(),
+                args.handle.as_deref(),
                 &product_id,
                 store_flag,
             ))

@@ -46,11 +46,12 @@ output_schema!(VariantListItem {
 });
 
 /// The columns `list` shows people, headed in merchant terms.
-fn view_columns() -> Vec<TableColumn> {
+pub(super) fn view_columns() -> Vec<TableColumn> {
     vec![
         TableColumn::new("id", "ID").essential(true),
         TableColumn::new("code", "Code"),
         TableColumn::new("name", "Name"),
+        TableColumn::new("handle", "Handle"),
         TableColumn::new("status", "Status"),
         TableColumn::new("weight", "Weight").align(Alignment::Right),
         TableColumn::new("unitOfWeight", "Unit"),
@@ -134,7 +135,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             )
             .with_system("commerce")
             .with_tier(Tier::Read)
-            .with_default_fields("id,code,name,status,weight,unitOfWeight,ships")
+            .with_default_fields("id,code,name,handle,status,weight,unitOfWeight,ships")
             .with_output_schema::<VariantListItem>()
             .with_view(view_columns())
             .with_scopes(&[COMMERCE_PRODUCT_READ])

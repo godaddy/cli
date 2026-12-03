@@ -752,3 +752,20 @@ async fn the_list_calls_the_display_text_name_and_has_no_label() {
             .any(|field| field == "name"),
     );
 }
+
+/// Two products can share a name, and the handle is what tells them apart, so the
+/// list can show it and shows it by default.
+#[test]
+fn the_list_can_show_the_handle_and_does_by_default() {
+    let columns = view_columns();
+    assert!(
+        columns
+            .iter()
+            .any(|c| c.field == "handle" && c.header == "Handle")
+    );
+    let defaults = command().spec.default_fields.expect("default fields");
+    assert!(
+        defaults.split(',').any(|field| field == "handle"),
+        "{defaults}"
+    );
+}
