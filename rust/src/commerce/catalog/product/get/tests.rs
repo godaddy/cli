@@ -57,7 +57,8 @@ async fn a_product_is_shown_in_merchant_terms() {
 
     let data = &result.data;
     assert_eq!(data["id"], PRODUCT_ID);
-    assert_eq!(data["label"], "Classic T-Shirt");
+    assert_eq!(data["name"], "Classic T-Shirt");
+    assert_eq!(data["handle"], "classic-tee");
     assert_eq!(data["type"], "PHYSICAL");
     assert_eq!(data["variantCount"], 3);
     assert_eq!(data["priceMin"], 19.0);
@@ -403,4 +404,25 @@ fn the_command_declares_the_product_read_scope_and_is_read_only() {
         spec.metadata().scopes,
         vec![COMMERCE_PRODUCT_READ.to_owned()]
     );
+}
+
+/// The words a person and a script read: the product's `name` is what customers see
+/// and its `handle` is the identifier, the API's `label` and `name` the other way
+/// round, and the old key `label` is gone.
+#[tokio::test]
+async fn the_output_calls_the_display_text_name_and_the_identifier_handle() {
+    let server = MockServer::start_async().await;
+    serve(&server, product()).await;
+
+    let result = show(&client_for(&server), PRODUCT_ID, "ote", None)
+        .await
+        .expect("shown");
+
+    assert_eq!(result.data["name"], "Classic T-Shirt");
+    assert_eq!(result.data["handle"], "classic-tee");
+    assert!(result.data.get("label").is_none(), "{}", result.data);
+    let rendered = preview_human_view(result.data, &view_columns());
+    assert!(rendered.contains("Name: Classic T-Shirt"), "{rendered}");
+    assert!(rendered.contains("Handle: classic-tee"), "{rendered}");
+    assert!(!rendered.contains("Label"), "{rendered}");
 }

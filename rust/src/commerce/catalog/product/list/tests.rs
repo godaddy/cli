@@ -706,3 +706,49 @@ fn every_column_is_a_field_the_command_advertises() {
         );
     }
 }
+
+/// What `get`, `update`, `archive` and `variant list` take is the product's id, so
+/// it comes first and is never hidden or cut short on a narrow terminal, where a
+/// cut id cannot be pasted into the next command.
+#[test]
+fn the_id_is_the_first_column_and_is_never_hidden_or_cut_short() {
+    let columns = view_columns();
+
+    assert_eq!(columns[0].field, "id");
+    assert!(
+        columns[0].essential,
+        "the id has to survive a narrow terminal"
+    );
+    assert!(
+        columns.iter().skip(1).all(|column| !column.essential),
+        "only the id is essential: the rest give way to it"
+    );
+    let defaults = command().spec.default_fields.expect("default fields");
+    assert_eq!(defaults.split(',').next(), Some("id"), "{defaults}");
+}
+
+/// A listing's rows say `name` for what customers see, the `handle` for the
+/// identifier, and not `label`, in the data, the schema and the table.
+#[tokio::test]
+async fn the_list_calls_the_display_text_name_and_has_no_label() {
+    let (products, _) = first_page(page(&["a"], None, 1)).await;
+    let shown = to_value(&products[0]).expect("serializes");
+
+    assert_eq!(shown["name"], "Product a");
+    assert_eq!(shown["handle"], "product-a");
+    assert!(shown.get("label").is_none(), "{shown}");
+    let advertised: Vec<&str> = ProductListItem::fields().iter().map(|f| f.name).collect();
+    assert!(advertised.contains(&"name") && advertised.contains(&"handle"));
+    assert!(!advertised.contains(&"label"), "{advertised:?}");
+    let columns = view_columns();
+    assert_eq!(columns[1].field, "name");
+    assert_eq!(columns[1].header, "Name");
+    assert!(
+        command()
+            .spec
+            .default_fields
+            .expect("default fields")
+            .split(',')
+            .any(|field| field == "name"),
+    );
+}

@@ -22,8 +22,10 @@ use serde_json::{Value, from_value};
 use uuid::Uuid;
 
 use super::operations::{
-    Product, ProductArchive, ProductCreate, ProductList, ProductUpdate, Variant, VariantList,
-    product, product_archive, product_create, product_list, product_update, variant, variant_list,
+    Product, ProductArchive, ProductCreate, ProductList, ProductUpdate, Variant, VariantArchive,
+    VariantCreate, VariantList, VariantUpdate, product, product_archive, product_create,
+    product_list, product_update, variant, variant_archive, variant_create, variant_list,
+    variant_update,
 };
 use crate::{
     api::http::encode_path_segment, commerce::client::http_error, environments, error::GddyError,
@@ -50,6 +52,14 @@ const BAD_REQUEST: &str = "BAD_REQUEST";
 /// What the subgraph says when a mutation names a product the store does not
 /// have. A query for one says `null` instead.
 const NOT_FOUND: &str = "NOT_FOUND";
+/// What it says when a mutation names a product to put something in that the store
+/// does not have.
+const ENTITY_NOT_FOUND: &str = "ENTITY_NOT_FOUND";
+/// What it says when a value that has to be unique, such as a variant's code or
+/// handle, is already taken.
+const CONFLICT: &str = "CONFLICT";
+/// The most variants one `createSkus` request takes.
+pub(super) const VARIANT_BATCH_LIMIT: usize = 25;
 
 /// What to try for a failure that no change to the command's input can repair:
 /// a query gddy itself sends, or an answer it cannot read. The default hint for
@@ -57,6 +67,21 @@ const NOT_FOUND: &str = "NOT_FOUND";
 /// user looking for a mistake they did not make.
 const NOT_FIXABLE_BY_INPUT: &str = "Retry. If it keeps failing, update gddy with `gddy update apply` and \
      report it, naming the message above.";
+
+/// What a run of variant creations did: the variants that were made, in order, and
+/// why it stopped short, if it did.
+pub(super) struct VariantBatch {
+    pub(super) created: Vec<variant_create::VariantCreateCreateSkus>,
+    pub(super) failure: Option<VariantBatchFailure>,
+}
+
+/// Why a run of variant creations stopped.
+pub(super) enum VariantBatchFailure {
+    /// The store does not have the product.
+    ProductNotFound,
+    /// The API refused a request, or its answer could not be used.
+    Error(CliCoreError),
+}
 
 /// A client for one store's catalog subgraph.
 pub(super) struct CatalogClient {
@@ -205,7 +230,7 @@ impl CatalogClient {
             if missing_is_none
                 && errors
                     .iter()
-                    .all(|error| error_code(error) == Some(NOT_FOUND))
+                    .all(|error| matches!(error_code(error), Some(NOT_FOUND | ENTITY_NOT_FOUND)))
             {
                 return Ok(None);
             }
@@ -344,6 +369,100 @@ impl CatalogClient {
         Ok(data.sku_group)
     }
 
+    /// Creates variants of a product, 25 to a request, in the order given. Each
+    /// request is all or nothing, so a failure leaves the earlier requests' variants
+    /// created and none of its own: `created` is what was made before it, and
+    /// `failure` is why the rest was not. `failure` is `None` when every one was.
+    /// The product is not found when the API says so, and `created` is then
+    /// whatever came before.
+    pub(super) async fn create_variants(
+        &self,
+        inputs: Vec<variant_create::CreateSKUInput>,
+    ) -> VariantBatch {
+        let mut created = Vec::new();
+        let mut remaining = inputs;
+        while !remaining.is_empty() {
+            let rest = remaining.split_off(remaining.len().min(VARIANT_BATCH_LIMIT));
+            let sent = remaining.len();
+            let answered = self
+                .exchange::<VariantCreate>(
+                    variant_create::Variables { input: remaining },
+                    &["createSkus"],
+                    request_refused,
+                    true,
+                )
+                .await;
+            let made = match answered {
+                Ok(Some(data)) => data.create_skus,
+                Ok(None) => {
+                    return VariantBatch {
+                        created,
+                        failure: Some(VariantBatchFailure::ProductNotFound),
+                    };
+                }
+                Err(error) => {
+                    return VariantBatch {
+                        created,
+                        failure: Some(VariantBatchFailure::Error(error)),
+                    };
+                }
+            };
+            match made {
+                Some(made) if made.len() == sent => created.extend(made),
+                _ => {
+                    return VariantBatch {
+                        created,
+                        failure: Some(VariantBatchFailure::Error(malformed(
+                            "it did not contain the variants that were created",
+                        ))),
+                    };
+                }
+            }
+            remaining = rest;
+        }
+        VariantBatch {
+            created,
+            failure: None,
+        }
+    }
+
+    /// Changes a variant's own fields. `None` when the store has no variant with
+    /// that id.
+    pub(super) async fn update_variant(
+        &self,
+        id: &str,
+        input: variant_update::MutationUpdateSkuInput,
+    ) -> Result<Option<variant_update::VariantUpdateUpdateSku>> {
+        let data = self
+            .exchange::<VariantUpdate>(
+                variant_update::Variables {
+                    id: id.to_owned(),
+                    input,
+                },
+                &["updateSku"],
+                request_refused,
+                true,
+            )
+            .await?;
+        Ok(data.and_then(|data| data.update_sku))
+    }
+
+    /// Archives a variant. `None` when the store has no variant with that id.
+    pub(super) async fn archive_variant(
+        &self,
+        id: &str,
+    ) -> Result<Option<variant_archive::VariantArchiveArchiveSku>> {
+        let data = self
+            .exchange::<VariantArchive>(
+                variant_archive::Variables { id: id.to_owned() },
+                &["archiveSku"],
+                request_refused,
+                true,
+            )
+            .await?;
+        Ok(data.and_then(|data| data.archive_sku))
+    }
+
     /// Creates a product and returns it as the API stored it. The API answers
     /// with the product it made, so an answer that is `null` is not a created
     /// product and is refused as a malformed one.
@@ -449,6 +568,16 @@ fn graphql_error(
     if has(BAD_REQUEST) {
         return on_bad_request();
     }
+    if has(CONFLICT) {
+        return GddyError::validation("that code or handle is already in use")
+            .with_fix(
+                "Use a different --code or --handle. A handle is made from the \
+                name when --handle is left off, so two with the same name each \
+                need a --handle.",
+            )
+            .with_system(SYSTEM)
+            .into_cli_error();
+    }
     if has(VALIDATION_ERROR) {
         return GddyError::validation(describe_refusal(errors))
             .with_system(SYSTEM)
@@ -513,12 +642,36 @@ fn describe_field(field: &Value) -> Option<String> {
             _ => None,
         })
         .collect::<Option<Vec<String>>>()?;
+    // The API names a field in its own words, and where the CLI says something
+    // else the person would look for the wrong flag: the API's `name` is the
+    // handle, and the `--name` it would send them to is the API's `label`. So the
+    // field is named as the CLI names it, and without the `input` wrapper, which is
+    // the API's and not anything a person typed.
+    let path: Vec<String> = path
+        .into_iter()
+        .skip_while(|part| part == "input")
+        .map(|part| cli_field_name(&part))
+        .collect();
     // A refusal of the request as a whole has no field to name.
     Some(if path.is_empty() {
         code.to_owned()
     } else {
         format!("{} ({code})", path.join("."))
     })
+}
+
+/// What the CLI calls a field the API names `api_name`, where it is not the same:
+/// the API's `label` is a name and its `name` is a handle, and it stores the
+/// opposite of `ships` and spells out a weight's unit as `unitOfWeight`.
+fn cli_field_name(api_name: &str) -> String {
+    match api_name {
+        "label" => "name",
+        "name" => "handle",
+        "disableShipping" => "ships",
+        "unitOfWeight" => "weightUnit",
+        other => other,
+    }
+    .to_owned()
 }
 
 /// Whether `text` is a short identifier (letters, digits, `_`, `-`, `.`), the

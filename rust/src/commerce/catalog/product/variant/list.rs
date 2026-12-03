@@ -35,8 +35,8 @@ use crate::{
 output_schema!(VariantListItem {
     "id": "string";
     "code": "string";
-    "label": "string";
     "name": "string";
+    "handle": "string";
     "status": "string", optional;
     "weight": "number", optional;
     "unitOfWeight": "string", optional;
@@ -48,13 +48,13 @@ output_schema!(VariantListItem {
 /// The columns `list` shows people, headed in merchant terms.
 fn view_columns() -> Vec<TableColumn> {
     vec![
+        TableColumn::new("id", "ID").essential(true),
         TableColumn::new("code", "Code"),
-        TableColumn::new("label", "Name"),
+        TableColumn::new("name", "Name"),
         TableColumn::new("status", "Status"),
         TableColumn::new("weight", "Weight").align(Alignment::Right),
         TableColumn::new("unitOfWeight", "Unit"),
         TableColumn::new("ships", "Ships"),
-        TableColumn::new("id", "ID"),
         TableColumn::new("createdAt", "Created"),
         TableColumn::new("updatedAt", "Updated"),
     ]
@@ -134,7 +134,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             )
             .with_system("commerce")
             .with_tier(Tier::Read)
-            .with_default_fields("code,label,status,weight,unitOfWeight,ships,id")
+            .with_default_fields("id,code,name,status,weight,unitOfWeight,ships")
             .with_output_schema::<VariantListItem>()
             .with_view(view_columns())
             .with_scopes(&[COMMERCE_PRODUCT_READ])

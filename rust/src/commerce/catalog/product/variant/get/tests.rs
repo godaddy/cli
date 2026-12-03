@@ -82,8 +82,8 @@ async fn a_variant_is_shown_in_merchant_terms() {
     let data = &result.data;
     assert_eq!(data["id"], VARIANT_ID);
     assert_eq!(data["code"], "TEE-M");
-    assert_eq!(data["label"], "Classic Tee, M");
-    assert_eq!(data["name"], "classic-tee-m");
+    assert_eq!(data["name"], "Classic Tee, M");
+    assert_eq!(data["handle"], "classic-tee-m");
     assert_eq!(data["weight"], 0.25);
     assert_eq!(data["unitOfWeight"], "KG");
     assert_eq!(data["ships"], true);
@@ -412,4 +412,22 @@ fn the_command_declares_the_product_read_scope_and_is_read_only() {
         spec.metadata().scopes,
         vec![COMMERCE_PRODUCT_READ.to_owned()]
     );
+}
+
+/// The variant's `name` is what customers see and its `handle` is the identifier.
+#[tokio::test]
+async fn the_output_calls_the_display_text_name_and_the_identifier_handle() {
+    let server = MockServer::start_async().await;
+    serve(&server, variant()).await;
+
+    let result = show(&client_for(&server), VARIANT_ID, "ote", None)
+        .await
+        .expect("shown");
+
+    assert_eq!(result.data["name"], "Classic Tee, M");
+    assert_eq!(result.data["handle"], "classic-tee-m");
+    assert!(result.data.get("label").is_none(), "{}", result.data);
+    let rendered = preview_human_view(result.data, &view_columns());
+    assert!(rendered.contains("Name: Classic Tee, M"), "{rendered}");
+    assert!(rendered.contains("Handle: classic-tee-m"), "{rendered}");
 }
