@@ -36,7 +36,7 @@ Pick a domain and list its operations. The output shows every operation's ID, HT
 gddy api operation list --domain domains
 ```
 
-If you already know what you want (a keyword, a resource name, part of a path), skip straight to a full-text search across every domain:
+If you have an idea of what you want (a keyword, a resource name, part of a path), skip straight to a full-text search across every domain:
 
 ```
 gddy api search "dns record"
