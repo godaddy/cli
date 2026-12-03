@@ -4,7 +4,7 @@ summary: Inspect and call GraphQL-backed APIs, choose the fields you get back, a
 
 # Call a GraphQL API with `gddy api graphql`
 
-Some GoDaddy APIs are backed by GraphQL instead of OpenAPI specifications. `gddy api graphql` lets you inspect their operations, call them, choose the fields you get back, and read the schema. To use non-GraphQL APIs, go to `gddy guide api-explorer`.
+Some GoDaddy APIs use GraphQL instead of OpenAPI specifications. `gddy api graphql` lets you inspect their operations, call them, choose the fields you get back, and read the schema. To use non-GraphQL APIs, go to `gddy guide api-explorer`.
 
 ## Concepts
 
@@ -69,7 +69,7 @@ The global `--dry-run` flag short-circuits a `mutation` operation the same way i
 
 ## Find what's selectable
 
-`gddy api graphql get <id>` lists the operation's **Return Type** and its **Return Fields**, one level deep. If a field's `Type` column is a plain scalar (`String`, `Int`, `ID`, ...), that's the whole story. If it's something else (for example `ClassificationListsConnection`), look that type up on its own, independent of any operation. This shows the same kind of field list, or the allowed values for an enum:
+`gddy api graphql get <id>` lists the operation's **Return Type** and its **Return Fields**, one level deep. If a field's `Type` column is a plain scalar (for example `String`, `Int` or `ID`), that's the whole story. If it's something else (for example `ClassificationListsConnection`), look that type up on its own, independent of any operation. This shows the same kind of field list, or the allowed values for an enum:
 
 ```
 gddy api graphql type get <TypeName>
@@ -87,7 +87,7 @@ If you want the full GraphQL specification instead of exploring each type one at
 gddy api graphql sdl get postTaxGraphql
 ```
 
-This prints the `.graphql` schema source. Pass the domain's wrapper operation id (`postTaxGraphql`, `postCatalogGraphql`), not an individual query or mutation id.
+This prints the `.graphql` schema source. Pass the domain's wrapper operation id (`postTaxGraphql`, `postCatalogGraphql`). Don't pass an individual query or mutation id.
 
 Unlike every other command here, this one prints the SDL as plain text, so you can save it to a file:
 
