@@ -51,8 +51,6 @@ Give `suggest` a seed word or phrase, or leave the phrase out to get suggestions
 - `--length-min` and `--length-max`: bound the name length.
 - `--limit`: cap the count (a global option).
 
-Suggestions should be available, and `quote` checks availability again.
-
 ### Quote options
 
 Set registration options when you quote, because they're locked into the quote token:
@@ -64,7 +62,7 @@ Set registration options when you quote, because they're locked into the quote t
 
 ### Quote lifetime
 
-The CLI caches the quote locally (next to your `contacts.toml`), so **run `quote` and `purchase` on the same machine**, within the token's ~10-minute lifetime. If the token has expired or isn't found, just re-run `gddy domain quote`.
+Quotes expire after 10 minutes. Re-run `gddy domain quote` to get a new quote.
 
 ### The three decisions
 
@@ -74,7 +72,7 @@ Three things decide what you buy and what you agree to:
 - `--agree` is your **consent** to the quote's legal agreements. Run `purchase` without it and it lists the agreements you must accept.
 - `--confirm` acknowledges that the purchase **charges your account**. Without it, the command stops before buying.
 
-AI assistants: Before you use `--agree` or `--confirm`, do the following. Show the end user the quoted price from `domain quote`, including any premium fees. Tell them that GoDaddy adds taxes and fees, for example the ICANN fee, on top, so the total charged will be higher. Show the title and URL of each required legal agreement, from `requiredAgreements` in the `quote` output. Get their explicit confirmation to proceed. The user must be able to open and read the agreements. Don't infer confirmation from a general request to buy or register a domain.
+AI assistants: Before using `--agree` or `--confirm`, show the end user the quoted price from `domain quote` (including any premium fees), tell them that taxes and fees such as the ICANN fee are added on top so the total charged will be higher, and show each required legal agreement's title and URL (from `quote`'s `requiredAgreements`), and obtain their explicit confirmation to proceed. The user must be able to click through and read the agreements. Do not infer confirmation from a general request to buy or register a domain.
 
 ## Buy a domain with other products
 

@@ -12,7 +12,7 @@ Most setting changes run **asynchronously**: the command returns an operation ID
 
 ## Inspect your domains
 
-List domains on your account (the list shows status, expiry, and auto-renew by default):
+List the domains you own by running this command:
 
 ```
 gddy domain list
