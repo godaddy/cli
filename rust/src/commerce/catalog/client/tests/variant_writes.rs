@@ -4,7 +4,10 @@
 //! `tests.rs` for the repository's per-file size limit; the helpers are that
 //! file's.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use super::*;
 use crate::commerce::catalog::operations::{variant_create, variant_update};
@@ -540,4 +543,56 @@ async fn a_request_that_got_no_answer_at_all_is_an_unknown_outcome() {
     assert!(batch.created.is_empty());
     assert_eq!(uncertain_span(&batch), Some((0, 3)));
     assert!(!is_refused(&batch));
+}
+
+/// The batching consumes the inputs once, so every variant goes out exactly once and
+/// in the order given, whatever the count: the last request is the short one, and
+/// the requests are the right sizes. A rewrite of how the inputs are cut up would
+/// show here as a lost, repeated or reordered variant.
+#[tokio::test]
+async fn every_variant_goes_out_once_in_order_in_requests_of_the_right_size() {
+    for count in [1, 24, 25, 26, 49, 50, 51, 75, 76, 130] {
+        let sizes = Arc::new(Mutex::new(Vec::<Vec<String>>::new()));
+        let seen = Arc::clone(&sizes);
+        let server = MockServer::start_async().await;
+        server
+            .mock_async(move |when, then| {
+                when.method(POST);
+                let seen = Arc::clone(&seen);
+                then.respond_with(move |request: &HttpMockRequest| {
+                    let codes = codes_sent(request);
+                    let rows: Vec<Value> = codes.iter().map(|code| made(code)).collect();
+                    if let Ok(mut all) = seen.lock() {
+                        all.push(codes);
+                    }
+                    HttpMockResponse::builder()
+                        .status(200)
+                        .header("content-type", "application/json")
+                        .body(json!({ "data": { "createSkus": rows } }).to_string())
+                        .build()
+                });
+            })
+            .await;
+
+        let batch = client_for(&server, STORE_ID)
+            .create_variants(inputs(count))
+            .await;
+
+        let requests = sizes.lock().map(|all| all.clone()).unwrap_or_default();
+        let expected_sizes: Vec<usize> = (0..count)
+            .step_by(VARIANT_BATCH_LIMIT)
+            .map(|start| VARIANT_BATCH_LIMIT.min(count - start))
+            .collect();
+        assert_eq!(
+            requests.iter().map(Vec::len).collect::<Vec<_>>(),
+            expected_sizes,
+            "{count}: the sizes of the requests"
+        );
+        let sent: Vec<String> = requests.into_iter().flatten().collect();
+        let expected: Vec<String> = (0..count).map(|index| format!("C{index}")).collect();
+        assert_eq!(sent, expected, "{count}: each once, in order");
+        let confirmed: Vec<String> = batch.created.iter().map(|v| v.code.clone()).collect();
+        assert_eq!(confirmed, expected, "{count}: and each confirmed");
+        assert!(batch.failure.is_none(), "{count}");
+    }
 }
