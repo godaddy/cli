@@ -102,6 +102,18 @@ jobs:
           qemu-x86_64 --version | head -1
           "src/rust/target/${TARGET}/release/gddy" --version
 
+      # qemu-user runs the binary against a guest userland (-L). Left to
+      # default it uses this runner's own libc and loader, and on Ubuntu 26.04
+      # those are x86-64-v3 builds that fault on an emulated Nehalem before any
+      # gddy code runs. Export a baseline Ubuntu 24.04 image to use instead.
+      - name: Prepare baseline guest userland
+        run: |
+          CID="$(docker create ubuntu:24.04 /bin/true)"
+          mkdir -p "$RUNNER_TEMP/sysroot"
+          docker export "$CID" | tar -x -C "$RUNNER_TEMP/sysroot"
+          docker rm "$CID" >/dev/null
+          echo "GDDY_QEMU_SYSROOT=$RUNNER_TEMP/sysroot" >> "$GITHUB_ENV"
+
       # The fixed build must pass. The control is expected to show whether the
       # flags mattered, so its result is reported but never fails the job.
       #

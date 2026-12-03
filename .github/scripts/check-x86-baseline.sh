@@ -15,12 +15,23 @@
 #      counts as a failure here, not a non-zero exit.
 #
 # Usage: check-x86-baseline.sh <path-to-gddy> [qemu-cpu-model]
+#
+# GDDY_QEMU_SYSROOT: directory holding a baseline x86-64 userland (for example
+# an exported ubuntu:24.04 image), passed to qemu as -L. Without it qemu runs
+# the binary against the host's own libc and loader. A host that ships
+# x86-64-v3 packages (Ubuntu 26.04 does) can then fault inside its own
+# libraries before any gddy code runs, which says nothing about gddy.
 
 set -euo pipefail
 
 BIN="${1:?usage: $0 <path-to-gddy> [qemu-cpu-model]}"
 CPU="${2:-Nehalem}"
 failed=0
+
+QEMU_ARGS=(-cpu "$CPU")
+if [ -n "${GDDY_QEMU_SYSROOT:-}" ]; then
+  QEMU_ARGS+=(-L "$GDDY_QEMU_SYSROOT")
+fi
 
 echo "== Static check: OPENSSL_cpuid_setup in $BIN"
 # Capture nm's output before filtering: letting awk exit early on the first
@@ -45,12 +56,15 @@ else
   fi
 fi
 
-echo "== Dynamic check: qemu-x86_64 -cpu $CPU $BIN --version"
+echo "== Dynamic check: qemu-x86_64 ${QEMU_ARGS[*]} $BIN --version"
+if [ -z "${GDDY_QEMU_SYSROOT:-}" ]; then
+  echo "::warning::GDDY_QEMU_SYSROOT is not set; qemu will use the host's libc, which may itself need a newer CPU"
+fi
 if ! command -v qemu-x86_64 >/dev/null 2>&1; then
   echo "::warning::qemu-x86_64 not installed; skipping the dynamic check"
 else
   set +e
-  OUT="$(qemu-x86_64 -cpu "$CPU" "$BIN" --version 2>&1)"
+  OUT="$(qemu-x86_64 "${QEMU_ARGS[@]}" "$BIN" --version 2>&1)"
   RC=$?
   set -e
   printf '%s\n' "$OUT" | head -5
@@ -63,7 +77,7 @@ else
     # (ud2, which is what a Rust abort compiles to).
     TRACE="$(mktemp)"
     set +e
-    qemu-x86_64 -cpu "$CPU" -one-insn-per-tb -d in_asm -D "$TRACE" "$BIN" --version >/dev/null 2>&1
+    qemu-x86_64 "${QEMU_ARGS[@]}" -one-insn-per-tb -d in_asm -D "$TRACE" "$BIN" --version >/dev/null 2>&1
     set -e
     echo "== Faulting instruction (last translated blocks)"
     grep -nE '^IN:' "$TRACE" | tail -1 || true
