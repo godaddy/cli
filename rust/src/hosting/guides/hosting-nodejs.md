@@ -14,7 +14,7 @@ The following terms and concepts are relevant to deploying a Node.js application
 
 **Hosting product**: what hosts the app. A Node.js app runs either on a Web Hosting plan you own (`WEB_HOSTING`) or on your Airo App Builder plan (`AIRO`). The app's `hostingProduct` field shows which one.
 
-**Environment**: each app has a PREVIEW (staging) and PUBLISH (production) environment. The CLI calls an environment a `variant`. Uploads land on PREVIEW and then can be promoted to PUBLISH once accepted.
+**Environment**: each app has a PREVIEW (staging) and PUBLISH (production) environment. The CLI calls an environment a `variant`. Uploads land on PREVIEW. You can promote an upload to PUBLISH after the platform accepts it.
 
 **Subscription**: a Web Hosting plan you pay for. A subscription can host one or more apps. Attach a Web Hosting app to one before its first publish. An app on Airo App Builder has no subscription to attach. If you don't have a plan, go to the "Buy a plan" section in this guide.
 
@@ -54,7 +54,7 @@ The `hostingProduct` field is `WEB_HOSTING` or `AIRO`. Go to the "Attach a plan"
 
 ## Prepare the source
 
-The GoDaddy hosting platform is flexible, supporting a wide range of Node.js app frameworks. Source code can be deployed using a `.zip` file containing your project directory.
+The GoDaddy hosting platform is flexible, supporting a wide range of Node.js app frameworks. You can deploy source code as a `.zip` file of your project directory.
 
 The top level of the project must include a `package.json` file at the top level containing:
   - A non-empty `name`
@@ -73,7 +73,7 @@ For a full list of application requirements and instructions on preparing a `.zi
 
 ## Upload the source code
 
-Deploys code to the app's PREVIEW environment. You can run this again to replace what was uploaded before.
+Deploys code to the app's PREVIEW environment. You can run this again to replace your earlier upload.
 
 ```sh
 gddy hosting source upload --app-id <app-id> --file ./app.zip
@@ -120,7 +120,7 @@ Skip this on later deploys.
 
 ## Buy a plan
 
-To publish an app on a Web Hosting plan to a live URL, the app must be attached to a plan you own. An app on Airo App Builder uses your Airo App Builder plan instead, so don't buy a Web Hosting plan for it. Buy a plan if none has an open slot, or if you want a separate one. Find one in the catalog, then check out by following `gddy guide shopping`:
+To publish an app on a Web Hosting plan to a live URL, you must attach the app to a plan you own. An app on Airo App Builder uses your Airo App Builder plan instead, so don't buy a Web Hosting plan for it. Buy a plan if none has an open slot, or if you want a separate one. Find one in the catalog, then check out by following `gddy guide shopping`:
 
 ```sh
 gddy shopping catalog search --category webHosting
@@ -141,7 +141,7 @@ If publish returns `WH_PLAN_REQUIRED`, the Web Hosting app has no plan. Go to th
 For an app on Airo App Builder, publish can return these errors:
 
 - `PLAN_UPGRADE_REQUIRED`: your Airo App Builder plan doesn't let the app go live. Upgrade the plan on the page that the error names, then publish again.
-- `APP_SUSPENDED`: the app is suspended. Check the app and your plan in Airo App Builder, then publish again.
+- `APP_SUSPENDED`: the app has a suspended status. Check the app and your plan in Airo App Builder, then publish again.
 - An error that says going live from the command line isn't available for the app yet: publish the app from Airo App Builder.
 
 Poll until COMPLETED:
@@ -157,7 +157,7 @@ Every domain on an app has a `domainType`:
 - **`PREFIX`**: the hostname GoDaddy gives the app. By default it starts with the app's ID. A `PREFIX` domain replaces that first part with a name you choose, for example `helloworld.c39.airoapp.ai`. You change the prefix in the hosting UI, not with this CLI.
 - **`CUSTOM`**: a hostname you own and attach to the app. If its DNS is on GoDaddy, you don't need to do anything more.
 
-Attach a `CUSTOM` domain after the app is published. Then read it back with all fields, because `domainType` isn't in the default output of `domain get` or `domain list`:
+Attach a `CUSTOM` domain after you publish the app. Then read it back with all fields, because `domainType` isn't in the default output of `domain get` or `domain list`:
 
 ```sh
 gddy hosting domain attach --app-id <app-id> --hostname www.example.com
@@ -192,8 +192,8 @@ For a CUSTOM domain whose DNS isn't on GoDaddy, poll `hosting domain get` and ap
 
 | When | Record | Target |
 |---|---|---|
-| `certificateValidationCname` is set | CNAME `_acme-challenge` | that hostname (proves ownership / issues TLS) |
-| `anycastIp` is set | A for the attached hostname | that IPv4 address (traffic to hosting) |
+| `certificateValidationCname` has a value | CNAME `_acme-challenge` | that hostname (proves ownership / issues TLS) |
+| `anycastIp` has a value | A for the attached hostname | that IPv4 address (traffic to hosting) |
 
 Keep polling until `verificationStatus` is `ACTIVE`. `cdnStatus` follows CDN provisioning (`INIT` → `PENDING` → `ACTIVE`).
 
