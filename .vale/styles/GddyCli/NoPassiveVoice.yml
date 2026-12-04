@@ -1,7 +1,7 @@
 # Matches a short list of common passive phrases. A manual check finds the rest.
 # Passive voice hides who acts. A guide reader needs to know whether they run a step or the system does.
 extends: existence
-message: "Passive voice detected ('%s'). Prefer active voice."
+message: "Passive voice detected ('%s'). It hides who acts. Name the actor, for example 'The CLI saves it' instead of 'It is saved'. Passive is fine only when the actor is unknown or doesn't matter."
 level: warning
 ignorecase: true
 tokens:

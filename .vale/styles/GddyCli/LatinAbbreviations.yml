@@ -2,7 +2,7 @@
 # The swaps match the trailing space or comma and put it back, so a one-click fix
 # turns "e.g. the" into "for example the", not "for examplethe".
 extends: substitution
-message: "Use '%s' instead of '%s'."
+message: "Use '%s' instead of '%s'. Latin abbreviations are easy to misread or skip."
 ignorecase: true
 # Re-case the replacement when the match starts a sentence ("E.g. " becomes "For example ").
 capitalize: true

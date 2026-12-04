@@ -1,7 +1,7 @@
 # "i.e." has no short replacement that keeps its meaning, so the rule asks for a rewrite
 # and offers no automatic fix.
 extends: existence
-message: "Don't use 'i.e.'. Rewrite the sentence, or use 'in other words'."
+message: "Don't use 'i.e.'. It is easy to misread, and no short word replaces it. Rewrite the sentence, or use 'in other words'."
 level: error
 ignorecase: true
 nonword: true

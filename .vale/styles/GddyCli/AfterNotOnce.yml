@@ -1,10 +1,13 @@
-# 'Once' can mean 'one time' or 'as soon as'. 'After' has one meaning, so the order of steps is clear.
+# 'Once' means one time: 'shows the token once', 'once per host'. When it means 'after something happens'
+# ('once you log in', 'once deletion has started'), use 'after'. 'After' has one meaning, so the order of steps is clear.
+# The rule flags 'once' when a clause follows it. It doesn't flag 'once' followed by a preposition, a conjunction,
+# 'more' or 'again', a time unit or a frequency word, or 'at once'. Add a word to the list in the pattern if a
+# one-time use is flagged by mistake.
 extends: existence
-message: "Use 'After' instead of '%s' to start a sentence. 'Once' implies a one-time event."
+message: "Use 'after' instead of '%s'. 'Once' means one time, not 'after something happens'."
 level: warning
 scope: sentence
-ignorecase: false
+ignorecase: true
+nonword: true
 tokens:
-  - '^Once you'
-  - '^Once the'
-  - '^Once your'
+  - '(?<!\bat )\bonce(?=\s+(?!(?:per|more|again|and|or|but|then|so|if|instead|only|each|every|with|in|on|at|by|from|across|over|for|to|before|after|during|within|under|daily|weekly|monthly|hourly|yearly|annually|nightly|a (?:day|week|month|year|hour|minute|second)|an hour)\b)\w)'

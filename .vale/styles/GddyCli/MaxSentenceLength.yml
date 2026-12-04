@@ -1,7 +1,7 @@
 # Long sentences are hard to scan. Readers follow a guide while they do the task, so each
 # sentence should be easy to take in at a glance. The limit is 30 words.
 extends: occurrence
-message: "Sentence has %d words. Keep sentences under 30 words for readability."
+message: "This sentence has %s words. Keep sentences to 30 words or fewer, because long sentences are hard to scan."
 level: warning
 scope: sentence
 max: 30

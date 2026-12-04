@@ -1,7 +1,7 @@
 # Filler and inflated words with a plain alternative. Keep the tokens in alphabetical order.
 # These words add length and no meaning, and each has a plain replacement. That is why the level is error.
 extends: existence
-message: "'%s' is banned vocabulary. Use a plain alternative."
+message: "Replace or cut '%s'. It is filler or an inflated word, and a plain word says the same thing."
 level: error
 scope: sentence
 ignorecase: true
