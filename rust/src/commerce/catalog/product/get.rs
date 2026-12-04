@@ -114,13 +114,16 @@ where
 /// canonical form and only if it is one, so nothing else a person typed is ever
 /// put into a suggested command.
 pub(super) fn list_command(store_flag: Option<&str>) -> String {
+    named_store("gddy commerce catalog product list", store_flag)
+}
+
+/// `command` followed by `--store-id` for the store `store_flag` names, when it
+/// names one: see [`list_command`].
+pub(super) fn named_store(command: &str, store_flag: Option<&str>) -> String {
     let store = store_flag.and_then(|id| Uuid::parse_str(id.trim()).ok());
     match store {
-        Some(id) => format!(
-            "gddy commerce catalog product list --store-id {}",
-            id.hyphenated()
-        ),
-        None => "gddy commerce catalog product list".to_owned(),
+        Some(id) => format!("{command} --store-id {}", id.hyphenated()),
+        None => command.to_owned(),
     }
 }
 
