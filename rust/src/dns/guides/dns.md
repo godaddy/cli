@@ -6,7 +6,7 @@ summary: Manage DNS records with gddy by listing, adding, setting, deleting, exp
 
 `gddy dns` manages a domain's DNS records with the following commands:
 
-| Command | Destructive? | Purpose |
+| Command | Destructive | Purpose |
 |---|---|---|
 | `dns list` | No | List records, optionally filtered by type and name |
 | `dns add` | No | Append new records |
@@ -15,7 +15,7 @@ summary: Manage DNS records with gddy by listing, adding, setting, deleting, exp
 | `dns export` | No | Write all records as a zone file or JSON |
 | `dns import` | Yes | Add or replace records from a zone file or JSON |
 
-`NS` and `SOA` records are managed by GoDaddy and read-only. You can list them, but not add, set, or delete them.
+GoDaddy manages `NS` and `SOA` records, and they're read-only. You can list them, but not add, set, or delete them.
 
 ## List records
 
@@ -70,15 +70,15 @@ gddy dns delete example.com --type A --name www
 
 Deleting something that doesn't match is a no-op success (`deleted: 0`, action `nothing to delete`), not an error. Preview with `--dry-run` first for anything you're not fully sure about.
 
-For `SRV` and `TLSA` records, the name doesn't include the service or port. `--type SRV --name chat` matches every SRV record listed under `chat`, whatever its service, so run `list` or `--dry-run` first to see which will be removed. To target one service, give the full name instead, for example `--name _sip._tcp.chat` (for `TLSA`, `_443._tcp.www`).
+For `SRV` and `TLSA` records, the name doesn't include the service or port. `--type SRV --name chat` matches every SRV record listed under `chat`, whatever its service, so run `list` or `--dry-run` first to see which records the command removes. To target one service, give the full name instead, for example `--name _sip._tcp.chat` (for `TLSA`, `_443._tcp.www`).
 
 ## Read the result of a write
 
-`add`, `set` and `delete` return the same `records` list whether you pass `--dry-run` or run the command for real, so a script reads a preview and the real result the same way. Each entry describes one record that was changed, or with `--dry-run` would be:
+`add`, `set` and `delete` return the same `records` list whether you pass `--dry-run` or run the command for real, so a script reads a preview and the real result the same way. Each entry describes one record that the command changed, or with `--dry-run` would change:
 
 | Field | Meaning |
 |---|---|
-| `action` | `create`, `replace`, `unchanged`, `delete` or `fail`. `fail` shows only in a preview, with an `error` that says why the write would be refused. A real run that fails exits with an error instead. |
+| `action` | `create`, `replace`, `unchanged`, `delete` or `fail`. `fail` shows only in a preview, with an `error` that says why the write would fail. A real run that fails exits with an error instead. |
 | `recordId` | The record's id. It's `null` for a `create` in a preview, because the API assigns the id when it writes the record. |
 | `old` | The record before the change: its `type`, `data`, `ttl` and any type-specific fields. It's `null` for a `create`. |
 | `new` | The record after the change. It's `null` for a `delete`. |
@@ -124,7 +124,7 @@ With `--dry-run` the same command returns the same entries, with `action` set to
 gddy dns export example.com > example.com.zone
 ```
 
-Use it to copy a domain's records to another domain or provider, to keep them in version control, or to take a backup before a large change. The file lists the records for the domain itself first, then the rest by name. It leaves out the SOA record and the NS records for the domain itself, because every DNS provider creates its own, and `import` skips them too. NS records for a subdomain, which hand it to other name servers, are kept. It also leaves out the `A` record of a parked domain and non-standard `ALIAS` records. Add `--format json` if you prefer that format.
+Use it to copy a domain's records to another domain or provider, to keep them in version control, or to take a backup before a large change. The file lists the records for the domain itself first, then the rest by name. It leaves out the SOA record and the NS records for the domain itself, because every DNS provider creates its own, and `import` skips them too. The file keeps NS records for a subdomain, which hand it to other name servers. It also leaves out the `A` record of a parked domain and non-standard `ALIAS` records. Add `--format json` if you prefer that format.
 
 If a zone ever holds a record a standard DNS provider can't use, `export` stops and names it. Add `--standard-only` to leave those records out instead.
 
@@ -157,11 +157,11 @@ Add `--replace` to make the domain hold exactly the records in the input. This d
 gddy dns import example.com --file example.com.zone --replace --dry-run
 ```
 
-An import isn't atomic. If a record fails, the others are still written and the error lists each outcome. Running the same import again is safe, because records already in place are left alone.
+An import isn't atomic. If a record fails, the others are still written and the error lists each outcome. Running the same import again is safe, because the import leaves records already in place alone.
 
 ### What isn't imported
 
-`NS` and `SOA` records are managed by GoDaddy, so `import` skips them and says how many. It skips a name server record for a subdomain too, which hands that subdomain to other servers. The import warns about each one, because that subdomain won't be delegated.
+GoDaddy manages `NS` and `SOA` records, so `import` skips them and says how many. It skips a name server record for a subdomain too, which hands that subdomain to other servers. The import warns about each one, because the import won't delegate that subdomain.
 
 A zone file can't use `$INCLUDE` or `$GENERATE`, and records can't use the generic `TYPE123` or `\#` forms. Write those records out in full.
 
@@ -209,7 +209,7 @@ gddy dns set example.com \
   --data alt2.aspmx.l.mail-example.com --priority 10
 ```
 
-`set` makes the name hold exactly those records, so an old MX record that isn't listed is removed. Any other count is an error: `--priority` given twice for three `--data` values doesn't say which record is left over. Pairing is by order, not by position on the command line, so check the plan with `--dry-run` before a destructive `set`.
+`set` makes the name hold exactly those records, so it removes an old MX record that isn't listed. Any other count is an error: `--priority` given twice for three `--data` values doesn't say which record stays unpaired. Pairing is by order, not by position on the command line, so check the plan with `--dry-run` before a destructive `set`.
 
 Example SRV record:
 
