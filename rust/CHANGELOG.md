@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.3](https://github.com/godaddy/cli/compare/v0.3.2...v0.3.3) (2026-12-04)
+
+
+### Documentation
+
+* **api:** fix style findings in the API guides ([#448](https://github.com/godaddy/cli/issues/448)) ([17cbd83](https://github.com/godaddy/cli/commit/17cbd83d21846b1041744bcce0123446d6af497d))
+* **auth:** fix style findings in the authentication guide ([#447](https://github.com/godaddy/cli/issues/447)) ([424a5cf](https://github.com/godaddy/cli/commit/424a5cfa33bff5ba90e7a2b53df06d902e60396f))
+* **dns:** fix style findings in the dns guide ([#442](https://github.com/godaddy/cli/issues/442)) ([21083ef](https://github.com/godaddy/cli/commit/21083ef86c06e1a2b3a909c51ca0269412147fdb))
+* **dns:** fix the remaining passive voice in the DNS guide ([#455](https://github.com/godaddy/cli/issues/455)) ([b3024f5](https://github.com/godaddy/cli/commit/b3024f501ca8b59c13aba69ad42d0366394581be))
+* **domain:** fix style findings in the domain guides ([#441](https://github.com/godaddy/cli/issues/441)) ([2e33d89](https://github.com/godaddy/cli/commit/2e33d8952bec7fbfdd3c741f346021e572a596c2))
+* **email:** fix style findings in the email guide ([#388](https://github.com/godaddy/cli/issues/388)) ([cf7d1c9](https://github.com/godaddy/cli/commit/cf7d1c9699bcd75b1d0c43c4b490f16d07b624fb))
+* **hosting:** fix passive voice in the hosting guides ([#452](https://github.com/godaddy/cli/issues/452)) ([4a18e77](https://github.com/godaddy/cli/commit/4a18e77adedc76ecfae9fd71ea2f267d0cbd7a54))
+* **update:** fix passive voice in the upgrade guide ([#451](https://github.com/godaddy/cli/issues/451)) ([8197d0c](https://github.com/godaddy/cli/commit/8197d0cf88f302e6ff29313c82c1b12f8721f9af))
+
 ## [0.3.2](https://github.com/godaddy/cli/compare/v0.3.1...v0.3.2) (2026-12-01)
 
 
