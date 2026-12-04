@@ -7,7 +7,7 @@
 # by mistake, add the word that follows 'once' to the list in the pattern.
 extends: existence
 message: "Use 'after' instead of '%s'. 'Once' means one time, not 'after something happens'."
-level: warning
+level: error
 scope: sentence
 ignorecase: true
 nonword: true

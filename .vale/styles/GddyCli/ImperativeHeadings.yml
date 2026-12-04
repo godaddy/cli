@@ -4,7 +4,7 @@
 # A task heading names what the reader does. 'Configure' says what to do. 'Configuring' names a topic.
 extends: existence
 message: "Start this heading with a verb, not '%s'. A task heading names what the reader does: 'Configure', not 'Configuring'."
-level: warning
+level: error
 scope: heading
 ignorecase: false
 tokens:

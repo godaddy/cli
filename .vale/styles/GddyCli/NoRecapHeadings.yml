@@ -2,7 +2,7 @@
 # End the guide where the task ends.
 extends: existence
 message: "Remove the recap heading '%s'. A closing summary repeats what the reader just did, so end the guide where the task ends."
-level: warning
+level: error
 scope: heading
 ignorecase: true
 tokens:
