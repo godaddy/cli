@@ -119,6 +119,16 @@ jobs:
       - name: Build
         shell: bash
         run: |
+          # Keep the x86_64 Linux binary on the baseline x86-64 instruction set.
+          # Without this, the C code in aws-lc-sys has been built for a newer
+          # CPU (AVX2/BMI2/MOVBE), so gddy died with "Illegal instruction" before
+          # main() on CPUs that lack them. The flags only matter for this
+          # target; the others are left as they were.
+          if [ "${{ matrix.target }}" = "x86_64-unknown-linux-gnu" ]; then
+            export CFLAGS="-march=x86-64 -mtune=generic"
+            export CXXFLAGS="-march=x86-64 -mtune=generic"
+            export RUSTFLAGS="-C target-cpu=x86-64"
+          fi
           if [ "${{ matrix.cross }}" = "true" ]; then
             cross build --release --target ${{ matrix.target }}
           else
