@@ -118,3 +118,5 @@ The wrapper operation itself (`postTaxGraphql`, `postCatalogGraphql`) keeps work
 
 - `gddy guide api-explorer`: find operations and call REST operations.
 - `gddy guide auth`: how authentication and credential storage work.
+
+Test line for the blocking check: Please note that the token is created once.
