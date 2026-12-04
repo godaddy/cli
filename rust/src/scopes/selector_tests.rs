@@ -236,8 +236,8 @@ fn login_flags_with_valid_selectors_pass() {
             serde_json::json!(["default all"]),
             serde_json::json!("read"),
         ] {
-            validate_login_args(&login_args(flag, value.clone()))
-                .unwrap_or_else(|err| panic!("{flag} {value}: {err}"));
+            let result = validate_login_args(&login_args(flag, value.clone()));
+            assert!(result.is_ok(), "{flag} {value}: {result:?}");
         }
     }
 }

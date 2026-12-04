@@ -64,6 +64,14 @@ async fn main() -> ExitCode {
         .with_writer(std::io::stderr)
         .init();
 
+    let cli = Cli::new(build_config());
+
+    execute_without_stdout_lock(&cli).await
+}
+
+/// The CLI's full configuration, shared by `main` and the tests that exercise
+/// production wiring such as the `pre_run` hook.
+fn build_config() -> CliConfig {
     let auth_provider = Arc::new(auth::GoDaddyAuthProvider::new());
 
     let config =
@@ -120,9 +128,7 @@ async fn main() -> ExitCode {
     #[cfg(feature = "dev-portal-spec")]
     let config = config.with_command(spec_cmd::spec_command());
 
-    let cli = Cli::new(config);
-
-    execute_without_stdout_lock(&cli).await
+    config
 }
 
 /// Execute without holding stdout's global lock for the entire command.
@@ -153,6 +159,67 @@ mod tests {
     use std::sync::Arc;
 
     use cli_engine::{Cli, CliConfig, Stage, environments::EnvTable};
+
+    use crate::environments::test_support::{ENV_LOCK, EnvGuard};
+
+    /// Runs `gddy auth login <args>` with the production configuration against
+    /// an isolated config directory holding a stored PAT for `ote`, and returns
+    /// the rendered output and what the PAT file holds afterwards.
+    ///
+    /// Only invalid input is run through here: a valid login would open a
+    /// browser, and the point is that these runs stop before anything starts.
+    async fn login_with_seeded_pat(args: &[&str]) -> (i32, String, String) {
+        let _lock = ENV_LOCK.lock().await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let _xdg = EnvGuard::set("XDG_CONFIG_HOME", &dir.path().display().to_string());
+        let _home = EnvGuard::set("HOME", &dir.path().display().to_string());
+        let gddy_dir = dir.path().join("gddy");
+        std::fs::create_dir_all(&gddy_dir).expect("mkdir");
+        let pat_file = gddy_dir.join("pat.toml");
+        std::fs::write(
+            &pat_file,
+            "[tokens.ote]\ntoken = \"gd_pat_abc123_1234abcd\"\nname = \"CI\"\n",
+        )
+        .expect("seed PAT");
+        let seeded = std::fs::read_to_string(&pat_file).expect("read seed");
+
+        let cli = Cli::new(super::build_config());
+        let mut argv = vec!["gddy", "auth", "login", "--env", "ote", "--output", "json"];
+        argv.extend_from_slice(args);
+        let output = cli.run(argv).await;
+
+        let after = std::fs::read_to_string(&pat_file).unwrap_or_default();
+        assert_eq!(after, seeded, "the stored PAT must be untouched: {args:?}");
+        (output.exit_code, output.rendered, after)
+    }
+
+    /// A typo in either scope flag is reported while the stored credentials are
+    /// still intact. The login clears them (a stored PAT included) before it asks
+    /// for scopes, so this runs through the production `pre_run` hook rather than
+    /// calling the validator directly, and would fail if the hook stopped
+    /// protecting them.
+    #[tokio::test]
+    async fn a_scope_typo_is_refused_before_login_clears_a_stored_pat() {
+        for flag in ["--scope", "--only-scopes"] {
+            let (code, rendered, _) = login_with_seeded_pat(&[flag, "shoping.*"]).await;
+            assert_ne!(code, 0, "{flag}: {rendered}");
+            assert!(rendered.contains("VALIDATION_ERROR"), "{flag}: {rendered}");
+            assert!(rendered.contains("shoping.*"), "{flag}: {rendered}");
+            assert!(rendered.contains("gddy auth scope"), "{flag}: {rendered}");
+        }
+    }
+
+    /// A typo hidden among valid entries is still caught, and the valid ones are
+    /// not blamed.
+    #[tokio::test]
+    async fn only_the_bad_entries_are_reported() {
+        let (_, rendered, _) = login_with_seeded_pat(&["--only-scopes", "read,nope"]).await;
+        assert!(rendered.contains("nope"), "{rendered}");
+        assert!(
+            !rendered.contains("unsupported OAuth scope(s) requested: read"),
+            "{rendered}"
+        );
+    }
 
     #[tokio::test]
     async fn hosting_email_and_shopping_are_visible_at_the_default_min_stage() {
