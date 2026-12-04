@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.4](https://github.com/godaddy/cli/compare/v0.3.3...v0.3.4) (2026-12-04)
+
+
+### Features
+
+* **hosting:** add vps list, get, start, stop and restart ([#428](https://github.com/godaddy/cli/issues/428)) ([7aea702](https://github.com/godaddy/cli/commit/7aea702d69a8b9dc0ec8968a887717fa485fa24b))
+
+
+### Documentation
+
+* **email:** fix passive voice and semicolons in the email guide ([#450](https://github.com/godaddy/cli/issues/450)) ([7056fd2](https://github.com/godaddy/cli/commit/7056fd2d2dea9ff8e364c614ddcb50fae9cbbfa6))
+* **platform:** fix style findings in the platform guides ([#449](https://github.com/godaddy/cli/issues/449)) ([4b70e18](https://github.com/godaddy/cli/commit/4b70e18b2d4ffb15f739cdcf007549843a1135a7))
+* **shopping:** fix style findings in the shopping guide ([#453](https://github.com/godaddy/cli/issues/453)) ([144fa62](https://github.com/godaddy/cli/commit/144fa626daab2bdae265ed201178f4333744e965))
+
 ## [0.3.3](https://github.com/godaddy/cli/compare/v0.3.2...v0.3.3) (2026-12-04)
 
 
