@@ -88,20 +88,56 @@ struct ScopesArgs {
     non_default: bool,
 }
 
+/// Guidance for agents choosing scopes: stay on the defaults, and warn before a
+/// user-requested broad grant. The same text is in the
+/// authentication guide (`src/pat/guides/auth.md`); a test keeps the two equal.
+pub(crate) const AGENT_SCOPE_CONSENT_INSTRUCTIONS: &str = "AI assistants: plain `gddy auth login` grants the default scopes, which \
+    cover nearly every command, and a command that needs a sensitive scope asks \
+    for it when it runs. Prefer that. Don't add `--only-scopes`, `all` or a \
+    broad shortcut on your own initiative: a login narrowed with `--only-scopes` \
+    asks the user for consent again each time a command needs something more, \
+    so use it only when the user asks for a restricted session. If the user asks \
+    for `all`, or for a shortcut that includes sensitive scopes (for example \
+    `shopping.*`, `domains.*`, `hosting.*` or an action such as `execute`), tell \
+    them it can spend money, change nameservers, delete an app or open database \
+    access, and confirm before you run it. When you already know the whole task \
+    needs a particular sensitive scope, you can request just that scope with \
+    `--scope` so the user sees one consent screen instead of two: find it with \
+    `gddy auth scope --command \"<command>\"` and tell the user why first.";
+
+/// Long help for `gddy auth scope`, including the shortcuts that
+/// `gddy auth login` accepts. The consent note for agents is added only when
+/// `show_agent_note` is set: a person at a terminal doesn't need to be told to
+/// confirm with themselves, and the note is long.
+fn long_help(show_agent_note: bool) -> String {
+    let help = "List every OAuth scope the CLI can request, its description, whether \
+        it's requested at login by default, and which commands need it.\n\
+        \n\
+        Almost everything is granted at login by default. The non-default scopes \
+        are the sensitive ones (purchases, nameserver changes, deleting an app, \
+        database access); the first command that needs one opens a consent \
+        screen for it on purpose. Run `gddy auth scope --non-default` to see \
+        which commands those are.\n\
+        \n\
+        To customize the grants for your login, pass scope names or shortcuts \
+        to `gddy auth login --scope` (adds to the defaults) or `--only-scopes` \
+        (replaces them). The shortcuts are `default`, `all`, actions such as \
+        `read` (this will match scopes with the `:read` suffix), and a pattern \
+        such as `shopping.*`. Put quotes around patterns so your shell doesn't \
+        try to expand them. For example, `gddy auth login --only-scopes read` \
+        grants every read-only scope.";
+    if show_agent_note {
+        format!("{help}\n\n{AGENT_SCOPE_CONSENT_INSTRUCTIONS}")
+    } else {
+        help.to_owned()
+    }
+}
+
 pub(crate) fn auth_scopes_command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<ScopesArgs, _, _, _>(
         CommandSpec::from_args::<ScopesArgs>("scope", "List requestable OAuth scopes")
             .with_alias("scopes")
-            .with_long(
-                "List every OAuth scope the CLI can request, its description, whether \
-                 it's requested at login by default, and which commands need it.\n\
-                 \n\
-                 Almost everything is granted at login. The non-default scopes are the \
-                 sensitive ones (purchases, nameserver changes, deleting an app, database \
-                 access); the first command that needs one opens a consent screen for it \
-                 on purpose. Run `gddy auth scope --non-default` to see which commands \
-                 those are and plan for the prompt, rather than pre-granting them at login.",
-            )
+            .with_long(long_help(!cli_engine::detect_interactive()))
             .with_system("auth")
             .with_tier(Tier::Read)
             .with_output_schema::<ScopeEntry>()
@@ -138,7 +174,7 @@ pub(crate) fn auth_scopes_command() -> RuntimeCommandSpec {
 mod tests {
     use cli_engine::{Cli, CliConfig};
 
-    use super::auth_scopes_command;
+    use super::{AGENT_SCOPE_CONSENT_INSTRUCTIONS, auth_scopes_command, long_help};
 
     fn cli() -> Cli {
         Cli::new(
@@ -154,6 +190,44 @@ mod tests {
 
     /// `auth scope` is pure static/derived data: it must run with no auth
     /// provider registered at all, just like `auth status`.
+    /// The consent note for agents is written twice, in the help and in the
+    /// guide, and must stay identical so an agent gets the same instruction
+    /// whichever one it reads.
+    #[test]
+    fn agent_consent_note_matches_the_authentication_guide() {
+        let guide = include_str!("../pat/guides/auth.md");
+        assert!(
+            guide.contains(AGENT_SCOPE_CONSENT_INSTRUCTIONS),
+            "the guide's AI assistants note drifted from AGENT_SCOPE_CONSENT_INSTRUCTIONS"
+        );
+    }
+
+    #[test]
+    fn long_help_explains_the_shortcuts() {
+        for show_agent_note in [false, true] {
+            let long = long_help(show_agent_note);
+            for expected in [
+                "--only-scopes",
+                "--scope",
+                "`default`",
+                "`all`",
+                "`read`",
+                "`shopping.*`",
+            ] {
+                assert!(long.contains(expected), "missing {expected:?} in:\n{long}");
+            }
+            assert!(!long.contains('{'), "unfilled placeholder in:\n{long}");
+        }
+    }
+
+    /// A person at a terminal doesn't need the agent note, so it is added only
+    /// for non-interactive runs.
+    #[test]
+    fn long_help_carries_the_consent_note_only_when_asked() {
+        assert!(long_help(true).contains(AGENT_SCOPE_CONSENT_INSTRUCTIONS));
+        assert!(!long_help(false).contains("AI assistants:"));
+    }
+
     #[tokio::test]
     async fn auth_scopes_runs_without_auth() {
         let output = cli()
