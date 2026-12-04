@@ -54,7 +54,7 @@
     "hosting": {
       "file": "hosting.json",
       "title": "Hosted Application Lifecycle Management API",
-      "endpointCount": 26
+      "endpointCount": 37
     },
     "location-addresses": {
       "file": "location-addresses.json",
