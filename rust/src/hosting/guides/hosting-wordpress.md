@@ -10,7 +10,7 @@ Managed WordPress on this platform is a WordPress site that lives inside an Airo
 
 The following terms and concepts are relevant to managed WordPress sites:
 
-**Site**: the WordPress app, created with `--app-type MHWP`. Unlike a Node.js app there's no source upload, no build and no deployment, and no PREVIEW environment. The site is provisioned ready to serve and is reachable at `urls.publish` on `app get` after creation completes. The display name you pass as `--name` labels the app in the CLI and in Airo App Builder; it doesn't become the WordPress site title.
+**Site**: the WordPress app, created with `--app-type MHWP`. Unlike a Node.js app there's no source upload, no build and no deployment, and no PREVIEW environment. The site comes up ready to serve and is reachable at `urls.publish` on `app get` after creation completes. The display name you pass as `--name` labels the app in the CLI and in Airo App Builder. It doesn't become the WordPress site title.
 
 **Placeholder page**: what the site shows instead of its content until it's taken live or after it's unpublished.
 
@@ -41,14 +41,14 @@ gddy hosting operation get --operation-id <operation-id>
 
 Both return an operation ID to poll. Unpublishing changes nothing inside the site: the content stays in place and visitors see the placeholder page again.
 
-Going live needs a plan with a free published-site slot. If publishing is refused because of a lack of available slots, upgrade the plan in Airo App Builder or unpublish another site first. `hosting deployment publish` doesn't apply to WordPress sites.
+Going live needs a plan with a free published-site slot. If publishing fails because no slots are available, upgrade the plan in Airo App Builder or unpublish another site first. `hosting deployment publish` doesn't apply to WordPress sites.
 
 | Error | Meaning | Next step |
 |---|---|---|
 | Plan has no free slot | The plan allows no more live sites | Upgrade the plan in Airo App Builder, or `hosting app unpublish` another site |
 | Subscription not active | The Airo App Builder subscription is inactive; taking a site offline still works | Reactivate the subscription, then publish again |
-| Change still running | A publish or unpublish for this site hasn't finished, or another change on this subscription is being accepted at this moment; retry shortly | Check the operation status with `hosting operation get --operation-id <operation-id>`, then retry after it's completed |
-| Service unavailable | The plan limit couldn't be read | Wait a moment and run the command again |
+| Change still running | A publish or unpublish for this site hasn't finished, or another change on this subscription is still in progress. Retry shortly | Check the operation status with `hosting operation get --operation-id <operation-id>`, then retry after it's completed |
+| Service unavailable | The service couldn't check the plan limit | Wait a moment and run the command again |
 
 ## Rename the site
 
@@ -71,7 +71,7 @@ gddy hosting app delete --app-id <app-id>
 gddy hosting app get --app-id <app-id>
 ```
 
-Deletion removes the site and its content. It can't be undone. The command returns once deletion has started. `hosting app get` shows status DELETING until the site is gone, and then reports it wasn't found. There is no operation to poll. If the service is temporarily unavailable, wait a few seconds and run the command again. To take the site offline but keep its content, run `hosting app unpublish` instead.
+Deletion removes the site and its content. It can't be undone. The command returns once deletion has started. `hosting app get` shows status DELETING until deletion finishes, and then reports it wasn't found. There is no operation to poll. If the service is temporarily unavailable, wait a few seconds and run the command again. To take the site offline but keep its content, run `hosting app unpublish` instead.
 
 ## Read the PHP and WordPress versions
 
@@ -79,7 +79,7 @@ Deletion removes the site and its content. It can't be undone. The command retur
 gddy hosting runtime get --app-id <app-id>
 ```
 
-The response lists each runtime with its version. A WordPress site reports PHP and WORDPRESS. An empty list isn't an error. It means no version is known yet. An older site may list WORDPRESS only.
+The response lists the site's WordPress and PHP versions.
 
 ## What the CLI doesn't do for WordPress sites
 

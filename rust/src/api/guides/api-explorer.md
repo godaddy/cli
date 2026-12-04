@@ -36,7 +36,7 @@ Pick a domain and list its operations. The output shows every operation's ID, HT
 gddy api operation list --domain domains
 ```
 
-If you already know roughly what you want (a keyword, a resource name, part of a path), skip straight to a full-text search across every domain:
+If you have an idea of what you want (a keyword, a resource name, part of a path), skip straight to a full-text search across every domain:
 
 ```
 gddy api search "dns record"
@@ -62,9 +62,9 @@ gddy api operation get /businesses --method POST
 
 ### Read the parameter and response tables
 
-Each parameter and response row shows a **Type** (for example `string`, `object`, `array<string>`) and, when there's more to it than that single word, a **Schema ID**. A schema ID is something you can pass to `gddy api schema get` to see the full nested structure: every property, its type, and whether it's required. Go to the "Look up a schema" section later in this guide for details. A row with no schema ID (most simple string, number, and boolean parameters) has nothing further to look up. Its type is the whole story.
+Each parameter and response row shows a Type (for example `string`, `object`, `array<string>`) and, when there's more to it than that single word, a Schema ID. A schema ID is something you can pass to `gddy api schema get` to see the full nested structure: every property, its type, and whether it's required. Go to the "Look up a schema" section later in this guide for details. A row with no schema ID (most simple string, number, and boolean parameters) has nothing further to look up. Its type is the whole story.
 
-When an operation has a lot of parameters or responses, `operation get` only shows a preview (the table's footer tells you how many were shown out of the total). To see the rest, follow the "Next steps" it prints: `gddy api parameter list` or `gddy api response list` for that operation.
+When an operation has a lot of parameters or responses, `operation get` shows only a preview (the table's footer tells you how many of the total it shows). To see the rest, follow the "Next steps" it prints: `gddy api parameter list` or `gddy api response list` for that operation.
 
 ## List parameters and responses in full
 
@@ -86,7 +86,7 @@ A parameter named `body` always refers to the operation's request body, if it ha
 
 ## Look up a schema
 
-Schemas (the shape of a request body, a parameter's value, or a response) can be nested and detailed. The parameter and response tables only show a short preview of each one. To see one in full:
+Schemas (the shape of a request body, a parameter's value, or a response) can contain nested objects and a lot of detail. The parameter and response tables only show a short preview of each one. To see one in full:
 
 ```
 gddy api schema get <id>
@@ -112,13 +112,13 @@ gddy api call <path> --method POST --field name=example --field type=A
 gddy api call <path> --method POST --file body.json
 ```
 
-`--field` can be combined with `--body` or `--file` to override or add individual fields on top. Add extra headers with `--header 'Key: Value'` (repeatable), and see response headers alongside the body with `--include`.
+Combine `--field` with `--body` or `--file` to override or add individual fields on top. Add extra headers with `--header 'Key: Value'` (repeatable), and see response headers alongside the body with `--include`.
 
 Before running anything that changes data, preview it with the global `--dry-run` flag. It short-circuits before sending the request for any method that mutates state. A plain `GET` or `HEAD` still runs for real under `--dry-run`, since there's nothing unsafe to preview there.
 
 ## Make a GraphQL call
 
-Some GoDaddy APIs are backed by GraphQL instead of OpenAPI specifications. Go to `gddy guide api-graphql` for how to inspect and call a GraphQL operation, choose the fields you get back, and read the schema.
+Some GoDaddy APIs use GraphQL instead of OpenAPI specifications. Go to `gddy guide api-graphql` for how to inspect and call a GraphQL operation, choose the fields you get back, and read the schema.
 
 ## Command reference
 
