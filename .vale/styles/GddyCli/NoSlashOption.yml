@@ -3,7 +3,7 @@
 # Text in code style is skipped by Vale, so `a/b` and paths in backticks aren't flagged.
 # "CI/CD" is the standard term and is allowed. "and/or" is reported by GddyCli.NoAndOr.
 extends: existence
-message: "Replace the slash in '%s' with 'and' or 'or', whichever is true. A slash leaves the reader to guess. Rates such as req/min are fine."
+message: "Don't use a slash to mean 'or': '%s'. A slash leaves the reader to guess, so write 'or' or 'and', whichever is true. Rates such as req/min are fine."
 level: warning
 scope: text
 nonword: true
