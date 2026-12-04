@@ -5,6 +5,7 @@
 use cli_engine::{CliCoreError, CommandContext, Credential, NextAction, NextActionParam, Result};
 use serde_json::json;
 
+use crate::currency::format_minor_units;
 use crate::environments;
 use crate::error::GddyError;
 use crate::next_action::next_action;
@@ -28,21 +29,6 @@ pub(super) fn order_next_action(order_id: String) -> NextAction {
     .with_param("order-id", NextActionParam::value(order_id))
 }
 
-/// The ISO-4217 minor-unit exponent for a currency — how many implied decimal
-/// places a [`types::SimpleMoney`] `value` carries (the v3 spec defers money
-/// formatting to ISO 4217). Sourced from the `iso_currency` crate's maintained
-/// ISO 4217 dataset rather than a hand table, so it stays complete and correct
-/// (JPY → 0, USD → 2, KWD → 3, CLF → 4, …).
-///
-/// Falls back to 2 for an unrecognized code and for the codes ISO marks with no
-/// minor unit (precious metals `XAU`/`XAG`, the IMF SDR `XDR`, `XXX`, test codes)
-/// — none of which are spendable currencies that could be a domain price.
-pub(crate) fn currency_decimals(code: &str) -> u32 {
-    iso_currency::Currency::from_code(&code.to_ascii_uppercase())
-        .and_then(|c| c.exponent())
-        .map_or(2, u32::from)
-}
-
 /// Render a [`types::SimpleMoney`] as a decimal string. v3 money `value`s are in
 /// ISO-4217 minor units for the currency (e.g. USD `1199` → `"11.99"`, JPY `1500`
 /// → `"1500"`, BHD `1234` → `"1.234"`), NOT the micro-units v1 used. Truncates
@@ -57,8 +43,6 @@ pub(super) fn format_money(money: &types::SimpleMoney) -> Option<String> {
             .as_ref()
             .map(|code| code.as_str())
             .unwrap_or(""),
-        false,
-        false,
     ))
 }
 
@@ -89,54 +73,6 @@ pub(super) fn fees_to_json(fees: &[types::Fee]) -> Option<serde_json::Value> {
             })
             .collect::<Vec<_>>()
     ))
-}
-
-/// Formats an ISO-4217 minor-unit amount using the shared currency dataset.
-pub(crate) fn format_minor_units(
-    value: i64,
-    currency: &str,
-    include_currency: bool,
-    group_whole: bool,
-) -> String {
-    let decimals = currency_decimals(currency);
-    let sign = if value < 0 { "-" } else { "" };
-    let absolute = value.unsigned_abs();
-    let scale = 10u64.pow(decimals);
-    let whole = if group_whole {
-        grouped_integer(absolute / scale)
-    } else {
-        (absolute / scale).to_string()
-    };
-    let amount = if decimals == 0 {
-        format!("{sign}{whole}")
-    } else {
-        format!(
-            "{sign}{whole}.{:0width$}",
-            absolute % scale,
-            width = decimals as usize
-        )
-    };
-    if include_currency {
-        format!("{currency} {amount}")
-    } else {
-        amount
-    }
-}
-
-fn grouped_integer(value: u64) -> String {
-    let digits = value.to_string();
-    let first_group = digits.len() % 3;
-    let mut output = String::with_capacity(digits.len() + digits.len() / 3);
-    if first_group > 0 {
-        output.push_str(&digits[..first_group]);
-    }
-    for index in (first_group..digits.len()).step_by(3) {
-        if !output.is_empty() {
-            output.push(',');
-        }
-        output.push_str(&digits[index..index + 3]);
-    }
-    output
 }
 
 /// The entry for a specific year-term period (1, 2, …), or `None` when that term
@@ -685,19 +621,6 @@ mod tests {
             format_money(&money(Some(1199), "")).as_deref(),
             Some("11.99")
         );
-    }
-
-    #[test]
-    fn currency_decimals_covers_iso_exceptions() {
-        assert_eq!(currency_decimals("USD"), 2);
-        assert_eq!(currency_decimals("EUR"), 2);
-        assert_eq!(currency_decimals("JPY"), 0);
-        assert_eq!(currency_decimals("UYI"), 0);
-        assert_eq!(currency_decimals("KWD"), 3);
-        assert_eq!(currency_decimals("CLF"), 4);
-        assert_eq!(currency_decimals("UYW"), 4);
-        assert_eq!(currency_decimals("XAU"), 2); // no ISO minor unit → default 2 (never a price)
-        assert_eq!(currency_decimals("ZZZ"), 2); // unknown → default 2
     }
 
     #[test]
