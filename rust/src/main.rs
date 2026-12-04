@@ -2,6 +2,7 @@ mod api;
 mod auth;
 mod commerce;
 mod config;
+mod currency;
 mod db;
 mod dns;
 mod domain;

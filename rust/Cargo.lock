@@ -2193,6 +2193,7 @@ dependencies = [
  "iso_country",
  "proc-macro2",
  "quote",
+ "strum",
 ]
 
 [[package]]
