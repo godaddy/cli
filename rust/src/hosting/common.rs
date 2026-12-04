@@ -422,6 +422,8 @@ pub const VPS_GUIDE: &str = include_str!("guides/hosting-vps.md");
 const VPS_INDEX_SECTION: &str = include_str!("guides/hosting-vps-index.md");
 
 /// The `hosting` index, with the VPS section added when the VPS commands are on.
+// TODO(VPS4-6814): remove once VPS is out of `experimental`.
+// Then fold hosting-vps-index.md into hosting.md and delete the extra file.
 pub fn hosting_guide(vps: bool) -> String {
     if !vps {
         return HOSTING_GUIDE.to_string();

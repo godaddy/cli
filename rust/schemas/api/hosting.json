@@ -1670,6 +1670,7 @@
         },
         "status": {
           "$ref": "#/$defs/OperationStatus",
+          "description": "The operation's current state. Poll until this reaches `COMPLETED` or `FAILED`.",
           "readOnly": true
         },
         "type": {
