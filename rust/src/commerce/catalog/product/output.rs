@@ -18,8 +18,8 @@ use crate::commerce::catalog::operations::{
 #[serde(rename_all = "camelCase")]
 pub(super) struct ProductSummary {
     pub(super) id: String,
+    pub(super) handle: String,
     pub(super) name: String,
-    pub(super) label: String,
     pub(super) status: String,
     #[serde(rename = "type")]
     pub(super) kind: String,
@@ -60,8 +60,8 @@ impl From<product_list::ProductListSkuGroupsEdgesNode> for ProductSummary {
         );
         Self {
             id: node.id,
-            name: node.name,
-            label: node.label,
+            handle: node.name,
+            name: node.label,
             status: node.status,
             kind: node.type_,
             description: node.description,
@@ -94,8 +94,8 @@ macro_rules! detail_from {
                     archived_at: node.archived_at,
                     summary: ProductSummary {
                         id: node.id,
-                        name: node.name,
-                        label: node.label,
+                        handle: node.name,
+                        name: node.label,
                         status: node.status,
                         kind: node.type_,
                         description: node.description,
