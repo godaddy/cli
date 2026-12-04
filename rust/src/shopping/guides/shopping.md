@@ -4,7 +4,7 @@ summary: Find GoDaddy products and domain names, create a checkout session, comp
 
 # Shopping for GoDaddy Products
 
-Use `gddy shopping` to find GoDaddy products, add selected purchase options to a checkout session, order them, and review completed purchases.
+Use `gddy shopping` to find GoDaddy products, order them, add selected purchase options to a checkout session, and review completed purchases.
 
 ## Concepts
 
