@@ -166,8 +166,14 @@ mod tests {
     /// an isolated config directory holding a stored PAT for `ote`, and returns
     /// the rendered output and what the PAT file holds afterwards.
     ///
+    /// Unix only: `dirs::config_dir()` honors `XDG_CONFIG_HOME` on Linux and
+    /// resolves under `$HOME` on macOS, but on Windows it asks the system for the
+    /// roaming application-data folder, which no environment variable redirects.
+    /// The helper asserts the isolation worked, so it can't run there.
+    ///
     /// Only invalid input is run through here: a valid login would open a
     /// browser, and the point is that these runs stop before anything starts.
+    #[cfg(unix)]
     async fn login_with_seeded_pat(args: &[&str]) -> (i32, String, String) {
         let _lock = ENV_LOCK.lock().await;
         let dir = tempfile::tempdir().expect("tempdir");
@@ -205,6 +211,7 @@ mod tests {
     /// for scopes, so this runs through the production `pre_run` hook rather than
     /// calling the validator directly, and would fail if the hook stopped
     /// protecting them.
+    #[cfg(unix)]
     #[tokio::test]
     async fn a_scope_typo_is_refused_before_login_clears_a_stored_pat() {
         for flag in ["--scope", "--only-scopes"] {
@@ -218,6 +225,7 @@ mod tests {
 
     /// A typo hidden among valid entries is still caught, and the valid ones are
     /// not blamed.
+    #[cfg(unix)]
     #[tokio::test]
     async fn only_the_bad_entries_are_reported() {
         let (_, rendered, _) = login_with_seeded_pat(&["--only-scopes", "read,nope"]).await;
