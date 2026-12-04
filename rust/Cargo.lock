@@ -596,9 +596,9 @@ checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 
 [[package]]
 name = "cli-engine"
-version = "0.10.7"
+version = "0.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4697764d9eb37e51309a16cdf3cbff38b29d3d3b02669ec0820259a0cd3a57df"
+checksum = "50e82b85992b078d658e2f2c6d18642f1b3a43a0f3c017705ee52542915efc58"
 dependencies = [
  "async-trait",
  "base64",
@@ -616,6 +616,7 @@ dependencies = [
  "rand 0.9.5",
  "regex",
  "reqwest 0.13.4",
+ "rustix",
  "schemars 1.2.2",
  "serde",
  "serde_json",
