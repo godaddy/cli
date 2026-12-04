@@ -77,6 +77,8 @@ zip = { version = "9.0.0", default-features = false, features = ["deflate-flate2
 iso_currency = "0.5.3"
 
 [dev-dependencies]
+# `iterator` lets a test walk every ISO 4217 currency; the release build does not.
+iso_currency = { version = "0.5.3", features = ["iterator"] }
 httpmock = "0.8"
 jsonschema = "0.35"
 tempfile = "3"
