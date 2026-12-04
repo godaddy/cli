@@ -38,7 +38,7 @@ To create a mailbox, run three commands in order. After the steps, a section for
 
 ### Check eligibility
 
-Before you create a mailbox, check that the email address is eligible and find which email plan to use. The authenticated GoDaddy shopper must own the domain.
+Before you create a mailbox, check that the email address is eligible and find which email plan to use. You must own the domain used in the email address.
 
 The listed eligible accounts have these fields (run `gddy email check-eligibility --schema` for the full JSON schema):
 
@@ -134,7 +134,7 @@ After you've checked eligibility, create the mailbox with an account from the re
    }
    ```
 
-The mailbox isn't ready to use yet. Provisioning continues in the background. Poll with `gddy email get` until `status` reaches `COMPLETED` (success) or `FAILED` (terminal error). Poll every 2–4 seconds, and don't poll faster than once per second.
+The mailbox isn't ready to use yet. Provisioning continues in the background. Poll in 5 second intervals or longer with `gddy email get` until `status` reaches `COMPLETED` (success) or `FAILED` (terminal error).
 
 ### Poll until ready
 
@@ -158,8 +158,8 @@ When `check-eligibility` fails, the error message lists one or more of the follo
 
 | `issue`                          | When it occurs                                                                         | Recommended action                                                                                                 |
 | -------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `EMAIL_PLAN_NOT_ELIGIBLE`        | The domain's email plan doesn't support provisioning through this API. | Go to the [GoDaddy Email dashboard](https://productivity.godaddy.com/addnewemail) to create the mailbox manually.  |
-| `DOMAIN_IN_OTHER_EMAIL_PROVIDER` | The domain is already provisioned through a different email provider.                  | You can't use the domain with GoDaddy Business Email. No action is available through the API.                            |
+| `EMAIL_PLAN_NOT_ELIGIBLE`        | The domain's email plan isn't supported by the CLI. | Go to the [GoDaddy Email dashboard](https://productivity.godaddy.com/addnewemail) to create the mailbox manually.  |
+| `DOMAIN_IN_OTHER_EMAIL_PROVIDER` | The domain is already provisioned through a different email provider.                  | You can't use the domain with GoDaddy Business Email. |
 | `DOMAIN_NOT_ELIGIBLE`            | The domain exists but isn't eligible for API provisioning.                             | Go to the [GoDaddy Email dashboard](https://productivity.godaddy.com/addnewemail).                                 |
 | `EMAIL_PLAN_NOT_AVAILABLE`       | There is no active email plan for this domain.                                         | Run `gddy shopping catalog search --query titan` to see available email plans, select one to purchase, then retry. |
 | `EMAIL_ADDRESS_INVALID`          | The username portion fails format or length validation.                                | Fix the address. Go to the "Username rules" section later in this guide for the rules.                                                           |
