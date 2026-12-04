@@ -1,10 +1,15 @@
-# 'Once' can mean 'one time' or 'as soon as'. 'After' has one meaning, so the order of steps is clear.
+# 'Once' means one time: 'shows the token once', 'once per host'. When it means 'after something happens'
+# ('once you log in', 'once every record is verified', 'once deletion has started'), use 'after'. 'After' has one
+# meaning, so the order of steps is clear.
+# The rule flags 'once' when a clause follows it. It doesn't flag 'once' followed by a preposition, a conjunction,
+# 'more' or 'again', a time unit or frequency word ('once every day'), or a word that starts a condition
+# ('once when you create it', 'once until you stop'). It doesn't flag 'at once'. If a one-time use is flagged
+# by mistake, add the word that follows 'once' to the list in the pattern.
 extends: existence
-message: "Use 'After' instead of '%s' to start a sentence. 'Once' implies a one-time event."
+message: "Use 'after' instead of '%s'. 'Once' means one time, not 'after something happens'."
 level: warning
 scope: sentence
-ignorecase: false
+ignorecase: true
+nonword: true
 tokens:
-  - '^Once you'
-  - '^Once the'
-  - '^Once your'
+  - '(?<!\bat )\bonce(?=\s+(?!(?:per|more|again|and|or|but|then|so|if|instead|only|with|using|just|like|even|in|on|at|by|from|across|over|for|to|before|after|during|within|under|when|whenever|while|until|since|as|because|where|wherever|unless|though|although|daily|weekly|monthly|hourly|yearly|annually|nightly|a (?:day|week|month|year|hour|minute|second)|an hour|(?:every|each)\s+(?:(?:\d+|other|few|couple of|two|three|four|five|six|seven|eight|nine|ten)\s+)?(?:second|minute|hour|day|week|month|year|night|morning|weekday|weekend)s?)\b)\w)'

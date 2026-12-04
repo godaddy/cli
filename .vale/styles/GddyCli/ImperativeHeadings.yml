@@ -3,7 +3,7 @@
 # the exceptions. Add a word there if a noun heading is flagged by mistake.
 # A task heading names what the reader does. 'Configure' says what to do. 'Configuring' names a topic.
 extends: existence
-message: "Heading starts with a gerund ('%s'). Use the imperative form instead, for example 'Configure' not 'Configuring'."
+message: "Start this heading with a verb, not '%s'. A task heading names what the reader does: 'Configure', not 'Configuring'."
 level: warning
 scope: heading
 ignorecase: false
