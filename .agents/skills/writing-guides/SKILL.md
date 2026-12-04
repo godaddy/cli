@@ -49,7 +49,7 @@ done
 
 Fix findings in the real file, not in the copy.
 
-The check doesn't fail the pull request yet, but a reviewer will see the same findings. A guide that you touch should have none.
+The check fails the pull request on an error-level finding. Warnings and suggestions show as annotations and don't fail it, but a reviewer will see them. A guide that you touch should have none.
 
 ## Set up your editor
 
