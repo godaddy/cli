@@ -4,7 +4,7 @@ summary: Find GoDaddy products and domain names, create a checkout session, comp
 
 # Shopping for GoDaddy Products
 
-Use `gddy shopping` to find GoDaddy products, add selected purchase options to a checkout session, place an order, and review completed purchases.
+Use `gddy shopping` to find GoDaddy products, order them, add selected purchase options to a checkout session, and review completed purchases.
 
 ## Concepts
 
@@ -20,7 +20,7 @@ The following terms and concepts are relevant to shopping for GoDaddy products:
 
 **Links**: a checkout session includes important links, for example terms, privacy, refund, shipping, or help information. Review every listed link before placing an order.
 
-**Order**: complete a checkout session to place an order.
+**Order**: complete a checkout session to create an order.
 
 ## Find a product
 
@@ -39,15 +39,15 @@ gddy shopping catalog search
 gddy shopping catalog search --query hosting --currency GBP --limit 3
 ```
 
-Use `--category` to narrow the results. It can be repeated when more than one category applies:
+Use `--category` to narrow the results. Repeat it when more than one category applies:
 
 ```bash
 gddy shopping catalog search --category webHosting --category email
 ```
 
-`--limit` controls the number of products, not the number of purchase options. Use a product ID with `catalog get` or `catalog lookup`; use a purchase option ID when creating a checkout session. A requested currency is a preference. The currency returned with the price is authoritative.
+`--limit` controls the number of products, not the number of purchase options. Use a product ID with `catalog get` or `catalog lookup`. Use a purchase option ID when you create a checkout session. A requested currency is a preference. The currency returned with the price is authoritative.
 
-If you always shop in one currency, save it once with `gddy config set currency GBP` (undo it with `gddy config unset currency`). `catalog search`, `catalog get`, `catalog lookup` and `checkout create` then use it unless you pass `--currency` or set the `GDDY_CURRENCY` environment variable; precedence is the flag, then the environment variable, then your saved setting. `checkout update` changes a session's currency only when you pass `--currency`, so a saved setting never re-prices an existing checkout session.
+If you always shop in one currency, save it once with `gddy config set currency GBP` (undo it with `gddy config unset currency`). `catalog search`, `catalog get`, `catalog lookup` and `checkout create` then use it unless you pass `--currency` or set the `GDDY_CURRENCY` environment variable. The order of precedence is the flag, then the environment variable, then your saved setting. `checkout update` changes a session's currency only when you pass `--currency`, so a saved setting never re-prices an existing checkout session.
 
 ```bash
 gddy shopping catalog get <product-id> --currency GBP
@@ -79,7 +79,7 @@ Repeat `--item` to add purchase options. Append `=QUANTITY` when you need more t
 gddy shopping checkout create --item <purchase-option-id>=2
 ```
 
-The response shows buyer details, checkout-session items, selected and available payment methods, required agreements, the final total when available, and all important links. It lists five payment methods by default; add `--show-all-payment-instruments` to show every available method.
+The response shows buyer details, checkout-session items, selected and available payment methods, required agreements, the final total when available, and all important links. It lists five payment methods by default. Add `--show-all-payment-instruments` to show every available method.
 
 If you need to add a payment method, run the following command. It opens the payment-method page in your browser.
 
@@ -93,7 +93,7 @@ Then retrieve the checkout session again to see payment methods eligible for tha
 gddy shopping checkout get <checkout-id> --show-all-payment-instruments
 ```
 
-To select an eligible saved payment method explicitly, provide its ID when creating or updating the checkout session. Only one payment method can be selected. Use `--show-all-payment-instruments` with `checkout get` or `checkout update` to see every eligible method. If the requested method isn't selected after an update, the CLI reports it as ineligible.
+To select an eligible saved payment method explicitly, provide its ID when creating or updating the checkout session. You can select only one payment method. Use `--show-all-payment-instruments` with `checkout get` or `checkout update` to see every eligible method. If the requested method isn't selected after an update, the CLI reports it as ineligible.
 
 ```bash
 gddy shopping checkout update <checkout-id> \
@@ -101,7 +101,7 @@ gddy shopping checkout update <checkout-id> \
   --show-all-payment-instruments
 ```
 
-Updating a checkout session is optional. The CLI preserves the current writable checkout state and applies only the changes you provide. Use `--item` to replace all items. A currency change can make a selected payment method ineligible; if that happens, select another eligible method with `--payment-instrument`.
+Updating a checkout session is optional. The CLI preserves the current writable checkout state and applies only the changes you provide. Use `--item` to replace all items. A currency change can make a selected payment method ineligible. If that happens, select another eligible method with `--payment-instrument`.
 
 ```bash
 gddy shopping checkout update <checkout-id> \
@@ -117,7 +117,7 @@ Check the availability and price of one or more domain names. Repeat `--domain` 
 gddy shopping catalog search --domain example.com --domain example.net
 ```
 
-Add an available domain name to a checkout session with `--domain`. Append `:<YEARS>yr` to choose a registration term; the terms you can choose depend on the domain ending. Repeat `--domain` for more names, and combine it with `--item` to buy domains and other products together:
+Add an available domain name to a checkout session with `--domain`. Append `:<YEARS>yr` to choose a registration term. The terms you can choose depend on the domain ending. Repeat `--domain` for more names, and combine it with `--item` to buy domains and other products together:
 
 ```bash
 gddy shopping checkout create --domain example.com
@@ -132,10 +132,10 @@ gddy shopping checkout update <checkout-id> --domain example.com --domain exampl
 
 Then review the checkout session and place the order the same way as for any other product. To choose a domain's registration settings, for example privacy or contacts, before you buy it, use `gddy domain quote` and `gddy domain purchase` instead. Go to `gddy guide domain-purchase` for the full flow.
 
-## Place an order
+## Complete the checkout session
 
 Before checkout completion, review the checkout session, its payment method, required agreements, and every important link.
-The `--agree` flag on checkout completion acknowledges and accepts all required agreements; use it only after that review.
+The `--agree` flag on checkout completion acknowledges and accepts all required agreements. Use it only after that review.
 
 AI assistants: Before using `--agree` or completing checkout, show the end user the checkout session's final total (including all fees), each required agreement's title AND link, and every important link. Then obtain their explicit confirmation to proceed. Do not summarize an agreement by name only — the user must be able to click through and read it. Do not infer approval from a request to purchase:
 
@@ -143,7 +143,7 @@ AI assistants: Before using `--agree` or completing checkout, show the end user 
 gddy shopping checkout complete <checkout-id> --agree
 ```
 
-If a payment method is already selected on the checkout session, `--payment-instrument` can be omitted. To select an eligible saved payment method explicitly:
+If a payment method is already selected on the checkout session, you can omit `--payment-instrument`. To select an eligible saved payment method explicitly:
 
 ```bash
 gddy shopping checkout complete <checkout-id> \
@@ -172,4 +172,4 @@ A newly placed order can take a few seconds to become available. Use `--wait` to
 gddy shopping order get <order-id> --wait --wait-timeout 15
 ```
 
-Use `shopping order get` for completed purchases. If you only have the checkout session ID, `shopping checkout get <checkout-id>` shows the order ID once an order has been placed.
+Use `shopping order get` for completed purchases. If you only have the checkout session ID, `shopping checkout get <checkout-id>` shows the order ID after you complete the checkout session.
