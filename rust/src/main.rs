@@ -173,9 +173,16 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let _xdg = EnvGuard::set("XDG_CONFIG_HOME", &dir.path().display().to_string());
         let _home = EnvGuard::set("HOME", &dir.path().display().to_string());
-        let gddy_dir = dir.path().join("gddy");
-        std::fs::create_dir_all(&gddy_dir).expect("mkdir");
-        let pat_file = gddy_dir.join("pat.toml");
+        // The path production reads, not a guessed one: `dirs::config_dir()`
+        // honors `XDG_CONFIG_HOME` on Linux but resolves under `$HOME` on macOS
+        // and Windows, so a hard-coded path would seed a file the login never
+        // looks at and the test would pass even without the hook.
+        let pat_file = crate::pat::registry_path().expect("a config directory resolves");
+        assert!(
+            pat_file.starts_with(dir.path()),
+            "the PAT registry must resolve inside the isolated directory: {pat_file:?}"
+        );
+        std::fs::create_dir_all(pat_file.parent().expect("parent")).expect("mkdir");
         std::fs::write(
             &pat_file,
             "[tokens.ote]\ntoken = \"gd_pat_abc123_1234abcd\"\nname = \"CI\"\n",
