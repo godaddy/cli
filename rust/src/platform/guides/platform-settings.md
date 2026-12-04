@@ -58,7 +58,7 @@ The following options require a note:
 
 ### Enable and backfill
 
-`enable` makes the placement discoverable for a store, and `enablement` lists the apps enabled on that store. Each release has its own settings, like its own actions, subscriptions, and uiExtensions, with no inheritance. A store already enabled against an older release doesn't pick up settings added in a newer one until you re-run `enable` for that store. Leaving a setting out of a release doesn't archive it globally, but any store enabled against the new release loses it.
+`enable` makes the placement discoverable for a store, and `enablement` lists the apps enabled on that store. Each release has its own settings, actions, subscriptions, and uiExtensions, with no inheritance. A store already enabled against an older release doesn't pick up settings added in a newer one until you re-run `enable` for that store. Leaving a setting out of a release doesn't archive it globally, but any store enabled against the new release loses it.
 
 ## Presentation shape
 
@@ -154,7 +154,7 @@ entryPath = "/settings/manual-tax"
 presentationFile = "fixtures/manual-tax-registry-presentation.json"
 ```
 
-The referenced file must be the complete API presentation object: `type` (`"form"`), `schemaVersion` (`"settings-form-v1"`), and `sections`. This is the same shape `createRelease.settings[].presentation` expects, so you can reuse an existing fixture verbatim. The path is relative to the directory that contains the `godaddy.toml` you release, not the shell's working directory. `presentation` and `presentationFile` are mutually exclusive. Both forms run through the same field and section validation and produce an identical release payload. The file is only opened at `release`. Like inline `presentation`, it's optional at `add settings` and `config validate` time. A missing, unreadable, or malformed file, or one with the wrong `type` or `schemaVersion`, fails the release with a `VALIDATION_ERROR` naming the resolved path.
+The referenced file must be the complete API presentation object: `type` (`"form"`), `schemaVersion` (`"settings-form-v1"`), and `sections`. This is the same shape `createRelease.settings[].presentation` expects, so you can reuse an existing fixture verbatim. The path is relative to the `godaddy.toml` file, not the shell's working directory. `presentation` and `presentationFile` are mutually exclusive. Both forms run through the same field and section validation and produce an identical release payload. The file is only opened at `release`. Like inline `presentation`, it's optional at `add settings` and `config validate` time. A missing, unreadable, or malformed file, or one with the wrong `type` or `schemaVersion`, fails the release with a `VALIDATION_ERROR` naming the resolved path.
 
 ### Link presentation (`settings-link-v1`)
 
@@ -172,7 +172,7 @@ label = "Configure PayPal"
 openMode = "new-window"
 ```
 
-A link presentation requires the `read` and `open` capabilities and can also declare `delete` and `config`. A link presentation can't declare the form-only capabilities (`write`, `validate`, and `test`) or duplicates, and a form presentation can't declare `open`. `label` must be non-empty. `openMode` only accepts `"new-window"` for now. `--presentation-file` also accepts a link's full API object (`type: "link"`, `schemaVersion: "settings-link-v1"`, `label`, `openMode`). App Registry never stores a merchant-specific launch URL. It publishes the placement and lets Settings API request one through the GPA's `open` route when a merchant invokes it.
+A link presentation requires the `read` and `open` capabilities and can also declare `delete` and `config`. It can't declare the form-only capabilities (`write`, `validate`, and `test`) or duplicates. A form presentation can't declare the `open` capability. `label` must be non-empty. `openMode` only accepts `"new-window"` for now. `--presentation-file` also accepts a link's full API object (`type: "link"`, `schemaVersion: "settings-link-v1"`, `label`, `openMode`). App Registry never stores a merchant-specific launch URL. It publishes the placement and lets Settings API request one through the GPA's `open` route when a merchant invokes it.
 
 ### Public config (`gpa-settings-config-v1`)
 

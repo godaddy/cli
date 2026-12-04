@@ -65,7 +65,7 @@ gddy platform app enablement --store-id <storeId>
 
 `enable` and `disable` make the application available on one store, or remove it from that store. That includes everything in its latest release: actions, subscriptions, extensions, and settings. Settings have no inheritance across releases. A store already enabled against an older release doesn't pick up settings added by a newer one until you re-run `enable` for that store.
 
-`enablement` is the read counterpart: it lists the applications with an enablement on that store (an empty list if none). Use it to verify an `enable` or audit what's bound to a store. Default output fields are `name`, `status`, and `releaseVersion` (the enabled release’s version string, not the full release object). Pass `--fields id,label` or `--fields all` to include the application id, the label, or both. App listing (`list` and `info`) is separate. Those commands show developer apps in App Registry, not per-store enablements.
+`enablement` is the read counterpart: it lists the applications the store has enabled (an empty list if none). Use it to verify an `enable` or audit what's bound to a store. Default output fields are `name`, `status`, and `releaseVersion` (the enabled release’s version string, not the full release object). Pass `--fields id,label` or `--fields all` to include the application id, the label, or both. App listing (`list` and `info`) is separate. Those commands show developer apps in App Registry, not per-store enablements.
 
 ## Other useful commands
 
