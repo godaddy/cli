@@ -66,7 +66,7 @@ AI assistants: plain `gddy auth login` grants the default scopes, which cover ne
 
 With `--only-scopes`, the login asks for the scopes you name instead of the defaults. It also asks for the permissions that let `gddy` identify you and keep you signed in, since the login can't work without them. They don't give access to your data.
 
-A login you limited stays limited. If a command later needs a scope you didn't grant, `gddy` opens the browser and asks for that scope along with the ones you already have. It doesn't add the default scopes. To go back to the defaults, run `gddy auth login` again without `--only-scopes`.
+A login you limited stays limited for as long as `gddy` can keep you signed in. If a command later needs a scope you didn't grant, `gddy` opens the browser and asks for that scope along with the ones you already have. It doesn't add the default scopes. If the session ends and `gddy` can't renew it, for example because it expired or you signed out, the next command starts a new login. That login asks for the default scopes again. Run `gddy auth login --only-scopes` again to keep it limited, or run `gddy auth login` to go back to the defaults.
 
 ## Personal Access Tokens
 
