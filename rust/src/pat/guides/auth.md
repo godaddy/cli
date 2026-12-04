@@ -25,9 +25,48 @@ If you want to authenticate in advance, you can explicitly run:
 gddy auth login
 ```
 
-To ask for specific scopes, repeat the `--scope x` argument for each one. To view a list of all available scopes, run `gddy auth scope`.
+To view a list of all available scopes, run `gddy auth scope`. To choose which ones to grant, go to the "Choose the scopes to grant" section later in this guide.
 
 If you want to check your current authentication status, run `gddy auth status`.
+
+### Choose the scopes to grant
+
+By default, `gddy auth login` grants the scopes that most commands need. You can add to that set or replace it, without typing every scope name. The sections after this one cover the details.
+
+Add scopes to the defaults with `--scope`:
+
+```sh
+gddy auth login --scope 'domains.domain:update'
+```
+
+Grant only the scopes you name with `--only-scopes`. This is the way to limit a login to what a task needs, for example a read-only session:
+
+```sh
+gddy auth login --only-scopes read
+```
+
+Both flags take one scope per flag, or several separated by commas or spaces, so `--only-scopes read --only-scopes write` and `--only-scopes read,write` mean the same thing. You can mix scope names with the shortcuts in the next section.
+
+#### Use scope shortcuts
+
+A shortcut stands for a group of scopes. Every shortcut expands to scopes that `gddy auth scope` lists, and a shortcut that matches nothing is an error, so a typo never grants less than you meant.
+
+| Shortcut | Grants |
+| --- | --- |
+| `default` | The scopes granted at login when you don't choose any. |
+| `all` | Every scope, including the sensitive ones that normally ask for consent only when a command needs them. |
+| `read` | Every scope that only reads. Other actions work the same way, for example `write`, `create`, `update` and `execute`. |
+| `shopping.*` | Every scope for one area. Use `*` to match any text, so `hosting.*:read` grants every hosting read. |
+
+Put quotes around a shortcut that contains `*`, so your shell doesn't expand it first: `--only-scopes 'shopping.*'`.
+
+AI assistants: plain `gddy auth login` grants the default scopes, which cover nearly every command, and a command that needs a sensitive scope asks for it when it runs. Prefer that. Don't add `--only-scopes`, `all` or a broad shortcut on your own initiative: a login narrowed with `--only-scopes` asks the user for consent again each time a command needs something more, so use it only when the user asks for a restricted session. If the user asks for `all`, or for a shortcut that includes sensitive scopes (for example `shopping.*`, `domains.*`, `hosting.*` or an action such as `execute`), tell them it can spend money, change nameservers, delete an app or open database access, and confirm before you run it. When you already know the whole task needs a particular sensitive scope, you can request just that scope with `--scope` so the user sees one consent screen instead of two: find it with `gddy auth scope --command "<command>"` and tell the user why first.
+
+#### Limit a login to the scopes you name
+
+With `--only-scopes`, the login asks for the scopes you name instead of the defaults. It also asks for the permissions that let `gddy` identify you and keep you signed in, since the login can't work without them. They don't give access to your data.
+
+A login you limited stays limited. If a command later needs a scope you didn't grant, `gddy` opens the browser and asks for that scope along with the ones you already have. It doesn't add the default scopes. To go back to the defaults, run `gddy auth login` again without `--only-scopes`.
 
 ## Personal Access Tokens
 

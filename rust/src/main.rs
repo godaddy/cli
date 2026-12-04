@@ -107,7 +107,10 @@ async fn main() -> ExitCode {
                     next_action("tree", "Display the full command tree"),
                 ]
             }))
-            .with_pre_run(Arc::new(|_mw, _path, _args| {
+            .with_pre_run(Arc::new(|_mw, path, args| {
+                if path == "auth:login" {
+                    scopes::validate_login_args(args)?;
+                }
                 update::maybe_spawn_background_refresh();
                 Ok(())
             }))
