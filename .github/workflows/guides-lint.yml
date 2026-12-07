@@ -34,7 +34,7 @@ jobs:
         run: |
           files="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" \
             --jq '.[] | .filename, (.previous_filename // empty)')"
-          if grep -Eq '^(rust/src/(.*/)?guides/[^/]+\.md|\.vale\.ini|\.vale/.*|\.github/workflows/guides-lint\.yml)$' <<<"$files"; then
+          if grep -Eq '^(rust/src/(.*/)?guides/[^/]+\.md|\.vale\.ini|\.vale/.*|rust/scripts/check-guide-structure\.sh|\.github/workflows/guides-lint\.yml)$' <<<"$files"; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "No guide, Vale config, or workflow changes; nothing to lint."
@@ -56,3 +56,10 @@ jobs:
           fail_on_error: true
           files: rust/src
           glob: "**/guides/*.md"
+
+      # Checks the structure rules Vale can't see: a lead-in before sub-headings, soft line
+      # breaks, one Concepts section and Related last. It runs even when Vale finds errors, so
+      # one run reports both.
+      - name: Check guide structure
+        if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
+        run: ./rust/scripts/check-guide-structure.sh
