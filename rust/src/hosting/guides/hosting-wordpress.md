@@ -85,7 +85,7 @@ The response lists the site's WordPress and PHP versions.
 
 `hosting app list`, `get`, `status`, `update`, `delete`, `publish`, `unpublish` and `hosting runtime get` are the commands that work. Deployments, restarts, source imports, secrets, logs, custom domains and plan attachment aren't part of the WordPress product at all. The platform chooses the subscription for you when it creates the site. WordPress content and settings are never managed from the CLI.
 
-## See also
+## Related
 
 - `gddy guide hosting`: the other hosting products and the commands they share.
 - `gddy guide auth`: how authentication and credential storage work.
