@@ -1,0 +1,9 @@
+# Flags a closing heading that points to other guides but isn't named "Related".
+# The developer portal builds its page footer from a list named "related", so one name works in both places.
+extends: existence
+message: "Rename the heading '%s' to 'Related'. The authoring guide and the developer portal both use that name."
+level: error
+scope: heading
+ignorecase: true
+tokens:
+  - '^(See also|Related guides|Related topics|Related links|Further reading)$'

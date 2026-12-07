@@ -78,7 +78,7 @@ gddy domain get example.com
 
 If a change fails, the operation status (or the original command error) explains why. Fix the issue and try again if appropriate.
 
-## Related guides
+## Related
 
 - `gddy guide domain-purchase`: find, quote, and register a new domain
 - `gddy guide dns`: list, add, set, and delete DNS records

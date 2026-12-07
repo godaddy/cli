@@ -1,0 +1,8 @@
+# A guide prints as text in the terminal, so a link to a section shows as raw Markdown and doesn't jump.
+# Name the section in quotes and say whether it comes earlier or later.
+extends: existence
+message: "Remove the section link '%s'. It shows as raw Markdown in the terminal. Name the section in quotes and say whether it comes earlier or later in the guide."
+level: error
+scope: raw
+raw:
+  - '\[[^\]]+\]\(#[^)]*\)'

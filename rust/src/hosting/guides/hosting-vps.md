@@ -52,7 +52,7 @@ The command checks the operation every 5 seconds and gives up after 15 minutes. 
 gddy hosting vps operation get --server-id <server-id> --operation-id <operation-id>
 ```
 
-## See also
+## Related
 
 - `gddy guide hosting`: what the hosting products share.
 - `gddy guide auth`: how authentication and credential storage work.

@@ -1,0 +1,9 @@
+# A guide can't be navigated in the terminal, so "See X" gives the reader nothing to follow.
+# "Go to X for Y" says where to go and why.
+extends: existence
+message: "Write 'Go to ... for ...' instead of '%s'. The reader can't follow a link in the terminal, so say where to go and why."
+level: error
+scope: sentence
+ignorecase: false
+tokens:
+  - '^See\b[^.]*'
