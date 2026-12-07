@@ -3,9 +3,8 @@
   "remote": [
     {
       "domain": "app-registry",
-      "repository": "app-registry-api",
-      "org": "gdcorp-commerce",
-      "specPath": "apis/graphql/schema.graphql",
+      "repository": "apps.platform-applications-specification",
+      "specPath": "v1/schemas/graphql/schema.graphql",
       "baseUrl": "https://api.godaddy.com",
       "endpointPath": "/v1/apps/app-registry-subgraph"
     },
