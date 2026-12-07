@@ -3,7 +3,7 @@
 # docs/command-authoring.md, section "Guides":
 #   - A heading that holds sub-headings has a sentence before its first sub-heading.
 #   - Prose uses soft line breaks: one paragraph is one line. Hard breaks belong in shell examples.
-#   - "Related" is the last section, and the guide has one "Concepts" section.
+#   - "Related" is the last section, and the guide has at most one "Concepts" section.
 #
 # Usage: check-guide-structure.sh [guide.md ...]   (default: every guide under rust/src)
 # Prints one line per finding as "file:line: message" and exits 1 if there are any.
@@ -20,6 +20,10 @@ fi
 
 status=0
 for file in "${files[@]}"; do
+  if [ ! -r "$file" ]; then
+    echo "check-guide-structure.sh: cannot read $file" >&2
+    exit 2
+  fi
   rc=0
   out="$(tr -d '\r' <"$file" | awk -v file="$file" '
     function report(line, msg) { printf "%s:%d: %s\n", file, line, msg; found = 1 }
@@ -30,7 +34,13 @@ for file in "${files[@]}"; do
       # Skip the front matter block at the top of the file.
       if (NR == 1 && line == "---") { in_front = 1; next }
       if (in_front) { if (line == "---") in_front = 0; next }
-      if (line ~ /^[[:space:]]*(```|~~~)/) { in_code = !in_code; prev_kind = "code"; prev_any = "code"; next }
+      if (line ~ /^[[:space:]]*(```|~~~)/) {
+        in_code = !in_code
+        # Code alone is not a lead-in, so a heading that is waiting for one stays pending.
+        if (prev_kind != "heading") prev_kind = "code"
+        prev_any = "code"
+        next
+      }
       if (in_code) { next }
 
       kind = "prose"
