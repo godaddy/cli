@@ -28,23 +28,23 @@ output_schema!(InitOutput {
 
 #[derive(Debug, Clone, clap::Args)]
 struct InitArgs {
-    /// Your domain name, which identifies you as the provider, e.g. acme.com
+    /// Your domain name, which identifies you as the provider, like acme.com
     #[arg(long = "provider-id", value_name = "DOMAIN", required = true, value_parser = parse_provider_id)]
     provider_id: String,
 
-    /// Your name as customers see it, e.g. "Acme Corp"
+    /// Your name as customers see it, like "Acme Corp"
     #[arg(long = "provider-name", value_name = "NAME", required = true, value_parser = parse_required_text)]
     provider_name: String,
 
-    /// Short identifier for the service, e.g. managed-wordpress
+    /// Short identifier for the service, like managed-wordpress
     #[arg(long = "service-id", value_name = "ID", required = true, value_parser = parse_service_id)]
     service_id: String,
 
-    /// The service's name as customers see it, e.g. "Acme Managed WordPress"
+    /// The service's name as customers see it, like "Acme Managed WordPress"
     #[arg(long = "service-name", value_name = "NAME", required = true, value_parser = parse_required_text)]
     service_name: String,
 
-    /// What the template sets up, e.g. "Points your domain at Acme hosting"
+    /// What the template sets up, like "Points your domain at Acme hosting"
     #[arg(long = "description", value_name = "TEXT")]
     description: Option<String>,
 
@@ -56,15 +56,15 @@ struct InitArgs {
     #[arg(long = "logo-url", value_name = "URL")]
     logo_url: Option<String>,
 
-    /// Describes the template's variables, e.g. "ip: your server's IPv4 address"
+    /// Describes the template's variables, like "ip: your server's IPv4 address"
     #[arg(long = "variable-description", value_name = "TEXT")]
     variable_description: Option<String>,
 
-    /// Domain that publishes your signing key, e.g. keys.acme.com
+    /// Domain that publishes your signing key, like keys.acme.com
     #[arg(long = "sync-pub-key-domain", value_name = "DOMAIN")]
     sync_pub_key_domain: Option<String>,
 
-    /// Domains customers may be sent back to after setup, comma-separated, e.g. acme.com,app.acme.com
+    /// Domains customers may be sent back to after setup, comma-separated, like acme.com,app.acme.com
     #[arg(long = "sync-redirect-domain", value_name = "DOMAINS")]
     sync_redirect_domain: Option<String>,
 
@@ -88,7 +88,7 @@ struct InitArgs {
     #[arg(long = "multi-instance", value_name = "BOOL")]
     multi_instance: Option<bool>,
 
-    /// Warn customers about phishing when the template cannot be signed (true or false)
+    /// Warn customers about phishing when the template can't be signed (true or false)
     #[arg(long = "warn-phishing", value_name = "BOOL")]
     warn_phishing: Option<bool>,
 
@@ -96,55 +96,55 @@ struct InitArgs {
     #[arg(long = "host-required", value_name = "BOOL")]
     host_required: Option<bool>,
 
-    /// Add an A record (repeatable), e.g. "host=@,value=192.0.2.1" or "host=www,value=ip,ttl=600"
+    /// Add an A record (repeatable), like "host=@,value=192.0.2.1" or "host=www,value=ip,ttl=600"
     #[arg(long = "add-a", value_name = "RECORD")]
     add_a: Vec<String>,
 
-    /// Add an AAAA record (repeatable), e.g. "host=@,value=2001:db8::1" or "value=ip6"
+    /// Add an AAAA record (repeatable), like "host=@,value=2001:db8::1" or "value=ip6"
     #[arg(long = "add-aaaa", value_name = "RECORD")]
     add_aaaa: Vec<String>,
 
-    /// Add a CNAME record (repeatable), e.g. "host=www,value=sites.acme.com"
+    /// Add a CNAME record (repeatable), like "host=www,value=sites.acme.com"
     #[arg(long = "add-cname", value_name = "RECORD")]
     add_cname: Vec<String>,
 
-    /// Add an MX record (repeatable), e.g. "value=mail.acme.com,priority=10"
+    /// Add an MX record (repeatable), like "value=mail.acme.com,priority=10"
     #[arg(long = "add-mx", value_name = "RECORD")]
     add_mx: Vec<String>,
 
-    /// Add a TXT record (repeatable), e.g. "host=@,data=v=spf1 include:acme.com ~all"
+    /// Add a TXT record (repeatable), like "host=@,data=v=spf1 include:acme.com ~all"
     #[arg(long = "add-txt", value_name = "RECORD")]
     add_txt: Vec<String>,
 
-    /// Add an SRV record (repeatable), e.g. "service=_sip,protocol=_tcp,target=sip.acme.com,port=5060"
+    /// Add an SRV record (repeatable), like "service=_sip,protocol=_tcp,target=sip.acme.com,port=5060"
     #[arg(long = "add-srv", value_name = "RECORD")]
     add_srv: Vec<String>,
 
-    /// Add an NS record (repeatable), e.g. "host=shop,value=ns1.acme.com"
+    /// Add an NS record (repeatable), like "host=shop,value=ns1.acme.com"
     #[arg(long = "add-ns", value_name = "RECORD")]
     add_ns: Vec<String>,
 
-    /// Add SPF rules merged into the domain's SPF record (repeatable), e.g. "rules=include:_spf.acme.com"
+    /// Add SPF rules merged into the domain's SPF record (repeatable), like "rules=include:_spf.acme.com"
     #[arg(long = "add-spfm", value_name = "RECORD")]
     add_spfm: Vec<String>,
 
-    /// Add a permanent redirect (repeatable), e.g. "host=@,target=https://www.acme.com"
+    /// Add a permanent redirect (repeatable), like "host=@,target=https://www.acme.com"
     #[arg(long = "add-redir301", value_name = "RECORD")]
     add_redir301: Vec<String>,
 
-    /// Add a temporary redirect (repeatable), e.g. "host=@,target=https://www.acme.com"
+    /// Add a temporary redirect (repeatable), like "host=@,target=https://www.acme.com"
     #[arg(long = "add-redir302", value_name = "RECORD")]
     add_redir302: Vec<String>,
 
-    /// Add an alias at the root of the domain (repeatable), e.g. "value=sites.acme.com"
+    /// Add an alias at the root of the domain (repeatable), like "value=sites.acme.com"
     #[arg(long = "add-apexcname", value_name = "RECORD")]
     add_apexcname: Vec<String>,
 
-    /// Add a CAA record (repeatable), e.g. "data=0 issue \"letsencrypt.org\""
+    /// Add a CAA record (repeatable), like "data=0 issue \"letsencrypt.org\""
     #[arg(long = "add-caa", value_name = "RECORD")]
     add_caa: Vec<String>,
 
-    /// Group ID for every record that does not set its own with group=, e.g. web
+    /// Group ID for every record that doesn't set its own with group=, like web
     #[arg(long = "group-id", value_name = "ID")]
     group_id: Option<String>,
 
