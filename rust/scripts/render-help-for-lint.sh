@@ -25,6 +25,9 @@ command -v jq >/dev/null || {
   exit 1
 }
 
+# Include commands that are still behind a feature stage, so they are linted too (docs/feature-flags.md).
+export GDDY_MIN_STAGE=experimental
+
 rm -rf "$out_dir"
 mkdir -p "$out_dir"
 
