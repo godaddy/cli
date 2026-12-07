@@ -1,8 +1,12 @@
 # A guide prints as text in the terminal, so a link to a section shows as raw Markdown and doesn't jump.
 # Name the section in quotes and say whether it comes earlier or later.
+# The rule matches an inline link, with or without a space or angle brackets, and a reference
+# definition. The items under 'raw' are joined into one pattern, so this is one alternation.
+# Vale checks the source text, so a code example that shows such a link is flagged too. Show a
+# different example, or write the link in a way that isn't a section link.
 extends: existence
 message: "Remove the section link '%s'. It shows as raw Markdown in the terminal. Name the section in quotes and say whether it comes earlier or later in the guide."
 level: error
 scope: raw
 raw:
-  - '\[[^\]]+\]\(#[^)]*\)'
+  - '\[[^\]]+\]\(\s*<?#[^)]*\)|(?m:^\s*\[[^\]]+\]:\s*<?#\S*)'

@@ -1,9 +1,11 @@
-# A guide can't be navigated in the terminal, so "See X" gives the reader nothing to follow.
-# "Go to X for Y" says where to go and why.
+# A guide can't be navigated in the terminal, so "see X" gives the reader nothing to follow when X is
+# another guide or a section. "Go to X for Y" says where to go and why.
+# The rule matches "see" followed by a guide or section reference, so "to see which version you have"
+# and "See whether the domain is registered" are not flagged. The items under 'raw' are joined into
+# one pattern, so this is one alternation.
 extends: existence
 message: "Write 'Go to ... for ...' instead of '%s'. The reader can't follow a link in the terminal, so say where to go and why."
 level: error
-scope: sentence
-ignorecase: false
-tokens:
-  - '^See\b[^.]*'
+scope: raw
+raw:
+  - '(?i)\bsee\s+(also\s+)?(`gddy guide[^`]*`|(the\s+)?"[^"]+"\s+section|the\s+[A-Za-z-]+(\s+[A-Za-z-]+)?\s+(guide|section)\b)'
