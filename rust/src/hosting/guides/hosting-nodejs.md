@@ -213,7 +213,7 @@ Upload the source again, wait for the import to complete, then publish again. Sk
 | `hosting runtime get` | View the Node.js runtime version |
 | `hosting source github` | Deploy code from a repo already linked in the hosting UI (`source` is GitHub on `app get`) |
 
-## See also
+## Related
 
 - `gddy guide hosting`: the other hosting products and the commands they share.
 - `gddy guide auth`: how authentication and credential storage work.

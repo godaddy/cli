@@ -33,6 +33,6 @@ The following terms and concepts are relevant to hosting apps with `gddy hosting
 | `hosting app publish --app-id <app-id>` | Take an app live: deploy a Node.js app's latest source, or switch a WordPress site on |
 | `hosting operation get --operation-id <operation-id>` | Poll a change that takes a while |
 
-## See also
+## Related
 
 - `gddy guide auth`: how authentication and credential storage work.

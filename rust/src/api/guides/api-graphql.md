@@ -114,7 +114,7 @@ The wrapper operation itself (`postTaxGraphql`, `postCatalogGraphql`) keeps work
 | `api graphql type get <TypeName>` | Fields or values of a named GraphQL type |
 | `api graphql sdl get <wrapperOperationId>` | The actual GraphQL schema (SDL) text, verbatim |
 
-## See also
+## Related
 
 - `gddy guide api-explorer`: find operations and call REST operations.
 - `gddy guide auth`: how authentication and credential storage work.
