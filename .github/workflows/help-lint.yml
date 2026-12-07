@@ -1,0 +1,55 @@
+name: Help text lint
+on:
+  # Runs only when something that shapes the help text or its rules changes. This job is
+  # not a required check, so a `paths` filter is safe here (unlike guides-lint).
+  pull_request:
+    paths:
+      - "rust/**"
+      - ".vale.ini"
+      - ".vale/**"
+      - ".github/workflows/help-lint.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  help-lint:
+    # Lints the help text of every command with the same Vale rules as the guides. The step
+    # reports findings as pull request annotations and in the log, and never fails the job.
+    # Promote it to a blocking check once the findings are cleared, as guides-lint was.
+    name: help-lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          # Only `main` writes the cache. Pull requests read it.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build gddy
+        working-directory: rust
+        run: cargo build --bin gddy
+
+      - name: Write the help text of every command to files
+        working-directory: rust
+        run: ./scripts/render-help-for-lint.sh
+
+      - name: Lint help text
+        uses: vale-cli/vale-action@518a9136acc6e6668ce7c00d367051e0941e87ff # v3.0.0
+        with:
+          version: 3.24.0
+          reviewdog_version: 0.21.0
+          fail_on_error: false
+          # The files are generated, so they are not part of the pull request diff.
+          filter_mode: nofilter
+          files: rust/target/help-lint
