@@ -416,6 +416,26 @@ fn the_identity_flags_are_checked_as_they_are_read() {
 }
 
 #[test]
+fn the_record_types_the_prompts_leave_out_are_still_set_by_flags() {
+    let template = from_flags(&parse(&[
+        "--add-redir301",
+        "target=https://www.acme.com",
+        "--add-redir302",
+        "host=shop,target=https://shop.acme.com",
+        "--add-apexcname",
+        "value=sites.acme.com",
+    ]))
+    .expect("template");
+
+    let types: Vec<&str> = template
+        .records
+        .iter()
+        .map(|record| record.record_type.as_str())
+        .collect();
+    assert_eq!(types, ["REDIR301", "REDIR302", "APEXCNAME"]);
+}
+
+#[test]
 fn the_command_needs_no_sign_in_and_handles_dry_run_itself() {
     let spec = command().spec;
     let meta = spec.metadata();

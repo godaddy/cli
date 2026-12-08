@@ -312,7 +312,9 @@ pub(super) fn ask_for_records(
     template: &mut Template,
 ) -> cli_engine::Result<()> {
     if ctx.is_interactive() && template.records.is_empty() {
-        prompt_records(ctx.prompter().as_ref(), template)?;
+        // The guidance goes to stderr, as the engine's own line above its
+        // questions does, so a redirected result stays clean.
+        prompt_records(ctx.prompter().as_ref(), &mut std::io::stderr(), template)?;
     }
     Ok(())
 }
@@ -461,15 +463,19 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  \n\
                  In a terminal, the command asks for any provider or service detail the \
                  flags leave out, then for the DNS records when no --add-<type> flag gives \
-                 one. It doesn't ask for optional settings such as a description, a logo or \
+                 one. The prompts offer every record type except REDIR301, REDIR302 and \
+                 APEXCNAME; add one of those with its --add-<type> flag. It doesn't ask for \
+                 optional settings such as a description, a logo or \
                  a group ID: set those with flags, or edit the file afterward. With \
                  --non-interactive it builds the template from flags alone. An existing \
                  file is left alone unless you pass --force.\n\
                  \n\
                  Each --add-<type> flag takes key=value pairs separated by commas. An \
                  unknown key is rejected and the error lists the keys that record type \
-                 accepts. In an A or AAAA record, value is either a literal address or a \
-                 variable name: \"value=ip\" is filled in when the template is applied.\n\
+                 accepts. In an A or AAAA record, value is an address or a variable: \
+                 \"value=%ip%\", or \"value=ip\" for short, is filled in when the \
+                 template is applied. ttl, priority, weight and port take whole numbers \
+                 only.\n\
                  \n\
                  A group ID ties related records together, so it is left out of a template \
                  that has only one record.\n\
@@ -487,7 +493,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  Next, check the file with `gddy domain-connect template validate`.\n\
                  \n\
                  AI assistants: use --non-interactive; the prompts need a terminal. Ask the \
-                 user for the provider and service details instead of inventing them.",
+                 user for the provider and service details instead of inventing them. Run \
+                 `gddy guide domain-connect` and read \"Help a user create a template\" \
+                 before you ask the user anything.",
             )
             .with_interactivity(InteractivityPolicy::DefaultOnTty)
             .with_system(SYSTEM)

@@ -239,7 +239,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  anything.\n\
                  \n\
                  {CONFIRMATION_NOTE} Use --non-interactive; the prompts need a terminal. Ask \
-                 the user for the provider and service details instead of inventing them.\n\
+                 the user for the provider and service details instead of inventing them. \
+                 Run `gddy guide domain-connect` and read \"Help a user create a template\" \
+                 before you ask the user anything.\n\
                  \n\
                  Example:\n\
                    gddy domain-connect template create \\\n\

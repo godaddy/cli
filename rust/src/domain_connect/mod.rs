@@ -27,7 +27,10 @@ pub fn module() -> Module {
                  • template submit   — publish the template for review\n\
                  • template create   — do all three in one command\n\
                  \n\
-                 Run `gddy guide domain-connect` for the full walkthrough.",
+                 Run `gddy guide domain-connect` for the full walkthrough.\n\
+                 \n\
+                 AI assistants: read \"Help a user create a template\" in that guide before \
+                 you ask the user anything.",
             ),
         )
         .with_group(template::group())
@@ -77,6 +80,39 @@ mod tests {
             "{}",
             guide.rendered
         );
+    }
+
+    #[tokio::test]
+    async fn help_sends_assistants_to_the_guide_section_written_for_them() {
+        // The help names the section by its heading, so the two cannot drift.
+        const SECTION: &str = "Help a user create a template";
+        let guide = include_str!("guides/domain-connect.md");
+        assert!(
+            guide.contains(&format!("\n## {SECTION}\n")),
+            "the guide has no section named {SECTION:?}"
+        );
+        // The guide sends an assistant there before its first command.
+        let pointer = guide.find("AI assistants: go to the").expect("pointer");
+        let first_section = guide.find("\n## ").expect("a section");
+        assert!(pointer < first_section, "the pointer comes too late");
+
+        let cli = cli(Stage::Experimental);
+        for command in [
+            vec!["gddy", "domain-connect", "--help"],
+            vec!["gddy", "domain-connect", "template", "init", "--help"],
+            vec!["gddy", "domain-connect", "template", "create", "--help"],
+        ] {
+            let help = cli.run(command.clone()).await;
+            assert_eq!(help.exit_code, 0, "{command:?}: {}", help.rendered);
+            // Help is wrapped to the terminal's width, which can split the name.
+            let text = help
+                .rendered
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert!(text.contains(SECTION), "{command:?}: {text}");
+            assert!(text.contains("AI assistants:"), "{command:?}: {text}");
+        }
     }
 
     #[tokio::test]
@@ -147,13 +183,12 @@ mod tests {
         use cli_engine::prompt::{Answer, ScriptedPrompter};
 
         // Provider ID and service ID come from flags, so only the two names
-        // are asked, then one A record (host, address, TTL), then no more.
-        // Nothing optional is asked: no description, signing key domain,
-        // group ID or essential.
+        // are asked, then one A record (type, host, address, TTL), then no
+        // more. Nothing optional is asked: no description, signing key
+        // domain, group ID or essential.
         let prompter = std::sync::Arc::new(ScriptedPrompter::new([
             Answer::text("Acme Corp"),
             Answer::text("Acme Email"),
-            Answer::Confirm(true),
             Answer::Select(0),
             Answer::text("www"),
             Answer::text("192.0.2.1"),
@@ -202,7 +237,8 @@ mod tests {
 
         // No flag is given, so all four are asked. The first answer to the
         // domain name and to the label is one the command turns down, so
-        // each of those is asked twice.
+        // each of those is asked twice. Then comes one A record, which is
+        // asked for without a yes/no first, and no more after it.
         let prompter = std::sync::Arc::new(ScriptedPrompter::new([
             Answer::text("Acme"),
             Answer::text("plain-words.example"),
@@ -210,6 +246,10 @@ mod tests {
             Answer::text("Bad Id"),
             Answer::text("email"),
             Answer::text("Acme Email"),
+            Answer::Select(0),
+            Answer::text(""),
+            Answer::text("192.0.2.1"),
+            Answer::text(""),
             Answer::Confirm(false),
         ]));
         let output = scripted_cli(std::sync::Arc::clone(&prompter))
@@ -237,8 +277,16 @@ mod tests {
                 "A short label for the service you offer, e.g. email or managed-wordpress:",
                 "A short label for the service you offer, e.g. email or managed-wordpress:",
                 "That service's name as customers see it, e.g. \"Acme Email\":",
-                "Add a DNS record?",
+                "Record type",
+                "Host (@ is the root of the domain)",
+                "IPv4 address, or a variable such as %ip%",
+                "TTL in seconds",
+                "Add another DNS record?",
             ]
+        );
+        assert_eq!(
+            payload["data"]["template"]["records"][0]["pointsTo"],
+            "192.0.2.1"
         );
         assert_eq!(rejected.len(), 2, "{transcript:?}");
         assert!(
@@ -459,7 +507,7 @@ mod tests {
         use cli_engine::prompt::{Answer, ScriptedPrompter};
 
         // Signed in, in a terminal, with no record flag: the first question
-        // offers a record, and the user cancels there.
+        // is the first record's type, and the user cancels there.
         let prompter = std::sync::Arc::new(ScriptedPrompter::new([Answer::Cancel]));
         let mut args = create_args(&["--interactive", "--output", "json"]);
         args.retain(|arg| !matches!(*arg, "--add-a" | "value=192.0.2.1"));
@@ -468,8 +516,50 @@ mod tests {
             .await;
 
         assert_eq!(output.exit_code, 130, "{}", output.rendered);
-        assert_eq!(prompter.transcript(), ["Add a DNS record?"]);
+        assert_eq!(prompter.transcript(), ["Record type"]);
         assert!(!std::path::Path::new("create-check.example.svc.json").exists());
+    }
+
+    #[tokio::test]
+    async fn init_leaves_out_a_later_record_cancelled_part_way() {
+        use cli_engine::prompt::{Answer, ScriptedPrompter};
+
+        // One A record, yes to another, an MX record given up at its mail
+        // server, then no more. The run succeeds with the A record alone.
+        let prompter = std::sync::Arc::new(ScriptedPrompter::new([
+            Answer::Select(0),
+            Answer::text("www"),
+            Answer::text("192.0.2.1"),
+            Answer::text(""),
+            Answer::Confirm(true),
+            Answer::Select(4),
+            Answer::text(""),
+            Answer::Cancel,
+            Answer::Confirm(false),
+        ]));
+        let output = scripted_cli(std::sync::Arc::clone(&prompter))
+            .run(init_args(&[
+                "--interactive",
+                "--provider-id",
+                "left-out.example",
+                "--provider-name",
+                "Acme",
+                "--service-id",
+                "svc",
+                "--service-name",
+                "Svc",
+            ]))
+            .await;
+
+        assert_eq!(output.exit_code, 0, "{}", output.rendered);
+        let payload: serde_json::Value = serde_json::from_str(&output.rendered).expect("json");
+        let records = payload["data"]["template"]["records"]
+            .as_array()
+            .expect("records");
+        assert_eq!(records.len(), 1, "{records:?}");
+        assert_eq!(records[0]["type"], "A");
+        assert_eq!(records[0]["host"], "www");
+        assert_eq!(prompter.remaining(), 0);
     }
 
     #[tokio::test]

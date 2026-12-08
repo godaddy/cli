@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use clap::ValueEnum;
 
-use super::types::{Essential, Number, Record, RecordKind};
+use super::types::{Essential, Record, RecordKind};
 use crate::error::GddyError;
 
 const SYSTEM: &str = "domain-connect";
@@ -99,37 +99,49 @@ const TTL: Field = defaulted(Attr::Ttl, "TTL in seconds", "3600");
 const GROUP: Field = optional(Attr::Group, "Group ID, to group related records");
 const ESSENTIAL: Field = optional(Attr::Essential, "Essential (Always or OnApply)");
 
+// A record's main value is where a variable belongs, so its label, which is
+// the question asked in a terminal, gives an example of one. No other label
+// does: a variable in a host is discouraged, and a number does not take one.
 const A_FIELDS: &[Field] = &[
     HOST,
-    required(Attr::Value, "IPv4 address, or a variable name such as ip"),
+    required(Attr::Value, "IPv4 address, or a variable such as %ip%"),
     TTL,
     GROUP,
     ESSENTIAL,
 ];
 const AAAA_FIELDS: &[Field] = &[
     HOST,
-    required(Attr::Value, "IPv6 address, or a variable name such as ip6"),
+    required(Attr::Value, "IPv6 address, or a variable such as %ip6%"),
     TTL,
     GROUP,
     ESSENTIAL,
 ];
 const ALIAS_FIELDS: &[Field] = &[
     HOST,
-    required(Attr::Value, "Host name it points to"),
+    required(
+        Attr::Value,
+        "Host name it points to, or a variable such as %target%",
+    ),
     TTL,
     GROUP,
     ESSENTIAL,
 ];
 const NS_FIELDS: &[Field] = &[
     HOST,
-    required(Attr::Value, "Name server host name"),
+    required(
+        Attr::Value,
+        "Name server host name, or a variable such as %ns1%",
+    ),
     TTL,
     GROUP,
     ESSENTIAL,
 ];
 const MX_FIELDS: &[Field] = &[
     HOST,
-    required(Attr::Value, "Mail server host name"),
+    required(
+        Attr::Value,
+        "Mail server host name, or a variable such as %mx%",
+    ),
     defaulted(Attr::Priority, "Priority", "10"),
     TTL,
     GROUP,
@@ -137,7 +149,10 @@ const MX_FIELDS: &[Field] = &[
 ];
 const TXT_FIELDS: &[Field] = &[
     HOST,
-    required(Attr::Data, "Text"),
+    required(
+        Attr::Data,
+        "Text, with a variable such as %verification% for any part that differs per customer",
+    ),
     TTL,
     optional(Attr::Mode, "Conflict matching mode (None, All or Prefix)"),
     optional(Attr::Prefix, "Conflict matching prefix"),
@@ -146,14 +161,20 @@ const TXT_FIELDS: &[Field] = &[
 ];
 const CAA_FIELDS: &[Field] = &[
     HOST,
-    required(Attr::Data, "Value, such as 0 issue \"letsencrypt.org\""),
+    required(
+        Attr::Data,
+        "Value, such as 0 issue \"letsencrypt.org\" or 0 issue \"%issuer%\"",
+    ),
     TTL,
     GROUP,
     ESSENTIAL,
 ];
 const SPFM_FIELDS: &[Field] = &[
     HOST,
-    required(Attr::Rules, "SPF rules, such as include:_spf.example.com"),
+    required(
+        Attr::Rules,
+        "SPF rules, such as include:_spf.example.com or %spfRules%",
+    ),
     TTL,
     GROUP,
     ESSENTIAL,
@@ -162,7 +183,10 @@ const SRV_FIELDS: &[Field] = &[
     required(Attr::Service, "Service, such as _sip"),
     required(Attr::Protocol, "Protocol, such as _tcp"),
     defaulted(Attr::Name, "Name (@ is the root of the domain)", "@"),
-    required(Attr::Target, "Target host name"),
+    required(
+        Attr::Target,
+        "Target host name, or a variable such as %server%",
+    ),
     defaulted(Attr::Priority, "Priority", "10"),
     defaulted(Attr::Weight, "Weight", "1"),
     defaulted(Attr::Port, "Port", "80"),
@@ -204,7 +228,7 @@ pub(super) fn set(
         Attr::Name => record.name = Some(value),
         Attr::Value => {
             record.points_to = Some(match kind {
-                RecordKind::A | RecordKind::Aaaa => address(value),
+                RecordKind::A | RecordKind::Aaaa => address(kind, value)?,
                 _ => value,
             });
         }
@@ -225,36 +249,78 @@ pub(super) fn set(
     Ok(())
 }
 
-/// An IP address, or anything already written with `%variables%`, is kept as
-/// given. A bare word is a variable name.
-fn address(value: String) -> String {
-    if value.contains('%') || value.parse::<std::net::IpAddr>().is_ok() {
-        value
-    } else {
-        format!("%{value}%")
-    }
+/// Whether `value` is written with `%variables%`: it has at least one, each
+/// has a name, and no percent sign is left without its pair.
+fn has_variables(value: &str) -> bool {
+    // The names are the pieces at odd positions, and an odd number of pieces
+    // means every sign is paired.
+    let pieces: Vec<&str> = value.split('%').collect();
+    pieces.len() >= 3
+        && pieces.len() % 2 == 1
+        && pieces
+            .iter()
+            .skip(1)
+            .step_by(2)
+            .all(|name| !name.is_empty() && !name.contains(char::is_whitespace))
 }
 
-/// Digits are a literal; `%name%` is a variable filled in when the template
-/// is applied.
-fn number(attr: Attr, value: &str) -> Result<Number, GddyError> {
-    if let Ok(literal) = value.parse() {
-        return Ok(Number::Literal(literal));
+/// Whether `value` can stand for a variable without its percent signs: a
+/// word that starts with a letter, so no part of an address is taken for one.
+fn is_plain_name(value: &str) -> bool {
+    let mut characters = value.chars();
+    characters
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && characters.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// The value of an A or AAAA record: an address of the record's own kind, or
+/// a value written with `%variables%`, kept as given. A plain name is
+/// shorthand for a variable, so `ip` becomes `%ip%`. Anything else, such as
+/// an incomplete address or a host name, is refused instead of being written
+/// as a variable nobody meant.
+fn address(kind: RecordKind, value: String) -> Result<String, GddyError> {
+    let is_address = match kind {
+        RecordKind::Aaaa => value.parse::<std::net::Ipv6Addr>().is_ok(),
+        _ => value.parse::<std::net::Ipv4Addr>().is_ok(),
+    };
+    if is_address || has_variables(&value) {
+        return Ok(value);
     }
-    let name = value
-        .strip_prefix('%')
-        .and_then(|rest| rest.strip_suffix('%'));
-    if name.is_some_and(|name| !name.is_empty() && !name.contains('%')) {
-        return Ok(Number::Variable(value.to_owned()));
+    if is_plain_name(&value) {
+        return Ok(format!("%{value}%"));
     }
-    let key = attr.key();
+    let (family, example, variable) = match kind {
+        RecordKind::Aaaa => ("IPv6", "2001:db8::1", "%ip6%"),
+        _ => ("IPv4", "192.0.2.1", "%ip%"),
+    };
     Err(GddyError::validation(format!(
-        "{key} must be a whole number or a variable such as %{key}%, got '{value}'"
+        "'{value}' isn't an {family} address or a variable. Enter an address such as \
+         {example}, or a variable such as {variable}."
     ))
     .with_fix(format!(
-        "Give {key} as digits only, or as a variable name between percent signs."
+        "Set value to an {family} address, for example {example}, or to a variable name \
+         between percent signs, for example {variable}."
     ))
     .with_system(SYSTEM))
+}
+
+/// A whole number. A variable is not accepted for a TTL, priority, weight or
+/// port: each is fixed when the template is written.
+fn number(attr: Attr, value: &str) -> Result<i32, GddyError> {
+    value.parse().map_err(|_| {
+        let key = attr.key();
+        let no_variable = if value.contains('%') {
+            " A variable isn't accepted here."
+        } else {
+            ""
+        };
+        GddyError::validation(format!(
+            "{key} must be a whole number, got '{value}'.{no_variable}"
+        ))
+        .with_fix(format!("Give {key} as digits only."))
+        .with_system(SYSTEM)
+    })
 }
 
 fn choice<T: ValueEnum>(attr: Attr, value: &str) -> Result<T, GddyError> {
