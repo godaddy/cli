@@ -94,4 +94,6 @@ jobs:
           reporter: local
           fail_on_error: true
           vale_flags: "--minAlertLevel=error"
+          # The files are generated, so they are not part of the pull request diff.
+          filter_mode: nofilter
           files: rust/target/help-lint
