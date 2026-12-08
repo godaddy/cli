@@ -298,8 +298,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
             settings that would apply, and a single-use quote token (valid ~10 \
             minutes). Quoting is free and changes nothing.\n\
             \n\
-            The price excludes taxes and fees, such as the ICANN fee, which are \
-            added when you register — the total charged will be higher. Whether \
+            The price excludes taxes and fees, like the ICANN fee, which are \
+            added when you register, so the total charged will be higher. Whether \
             tax applies depends on the billing address of your payment method. \
             After purchasing, `gddy shopping order get <order-id>` shows the \
             total charged.",

@@ -165,7 +165,7 @@ struct DeleteArgs {
     #[arg(long = "type", value_name = "TYPE", value_parser = parse_write_type_arg)]
     record_type: String,
 
-    /// Record name relative to the domain (e.g. www).
+    /// Record name relative to the domain (like www).
     #[arg(long, value_name = "NAME", value_parser = crate::idn::parse_name_arg)]
     name: String,
 
@@ -200,7 +200,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             "Removes every DNS record matching the given type+name pair. v3 deletes \
              one record at a time, so this lists the matching records and deletes \
              each; a partial failure is reported per record. This is destructive \
-             and irreversible. NS and SOA records are GoDaddy-managed and cannot be \
+             and irreversible. NS and SOA records are GoDaddy-managed and can't be \
              deleted. Use `dns list` to confirm what will be removed first.",
         )
         .with_system("domain")

@@ -131,9 +131,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  Lists every registration term the API prices, with any \
                  promotional discounts applied.\n\
                  \n\
-                 Prices exclude taxes and fees, such as the ICANN fee, which are \
+                 Prices exclude taxes and fees, like the ICANN fee, which are \
                  added when you register. `Premium Fees` lists only the extra \
-                 purchase cost of a premium domain; it is empty for an ordinary \
+                 purchase cost of a premium domain; it's empty for an ordinary \
                  domain.",
             )
             .with_system("domain")

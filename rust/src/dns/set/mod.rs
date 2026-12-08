@@ -85,15 +85,15 @@ pub(super) fn command() -> RuntimeCommandSpec {
         )
         .with_long(
             "Replaces every DNS record for the given type+name pair with the \
-            values supplied via `--data`, discarding any records that were \
-            there before. This is destructive and irreversible — use \
+            values supplied with `--data`, discarding any records that were \
+            there before. This is destructive and irreversible. Use \
             `dns list --type <type> --name <name>` to review first. Use `dns add` \
             to append without removing existing records.\n\
             \n\
             DNS only allows a CNAME or other record types at a name, never \
             both. Setting into a name that already has the other kind fails \
             with a specific error naming the conflict; pass \
-            `--replace-conflicting-types` to remove the conflicting record(s) \
+            `--replace-conflicting-types` to remove the conflicting records \
             automatically and retry.",
         )
         .with_system("domain")

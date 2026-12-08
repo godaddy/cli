@@ -13,7 +13,7 @@ use crate::scopes::DOMAINS_READ;
 
 #[derive(Debug, Clone, clap::Args)]
 struct AgreementsArgs {
-    /// TLD whose agreements to retrieve, e.g. com (repeatable).
+    /// TLD whose agreements to retrieve, like com (repeatable).
     #[arg(long, value_name = "TLD", required = true)]
     tld: Vec<String>,
 

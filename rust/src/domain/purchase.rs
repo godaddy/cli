@@ -34,7 +34,7 @@ output_schema!(DomainPurchaseResult {
 /// Printed beside `price`, which is the quote's registration price echoed back —
 /// the API's registration record carries no total, so the charge itself is only
 /// readable on the order.
-const QUOTED_PRICE_NOTE: &str = "price is the quoted registration price. Taxes and fees such as the ICANN \
+const QUOTED_PRICE_NOTE: &str = "price is the quoted registration price. Taxes and fees like the ICANN \
     fee are added to it, so the total charged is higher; see the order for the \
     total.";
 
@@ -194,17 +194,17 @@ pub(super) fn command() -> RuntimeCommandSpec {
         )
         .with_long(format!(
             "Register a domain by accepting a quote from `gddy domain quote`. \
-            This charges your GoDaddy account and cannot be undone, so it is \
-            gated behind --confirm. The quoted price does not include taxes and \
-            fees such as the ICANN fee; those are added to the total charged. \
-            Once registration completes, `gddy shopping order get <order-id>` \
+            This charges your GoDaddy account and can't be undone, so it's \
+            gated behind --confirm. The quoted price doesn't include taxes and \
+            fees like the ICANN fee; those are added to the total charged. \
+            After registration completes, `gddy shopping order get <order-id>` \
             shows the total.\n\
             \n\
             Registration settings (period, privacy, nameservers, contacts) are \
-            fixed at quote time — the quote token locks both those settings and \
+            fixed at quote time: the quote token locks both those settings and \
             the price. `purchase` accepts the token, records your consent to the \
             quote's legal agreements (--agree), then registers and waits for the \
-            registry to finish. A usable payment method must be on file — add \
+            registry to finish. A usable payment method must be on file. Add \
             one with `gddy payment-method add`.\n\
             \n\
             {AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS}\n\
@@ -214,7 +214,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             2. gddy domain purchase --quote-token <token> --agree --confirm\n\
             \n\
             The quote is cached locally, so run both on the same machine within \
-            the token's ~10-minute lifetime. See `gddy guide domain-purchase`."
+            the token's ~10-minute lifetime. Go to `gddy guide domain-purchase` for the full walkthrough."
         ))
         .with_system("domain")
         .with_tier(Tier::Destructive)

@@ -65,11 +65,11 @@ struct ImportArgs {
     #[arg(long, value_name = "FILE")]
     file: String,
 
-    /// Format of the input; by default it is worked out from the content.
+    /// Format of the input; by default it's worked out from the content.
     #[arg(long, value_enum, default_value = "auto", value_name = "FORMAT")]
     format: InputFormat,
 
-    /// Also delete the domain's records that are not in the input, so the domain
+    /// Also delete the domain's records that aren't in the input, so the domain
     /// ends up with exactly the records the input has.
     #[arg(long)]
     replace: bool,
@@ -422,7 +422,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             out from the content. Records the domain already has are left alone, \
             a record that matches except for its TTL gets the new TTL, and \
             nothing is deleted. Pass `--replace` to make the domain's records \
-            match the input exactly, which deletes the records that are not in \
+            match the input exactly, which deletes the records that aren't in \
             it. NS and SOA records are managed by GoDaddy and are skipped. \
             Every record is checked before anything is written. Pass `--dry-run` \
             to see what would change without writing it.",

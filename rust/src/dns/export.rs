@@ -36,7 +36,7 @@ struct ExportArgs {
     format: ExportFormat,
 
     /// Leave out records a standard DNS provider can't use: a record type the CLI
-    /// doesn't know, and A or AAAA records whose value is not an IP address. A zone
+    /// doesn't know, and A or AAAA records whose value isn't an IP address. A zone
     /// file lists what was left out in comments, and either format prints a notice
     /// on stderr.
     #[arg(long)]

@@ -49,8 +49,8 @@ pub(super) fn group() -> RuntimeGroupSpec {
         CommandSpec::from_args::<NameserversSetArgs>("set", "Replace a domain's nameservers")
             .with_long(
                 "Replace the full set of nameservers for a domain you own. Pass \
-                 --nameserver once per host. This is destructive — it overwrites the \
-                 existing nameservers — and runs asynchronously.",
+                 --nameserver once per host. This is destructive: it overwrites the \
+                 existing nameservers and runs asynchronously.",
             )
             .with_system("domain")
             .with_tier(Tier::Destructive)
