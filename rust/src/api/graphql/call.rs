@@ -13,16 +13,16 @@ use super::super::http::{
 
 #[derive(Debug, Clone, clap::Args)]
 struct GraphqlCallArgs {
-    /// GraphQL operation id (see `api operation list --domain <domain>` or `api search`).
+    /// GraphQL operation id (run `api operation list --domain <domain>` or `api search` to find it).
     #[arg(value_name = "ID")]
     id: String,
 
     /// GraphQL variable or wrapper call-requirement value (name=value,
-    /// repeatable) — see `api graphql get <id>` for valid names.
+    /// repeatable). Run `api graphql get <id>` for valid names.
     #[arg(long, value_name = "NAME=VALUE")]
     arg: Vec<String>,
 
-    /// Response fields to select, comma-separated, dotted for nesting (e.g.
+    /// Response fields to select, comma-separated, dotted for nesting (like
     /// `id,name,address.city`). Defaults to `{ __typename }` for an
     /// object-shaped return type, or no subselection for a scalar.
     #[arg(long, value_name = "FIELDS")]
@@ -36,7 +36,7 @@ struct GraphqlCallArgs {
     #[arg(long)]
     include: bool,
 
-    /// Additional required OAuth scope(s), merged with the operation's.
+    /// Additional required OAuth scopes, merged with the operation's.
     #[arg(long, short = 's', value_name = "SCOPE")]
     scope: Vec<String>,
 }
@@ -45,12 +45,12 @@ pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<GraphqlCallArgs, _, _, _>(
         CommandSpec::from_args::<GraphqlCallArgs>("call", "Call a GraphQL operation")
             .with_long(
-                "Executes a GraphQL query or mutation by id (see `api operation list --domain \
-                 <domain>` or `api search`). Supply each of the operation's own arguments and \
-                 the wrapper's call requirements (both shown by `api graphql get <id>`) via \
-                 `--arg name=value`, repeatable — the CLI builds the actual GraphQL query text \
+                "Executes a GraphQL query or mutation by id (run `api operation list --domain \
+                 <domain>` or `api search` to find it). Supply each of the operation's own arguments and \
+                 the wrapper's call requirements (both shown by `api graphql get <id>`) with \
+                 `--arg name=value`, repeatable. The CLI builds the actual GraphQL query text \
                  and variables for you. Use `--select` to choose which response fields to get \
-                 back (comma-separated, dotted for nesting, e.g. `id,name,address.city`); \
+                 back (comma-separated, dotted for nesting, like `id,name,address.city`); \
                  defaults to `{ __typename }` for an object-shaped return, or nothing for a \
                  scalar. A mutation is short-circuited under the global `--dry-run` flag.",
             )

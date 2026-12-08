@@ -21,12 +21,12 @@ struct UiExtensionArgs {
     handle: String,
 
     /// Path to the JavaScript entry-point file, relative to
-    /// extensions/<handle>/ (e.g. src/index.ts), or a path already under
+    /// extensions/<handle>/ (like src/index.ts), or a path already under
     /// that directory.
     #[arg(long)]
     source: String,
 
-    /// Comma-separated target surface(s) for this extension.
+    /// Comma-separated target surfaces for this extension.
     #[arg(long)]
     target: String,
 }
@@ -34,7 +34,7 @@ struct UiExtensionArgs {
 #[derive(Debug, Clone, clap::Args)]
 struct BlocksArgs {
     /// Path to the JavaScript entry-point file for the blocks extension,
-    /// relative to extensions/blocks/ (e.g. src/index.ts), or a path
+    /// relative to extensions/blocks/ (like src/index.ts), or a path
     /// already under that directory.
     #[arg(long)]
     source: String,

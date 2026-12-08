@@ -56,14 +56,14 @@ pub(super) fn command() -> RuntimeCommandSpec {
         )
         .with_alias("enablements")
         .with_long(
-            "List GoDaddy developer-platform applications currently enabled on \
+            "List GoDaddy developer-platform applications enabled on \
             a specific commerce store. This is the read counterpart to \
             `gddy platform app enable` / `disable`. Requires a store ID; returns \
             an empty list when nothing is enabled. Application status is the \
-            registry lifecycle (usually ACTIVE), not the enablement itself — \
-            presence in this list means the app is enabled on the store. Defaults \
+            registry lifecycle (usually ACTIVE), not the enablement itself. \
+            Presence in this list means the app is enabled on the store. Defaults \
             show name, status, and releaseVersion; pass `--fields id,label,...` \
-            (or `--fields all`) to include the application id and/or label.",
+            (or `--fields all`) to include the application id and label.",
         )
         .with_system("applications")
         .with_tier(Tier::Read)
