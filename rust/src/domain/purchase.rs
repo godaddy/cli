@@ -142,7 +142,7 @@ fn purchase_consent_types(
         };
         return Err(CliCoreError::message(format!(
             "registering {domain} requires agreeing to its legal agreement(s):\n{list}\n\n\
-             Re-run with --agree to accept them. See `gddy guide domain-purchase`.{agent_note}"
+             Re-run with --agree to accept them. Go to `gddy guide domain-purchase` for the full walkthrough.{agent_note}"
         )));
     }
 
