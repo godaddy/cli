@@ -39,7 +39,7 @@ struct AutoRenewToggle {
 
 #[derive(Debug, Clone, clap::Args)]
 struct AutoRenewSetArgs {
-    /// Domain to update (e.g. example.com).
+    /// Domain to update (like example.com).
     #[arg(value_name = "DOMAIN")]
     domain: String,
 
@@ -68,7 +68,7 @@ pub(super) fn group() -> RuntimeGroupSpec {
         .with_long(
             "Turn auto-renewal on or off for a domain you own. When enabled, the \
              domain renews automatically before expiration using the payment method \
-             on file. The change runs asynchronously — poll with `domain operation \
+             on file. The change runs asynchronously: poll with `domain operation \
              status` until it finishes.",
         )
         .with_system("domain")

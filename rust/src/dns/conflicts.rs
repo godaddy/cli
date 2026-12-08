@@ -87,7 +87,7 @@ pub(super) fn describe_duplicate_record(
         conflict_types.dedup();
 
         let remediation = if can_auto_replace {
-            "\n\nRe-run with `--replace-conflicting-types` to remove the conflicting record(s) \
+            "\n\nRe-run with `--replace-conflicting-types` to remove any conflicting records \
              automatically."
                 .to_string()
         } else {
