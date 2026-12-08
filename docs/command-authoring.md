@@ -41,7 +41,7 @@ Users don't know our system names, API names or environments.
 - Prefer common terms users already know. If an API resource name differs, define it once in the guide.
 - Every flag gets concrete examples and discoverable values. Don't ask for things the system can infer, and don't assume users know standards by name.
 - If a command needs a value produced by an earlier command (an ID, a selection), that command's output and the guide must show where to get it.
-- Lists: write each item as `term: description`, for example `gddy guide auth`: how authentication works. Don't separate the two parts with an em dash or a spaced hyphen. Inside a sentence, use a colon, comma, period or parentheses. Vale enforces this with `GddyCli.NoEmDash` and `GddyCli.NoSpacedDash`.
+- Lists: write each item as `term: description`, for example `gddy guide auth`: how authentication works. Don't separate the two parts with an em dash or a spaced hyphen. Inside a sentence, use a colon, comma, period or parentheses. Vale enforces this with `GddyCli.NoEmDash` and `GddyCli.NoSpacedDash`. `NoSpacedDash` also catches en dashes, figure dashes and other dash characters, and any kind of space around them.
 - Don't over-communicate internals (retry mechanics, generated keys, etc.) in normal help or output. When something fails, put the suggested next step in the error's `fix` text.
 - Avoid raw JSON inputs (`--body`, `--file`) in the main flow. Prefer simple flags. If JSON is unavoidable, point agents at where to get the schema instead of embedding samples.
 

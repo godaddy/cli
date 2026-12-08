@@ -20,7 +20,7 @@ The writing rules live in two places. Read them there, and don't copy them into 
 - [`docs/command-authoring.md`](../../../docs/command-authoring.md), sections "Write for the customer" and "Guides".
 - [`AGENTS.md`](../../../AGENTS.md), sections "User-Facing Text" and "Code File Structure".
 
-Vale checks the mechanical rules (for example, contractions, headings, sentence length and em dashes). The rules are in `.vale/styles/GddyCli`, and `.vale.ini` switches them on for guides only.
+Vale checks the mechanical rules (for example, contractions, headings, sentence length and em dashes). The rules are in `.vale/styles/GddyCli`, and `.vale.ini` switches them on for guides only. A rule that has a folder under `.vale/tests` has fixtures that show what it flags and allows. After you change such a rule, run `./rust/scripts/test-vale-rules.sh`, and add a case for what you changed.
 
 ## Check a guide before you open a pull request
 
