@@ -19,7 +19,7 @@ struct DomainDetachArgs {
 pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<DomainDetachArgs, _, _, _>(
         CommandSpec::from_args::<DomainDetachArgs>("detach", "Detach a domain from an application")
-            .with_long("Remove a domain from a hosting application. DNS records are not modified.")
+            .with_long("Remove a domain from a hosting application. DNS records aren't modified.")
             .with_system("hosting")
             .with_tier(Tier::Destructive)
             .mutates(true)

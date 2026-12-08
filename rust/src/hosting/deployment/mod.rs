@@ -11,7 +11,7 @@ pub(super) fn group() -> RuntimeGroupSpec {
             .with_alias("deployments")
             .with_long(
                 "List, inspect, and trigger deployments for a hosting application. \
-             Deployments are triggered by `publish` and poll-able via `get`.",
+             Deployments are triggered by `publish` and poll-able with `get`.",
             ),
     )
     .with_command(list::command())

@@ -174,7 +174,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             and falls back to the application name. The local file is written only \
             after the remote record succeeds, and rerunning safely reconciles either \
             an existing remote record or an existing local section. The record is \
-            requested as a draft, but DevX Core may currently store it as active. \
+            requested as a draft, but DevX Core may store it as active. \
             Creating a record requires accepted developer agreements; a non-interactive \
             session passes --accept-agreements when onboarding is still pending. \
             Updating an existing record leaves portal-owned categories and description \

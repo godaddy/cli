@@ -16,7 +16,7 @@ use super::records::{detail_columns, fetch_records, merged_tlsa_data, parse_list
 
 #[derive(Debug, Clone, clap::Args)]
 struct ListArgs {
-    /// Domain whose records to list (e.g. example.com).
+    /// Domain whose records to list (like example.com).
     #[arg(value_name = "DOMAIN", value_parser = crate::idn::parse_name_arg)]
     domain: String,
 

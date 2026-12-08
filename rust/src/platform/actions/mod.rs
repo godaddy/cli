@@ -69,7 +69,7 @@ fn load_action_schema(name: &str) -> Option<Value> {
 
 #[derive(Debug, Clone, clap::Args)]
 struct DescribeArgs {
-    /// Name of the action to describe (e.g. location.address.verify).
+    /// Name of the action to describe (like location.address.verify).
     #[arg(value_name = "ACTION")]
     action: String,
 }
@@ -92,7 +92,7 @@ pub fn group() -> RuntimeGroupSpec {
                 .with_long(
                     "Prints the name and short description of every action your \
                      application can declare. Shows up to 50 actions by default; \
-                     use --limit/--offset to page through the rest once the \
+                     use --limit/--offset to page through the rest after the \
                      catalog grows past that.\n\
                      Run `gddy platform action describe <ACTION>` to see the full \
                      input/output schema for a specific action.",

@@ -18,8 +18,7 @@ pub(super) struct Template {
     pub description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub variable_description: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sync_pub_key_domain: Option<String>,
+    pub sync_pub_key_domain: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sync_redirect_domain: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -45,6 +44,7 @@ impl Template {
         provider_name: String,
         service_id: String,
         service_name: String,
+        sync_pub_key_domain: String,
         description: Option<String>,
     ) -> Self {
         Self {
@@ -56,7 +56,7 @@ impl Template {
             logo_url: None,
             description,
             variable_description: None,
-            sync_pub_key_domain: None,
+            sync_pub_key_domain,
             sync_redirect_domain: None,
             sync_block: None,
             shared: None,
@@ -66,6 +66,15 @@ impl Template {
             warn_phishing: None,
             host_required: None,
             records: Vec::new(),
+        }
+    }
+
+    /// A group ID ties related records together, so it means nothing on a
+    /// template's only record. Removes it there and says whether it did.
+    pub(super) fn ungroup_lone_record(&mut self) -> bool {
+        match self.records.as_mut_slice() {
+            [only] => only.group_id.take().is_some(),
+            _ => false,
         }
     }
 
@@ -164,15 +173,6 @@ pub(super) enum TxtConflictMode {
     Prefix,
 }
 
-/// A number in a record: a literal, or a `%variable%` filled in when the
-/// template is applied. Written to the file as a JSON number or a string.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub(super) enum Number {
-    Literal(i32),
-    Variable(String),
-}
-
 /// A single DNS record in the template.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -194,13 +194,13 @@ pub(super) struct Record {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub protocol: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ttl: Option<Number>,
+    pub ttl: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub priority: Option<Number>,
+    pub priority: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub weight: Option<Number>,
+    pub weight: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub port: Option<Number>,
+    pub port: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -234,6 +234,7 @@ mod tests {
             "Acme Corp".to_owned(),
             "email".to_owned(),
             "Email Service".to_owned(),
+            "keys.acme.com".to_owned(),
             None,
         )
     }
@@ -260,10 +261,40 @@ mod tests {
                 "serviceId": "email",
                 "serviceName": "Email Service",
                 "version": 1,
+                "syncPubKeyDomain": "keys.acme.com",
                 "multiInstance": true,
                 "records": [],
             })
         );
+    }
+
+    fn grouped(group: &str) -> Record {
+        Record {
+            group_id: Some(group.to_owned()),
+            ..Record::new(RecordKind::A)
+        }
+    }
+
+    #[test]
+    fn a_lone_record_loses_its_group_id() {
+        let mut template = template();
+        template.records.push(grouped("web"));
+
+        assert!(template.ungroup_lone_record());
+        assert_eq!(template.records[0].group_id, None);
+        // Nothing is left to remove the second time.
+        assert!(!template.ungroup_lone_record());
+    }
+
+    #[test]
+    fn records_that_share_a_template_keep_their_group_ids() {
+        let mut template = template();
+        assert!(!template.ungroup_lone_record(), "no records");
+
+        template.records.extend([grouped("web"), grouped("mail")]);
+        assert!(!template.ungroup_lone_record());
+        assert_eq!(template.records[0].group_id.as_deref(), Some("web"));
+        assert_eq!(template.records[1].group_id.as_deref(), Some("mail"));
     }
 
     #[test]
@@ -271,7 +302,7 @@ mod tests {
         let record = Record {
             host: Some("@".to_owned()),
             data: Some("v=spf1 ~all".to_owned()),
-            ttl: Some(Number::Literal(3600)),
+            ttl: Some(3600),
             essential: Some(Essential::OnApply),
             txt_conflict_matching_mode: Some(TxtConflictMode::Off),
             ..Record::new(RecordKind::Txt)
