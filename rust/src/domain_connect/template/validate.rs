@@ -23,13 +23,13 @@ output_schema!(ValidateOutput {
 
 #[derive(Debug, Clone, clap::Args)]
 struct Args {
-    /// Template file written by `template init`, e.g. acme.com.email.json
+    /// Template file written by `template init`, like acme.com.email.json
     #[arg(value_name = "FILE")]
     file: String,
 }
 
 /// Offered only when the template is ready, and worded for whoever reads it.
-fn submit_action(file: &str, show_agent_note: bool) -> NextAction {
+pub(super) fn submit_action(file: &str, show_agent_note: bool) -> NextAction {
     let description = if show_agent_note {
         format!("Submit the template when you are ready to publish it. {SUBMIT_CONFIRMATION_NOTE}")
     } else {

@@ -75,7 +75,7 @@ fn build_entries(command_scopes: &[(String, Vec<String>)]) -> Vec<ScopeEntryData
 #[derive(Debug, Clone, clap::Args)]
 #[group(multiple = false)]
 struct ScopesArgs {
-    /// Only show scopes required by this command (e.g. "domain purchase").
+    /// Only show scopes required by this command (like "domain purchase").
     #[arg(long, value_name = "PATH")]
     command: Option<String>,
 

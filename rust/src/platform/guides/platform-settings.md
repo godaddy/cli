@@ -218,3 +218,7 @@ App Registry stores only this allowlist. Settings API strips response properties
 The checks on the contents of a `presentationFile` run only at release, because the CLI opens the file then. They cover field and section keys, options, and a link's `label` and `openMode`.
 
 The release response reports the remaining limits: bounds (`maxLength` at least `minLength`), a `defaultValue` that matches an option or fits the bounds, and `list-group` nesting depth.
+
+## Related
+
+- `gddy guide platform-overview`: build, configure, and ship an application end to end

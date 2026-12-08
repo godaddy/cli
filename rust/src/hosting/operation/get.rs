@@ -22,7 +22,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_long(
                 "Check the status of an asynchronous operation. To wait for an operation to \
                  complete, re-run the command until the status is set to COMPLETED or FAILED. \
-                 Once COMPLETED, details of the operation will be shown. For FAILED operations, \
+                 After COMPLETED, details of the operation will be shown. For FAILED operations, \
                  the `error` field describes the cause of the failure.",
             )
             .with_system("hosting")
