@@ -91,7 +91,7 @@ struct ListArgs {
     #[arg(long, value_name = "STATUS")]
     status: Vec<String>,
 
-    /// Include domains hidden by default, like cancelled or confiscated.
+    /// Include domains hidden by default, like those that are cancelled or confiscated.
     #[arg(long)]
     show_hidden: bool,
 
