@@ -87,7 +87,7 @@ fn wants_visible_only(statuses: &[String], show_hidden: bool) -> bool {
 
 #[derive(Debug, Clone, clap::Args)]
 struct ListArgs {
-    /// Only domains with this status, like ACTIVE (repeatable).
+    /// Only domains with a given status, for example ACTIVE (repeatable).
     #[arg(long, value_name = "STATUS")]
     status: Vec<String>,
 
