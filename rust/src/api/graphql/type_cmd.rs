@@ -40,8 +40,8 @@ fn get_command() -> RuntimeCommandSpec {
         )
         .with_long(
             "Looks up a GraphQL object, input, or enum type by name and shows its full field \
-             list (or, for an enum, its allowed values) — never truncated. Use this to drill \
-             into a field whose `Type` column in `api graphql get` isn't a plain scalar (e.g. \
+             list (or, for an enum, its allowed values). Nothing is truncated. Use this to drill \
+             into a field whose `Type` column in `api graphql get` isn't a plain scalar (like \
              `ClassificationListsConnection`), one hop at a time, until you reach the fields \
              you want to pass to `--select`.",
         )

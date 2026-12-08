@@ -17,7 +17,7 @@ pub(super) fn get_command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed::<SchemaGetArgs, _, _, _>(
         CommandSpec::from_args::<SchemaGetArgs>("get", "Show a schema's full nested tree")
             .with_long(
-                "Shows the complete nested structure of a schema — every property at every \
+                "Shows the complete nested structure of a schema: every property at every \
                  level, with $ref's resolved inline. This is the terminal drill-down target \
                  for a truncated schema preview shown elsewhere.",
             )

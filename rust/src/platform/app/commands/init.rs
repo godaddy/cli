@@ -14,7 +14,7 @@ use crate::scopes::{APP_REGISTRY_READ, APP_REGISTRY_WRITE};
 
 #[derive(Debug, Clone, clap::Args)]
 struct InitArgs {
-    /// Application name (used as label if --label is not set).
+    /// Application name (used as label if --label isn't set).
     #[arg(long, short = 'n', value_name = "NAME")]
     name: Option<String>,
 
@@ -26,11 +26,11 @@ struct InitArgs {
     #[arg(long, value_name = "TEXT")]
     description: Option<String>,
 
-    /// Application URL (must be public HTTP(S)).
+    /// Application URL (must be public HTTP or HTTPS).
     #[arg(long, value_name = "URL")]
     url: Option<String>,
 
-    /// Proxy URL (must be public HTTP(S)).
+    /// Proxy URL (must be public HTTP or HTTPS).
     #[arg(long, value_name = "URL")]
     proxy_url: Option<String>,
 
@@ -38,7 +38,7 @@ struct InitArgs {
     #[arg(long, value_name = "SCOPES")]
     scopes: Option<String>,
 
-    /// Who can install the application: `public` (anyone, via the
+    /// Who can install the application: `public` (anyone, through the
     /// marketplace) or `private` (your organization only). Omit to use the
     /// default for new applications.
     #[arg(long, value_name = "TYPE", value_enum, ignore_case = true)]
@@ -59,7 +59,7 @@ struct InitArgs {
     /// creating a new application. --description, --url, --proxy-url, and
     /// --scopes override the corresponding fetched value if also provided,
     /// matching v0.2.14's --from-existing (--label is accepted for
-    /// compatibility but, as in v0.2.14, is not applied here).
+    /// compatibility but, as in v0.2.14, isn't applied here).
     #[arg(long, value_name = "NAME", conflicts_with_all = ["accept_agreements", "name", "config", "distribution_type"])]
     from_existing: Option<String>,
 

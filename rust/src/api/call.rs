@@ -17,7 +17,7 @@ use super::http::{
 
 #[derive(Debug, Clone, clap::Args)]
 struct CallArgs {
-    /// Relative API path (e.g. /v1/commerce/stores/{storeId}/orders).
+    /// Relative API path (like /v1/commerce/stores/{storeId}/orders).
     #[arg(value_name = "ENDPOINT")]
     endpoint: String,
 
@@ -37,7 +37,7 @@ struct CallArgs {
     #[arg(long, short = 'F', value_name = "PATH")]
     file: Option<String>,
 
-    /// Operation parameter (name=value, repeatable) — path, query, header,
+    /// Operation parameter (name=value, repeatable): path, query, header,
     /// or body value, routed by the resolved operation's declared
     /// parameter locations (unrecognized names become body fields, like
     /// --field).
@@ -52,7 +52,7 @@ struct CallArgs {
     #[arg(long)]
     include: bool,
 
-    /// Additional required OAuth scope(s), merged with the endpoint's.
+    /// Additional required OAuth scopes, merged with the endpoint's.
     // One value per occurrence, repeatable (`--scope a --scope b`) — a `Vec`
     // field defaults to append-style, not `num_args(1..)`, so it can't
     // greedily consume the ENDPOINT positional either.
@@ -65,9 +65,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
         CommandSpec::from_args::<CallArgs>("call", "Make an authenticated API request")
             .with_long(
                 "Executes an authenticated HTTP request against any GoDaddy API \
-                endpoint. ENDPOINT may be a literal path (e.g. \
+                endpoint. ENDPOINT may be a literal path (like \
                 /v1/commerce/stores/{storeId}/orders) or an operation id (see \
-                `api operation list --domain <domain>` or `api search`). Once \
+                `api operation list --domain <domain>` or `api search`). After \
                 the endpoint is located, `--param name=value` (repeatable) \
                 supplies its path, query, header, and body values, routed based \
                 on declared parameters; `api operation get <operationId>` shows \

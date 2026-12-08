@@ -162,7 +162,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                     next_action(
                         "api graphql type get <TypeName>",
                         "See a nested type's own fields — pass any Return Fields Type value \
-                         that isn't a plain scalar (e.g. ClassificationListsConnection)",
+                         that isn't a plain scalar (like ClassificationListsConnection)",
                     )
                     .with_param("TypeName", NextActionParam::required()),
                 );
