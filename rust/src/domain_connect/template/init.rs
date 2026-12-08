@@ -36,23 +36,23 @@ pub(super) struct InitArgs {
     // In a terminal, the help line of each of these four is also the
     // question asked when the flag is left out, so each is written to read
     // as one and uses no template field name.
-    /// Your company's domain name, e.g. acme.com
+    /// Your company's domain name, for example acme.com
     #[arg(long = "provider-id", value_name = "DOMAIN", required = true, value_parser = parse_provider_id)]
     provider_id: String,
 
-    /// Your company's name as customers see it, e.g. "Acme Corp"
+    /// Your company's name as customers see it, for example "Acme Corp"
     #[arg(long = "provider-name", value_name = "NAME", required = true, value_parser = parse_required_text)]
     provider_name: String,
 
-    /// A short label for the service you offer, e.g. email or managed-wordpress
+    /// A short label for the service you offer, for example email or managed-wordpress
     #[arg(long = "service-id", value_name = "ID", required = true, value_parser = parse_service_id)]
     service_id: String,
 
-    /// That service's name as customers see it, e.g. "Acme Email"
+    /// That service's name as customers see it, for example "Acme Email"
     #[arg(long = "service-name", value_name = "NAME", required = true, value_parser = parse_required_text)]
     service_name: String,
 
-    /// What the template sets up, e.g. "Points your domain at Acme hosting"
+    /// What the template sets up, for example "Points your domain at Acme hosting"
     #[arg(long = "description", value_name = "TEXT")]
     description: Option<String>,
 
@@ -64,15 +64,15 @@ pub(super) struct InitArgs {
     #[arg(long = "logo-url", value_name = "URL")]
     logo_url: Option<String>,
 
-    /// Describes the template's variables, e.g. "ip: your server's IPv4 address"
+    /// Describes the template's variables, for example "ip: your server's IPv4 address"
     #[arg(long = "variable-description", value_name = "TEXT")]
     variable_description: Option<String>,
 
-    /// Domain that publishes the signing key; set it only to use your own, e.g. keys.acme.com
+    /// Domain that publishes the signing key; set it only to use your own, for example keys.acme.com
     #[arg(long = "sync-pub-key-domain", value_name = "DOMAIN", default_value = DEFAULT_SYNC_PUB_KEY_DOMAIN, value_parser = parse_sync_pub_key_domain)]
     sync_pub_key_domain: String,
 
-    /// Domains customers may be sent back to after setup, comma-separated, e.g. acme.com,app.acme.com
+    /// Domains customers can be sent back to after setup, comma-separated, for example acme.com,app.acme.com
     #[arg(long = "sync-redirect-domain", value_name = "DOMAINS")]
     sync_redirect_domain: Option<String>,
 
@@ -96,7 +96,7 @@ pub(super) struct InitArgs {
     #[arg(long = "multi-instance", value_name = "BOOL")]
     multi_instance: Option<bool>,
 
-    /// Warn customers about phishing when the template cannot be signed (true or false)
+    /// Warn customers about phishing when the template can't be signed (true or false)
     #[arg(long = "warn-phishing", value_name = "BOOL")]
     warn_phishing: Option<bool>,
 
@@ -104,59 +104,59 @@ pub(super) struct InitArgs {
     #[arg(long = "host-required", value_name = "BOOL")]
     host_required: Option<bool>,
 
-    /// Add an A record (repeatable), e.g. "host=@,value=192.0.2.1" or "host=www,value=ip,ttl=600"
+    /// Add an A record (repeatable), for example "host=@,value=192.0.2.1" or "host=www,value=ip,ttl=600"
     #[arg(long = "add-a", value_name = "RECORD")]
     add_a: Vec<String>,
 
-    /// Add an AAAA record (repeatable), e.g. "host=@,value=2001:db8::1" or "value=ip6"
+    /// Add an AAAA record (repeatable), for example "host=@,value=2001:db8::1" or "value=ip6"
     #[arg(long = "add-aaaa", value_name = "RECORD")]
     add_aaaa: Vec<String>,
 
-    /// Add a CNAME record (repeatable), e.g. "host=www,value=sites.acme.com"
+    /// Add a CNAME record (repeatable), for example "host=www,value=sites.acme.com"
     #[arg(long = "add-cname", value_name = "RECORD")]
     add_cname: Vec<String>,
 
-    /// Add an MX record (repeatable), e.g. "value=mail.acme.com,priority=10"
+    /// Add an MX record (repeatable), for example "value=mail.acme.com,priority=10"
     #[arg(long = "add-mx", value_name = "RECORD")]
     add_mx: Vec<String>,
 
-    /// Add a TXT record (repeatable), e.g. "host=@,data=v=spf1 include:acme.com ~all"
+    /// Add a TXT record (repeatable), for example "host=@,data=v=spf1 include:acme.com ~all"
     #[arg(long = "add-txt", value_name = "RECORD")]
     add_txt: Vec<String>,
 
-    /// Add an SRV record (repeatable), e.g. "service=_sip,protocol=_tcp,target=sip.acme.com,port=5060"
+    /// Add an SRV record (repeatable), for example "service=_sip,protocol=_tcp,target=sip.acme.com,port=5060"
     #[arg(long = "add-srv", value_name = "RECORD")]
     add_srv: Vec<String>,
 
-    /// Add an NS record (repeatable), e.g. "host=shop,value=ns1.acme.com"
+    /// Add an NS record (repeatable), for example "host=shop,value=ns1.acme.com"
     #[arg(long = "add-ns", value_name = "RECORD")]
     add_ns: Vec<String>,
 
-    /// Add SPF rules merged into the domain's SPF record (repeatable), e.g. "rules=include:_spf.acme.com"
+    /// Add SPF rules merged into the domain's SPF record (repeatable), for example "rules=include:_spf.acme.com"
     #[arg(long = "add-spfm", value_name = "RECORD")]
     add_spfm: Vec<String>,
 
-    /// Add a permanent redirect (repeatable), e.g. "host=@,target=https://www.acme.com"
+    /// Add a permanent redirect (repeatable), for example "host=@,target=https://www.acme.com"
     #[arg(long = "add-redir301", value_name = "RECORD")]
     add_redir301: Vec<String>,
 
-    /// Add a temporary redirect (repeatable), e.g. "host=@,target=https://www.acme.com"
+    /// Add a temporary redirect (repeatable), for example "host=@,target=https://www.acme.com"
     #[arg(long = "add-redir302", value_name = "RECORD")]
     add_redir302: Vec<String>,
 
-    /// Add an alias at the root of the domain (repeatable), e.g. "value=sites.acme.com"
+    /// Add an alias at the root of the domain (repeatable), for example "value=sites.acme.com"
     #[arg(long = "add-apexcname", value_name = "RECORD")]
     add_apexcname: Vec<String>,
 
-    /// Add a CAA record (repeatable), e.g. "data=0 issue \"letsencrypt.org\""
+    /// Add a CAA record (repeatable), for example "data=0 issue \"letsencrypt.org\""
     #[arg(long = "add-caa", value_name = "RECORD")]
     add_caa: Vec<String>,
 
-    /// Group ID for every record that does not set its own with group=, e.g. web. Left out when the template has only one record
+    /// Group ID for every record that doesn't set its own with group=, for example web. Left out when the template has only one record
     #[arg(long = "group-id", value_name = "ID")]
     group_id: Option<String>,
 
-    /// Whether records must stay in place (Always) or may be removed after setup (OnApply)
+    /// Whether records must stay in place (Always) or can be removed after setup (OnApply)
     #[arg(long = "essential", value_enum, ignore_case = true)]
     essential: Option<Essential>,
 }
@@ -465,8 +465,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  flags leave out, then for the DNS records when no --add-<type> flag gives \
                  one. The prompts offer every record type except REDIR301, REDIR302 and \
                  APEXCNAME; add one of those with its --add-<type> flag. It doesn't ask for \
-                 optional settings such as a description, a logo or \
-                 a group ID: set those with flags, or edit the file afterward. With \
+                 optional settings, for example a description, a logo or a group ID: set \
+                 those with flags, or edit the file afterward. With \
                  --non-interactive it builds the template from flags alone. An existing \
                  file is left alone unless you pass --force.\n\
                  \n\
@@ -477,8 +477,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  template is applied. ttl, priority, weight and port take whole numbers \
                  only.\n\
                  \n\
-                 A group ID ties related records together, so it is left out of a template \
-                 that has only one record.\n\
+                 A group ID ties related records together, so a template that has only one \
+                 record leaves it out.\n\
                  \n\
                  Example:\n\
                    gddy domain-connect template init \\\n\

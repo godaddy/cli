@@ -22,10 +22,10 @@ pub fn module() -> Module {
                 "Publish a Domain Connect template, so customers can connect a domain to \
                  your service in one step.\n\
                  \n\
-                 • template init     — create a template file\n\
-                 • template validate — check the file; changes nothing\n\
-                 • template submit   — publish the template for review\n\
-                 • template create   — do all three in one command\n\
+                 • template init: create a template file\n\
+                 • template validate: check the file without changing anything\n\
+                 • template submit: publish the template for review\n\
+                 • template create: do all three in one command\n\
                  \n\
                  Run `gddy guide domain-connect` for the full walkthrough.\n\
                  \n\
@@ -271,12 +271,12 @@ mod tests {
         assert_eq!(
             asked,
             [
-                "Your company's domain name, e.g. acme.com:",
-                "Your company's domain name, e.g. acme.com:",
-                "Your company's name as customers see it, e.g. \"Acme Corp\":",
-                "A short label for the service you offer, e.g. email or managed-wordpress:",
-                "A short label for the service you offer, e.g. email or managed-wordpress:",
-                "That service's name as customers see it, e.g. \"Acme Email\":",
+                "Your company's domain name, for example acme.com:",
+                "Your company's domain name, for example acme.com:",
+                "Your company's name as customers see it, for example \"Acme Corp\":",
+                "A short label for the service you offer, for example email or managed-wordpress:",
+                "A short label for the service you offer, for example email or managed-wordpress:",
+                "That service's name as customers see it, for example \"Acme Email\":",
                 "Record type",
                 "Host (@ is the root of the domain)",
                 "IPv4 address, or a variable such as %ip%",

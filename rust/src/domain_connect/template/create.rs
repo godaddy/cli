@@ -229,11 +229,11 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  current directory, checks it, and asks before it submits. Answer no to keep \
                  the file without submitting it.\n\
                  \n\
-                 A template that is INVALID or BLOCKED is not submitted: the command lists \
+                 The command doesn't submit a template that's INVALID or BLOCKED: it lists \
                  the issues and exits with an error. The file stays in place, so you can fix \
                  it and run `gddy domain-connect template submit`.\n\
                  \n\
-                 Submitting is public and cannot be undone from the CLI. With \
+                 Submitting is public and can't be undone from the CLI. With \
                  --non-interactive nothing can ask you first, so pass --confirm to submit. \
                  Pass --dry-run to run the checks without writing the file or submitting \
                  anything.\n\

@@ -36,7 +36,7 @@ output_schema!(SubmitOutput {
 
 #[derive(Debug, Clone, clap::Args)]
 struct Args {
-    /// Template file written by `template init`, e.g. acme.com.email.json
+    /// Template file written by `template init`, for example acme.com.email.json
     #[arg(value_name = "FILE")]
     file: String,
 }
@@ -206,7 +206,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             "Submit a Domain Connect template for publication",
         )
         .with_long(format!(
-            "Check a template and, when it is ready, submit it. GoDaddy stores the \
+            "Check a template and, when it's ready, submit it. GoDaddy stores the \
                  template, registers its provider ID to your account, and opens a pull \
                  request on the public Domain Connect templates repository (or updates the \
                  one you already have open). The output includes the pull request link, \
@@ -222,11 +222,11 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  in params for each variable. Run `gddy guide domain-connect` for the \
                  component's other settings.\n\
                  \n\
-                 A template that is INVALID or BLOCKED is not submitted: the command lists \
+                 The command doesn't submit a template that's INVALID or BLOCKED: it lists \
                  the issues and exits with an error. Run `gddy domain-connect template \
                  validate` first to find them without submitting.\n\
                  \n\
-                 Submitting is public and cannot be undone from the CLI. Pass --dry-run to \
+                 Submitting is public and can't be undone from the CLI. Pass --dry-run to \
                  run the same checks and see the result without submitting.\n\
                  \n\
                  {SUBMIT_CONFIRMATION_NOTE}\n\
