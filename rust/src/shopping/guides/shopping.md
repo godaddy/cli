@@ -71,7 +71,12 @@ A checkout session holds the purchase options you intend to buy. Create it, chec
 1. Create a checkout session with one selected purchase option, and add buyer details when the product or payment method needs them:
 
    ```bash
-   gddy shopping checkout create      --item <purchase-option-id>      --currency GBP      --buyer-first-name Jane      --buyer-last-name Doe      --buyer-email jane.doe@example.com
+   gddy shopping checkout create \
+     --item <purchase-option-id> \
+     --currency GBP \
+     --buyer-first-name Jane \
+     --buyer-last-name Doe \
+     --buyer-email jane.doe@example.com
    ```
 
 2. (_Optional_) Add a payment method, which opens the payment-method page in your browser:
@@ -89,7 +94,9 @@ A checkout session holds the purchase options you intend to buy. Create it, chec
 4. (_Optional_) Update the checkout session, for example to select an eligible saved payment method:
 
    ```bash
-   gddy shopping checkout update <checkout-id>      --payment-instrument <payment-instrument-id>      --show-all-payment-instruments
+   gddy shopping checkout update <checkout-id> \
+     --payment-instrument <payment-instrument-id> \
+     --show-all-payment-instruments
    ```
 
 Repeat `--item` when you create a checkout session to add purchase options. Append `=QUANTITY` when you need more than one of a purchase option:
@@ -103,7 +110,9 @@ You can select only one payment method. Provide its ID when you create or update
 An update preserves the current writable checkout state and applies only the changes you provide. Use `--item` to replace all items. A currency change can make a selected payment method ineligible. If that happens, select another eligible method with `--payment-instrument`.
 
 ```bash
-gddy shopping checkout update <checkout-id>   --item <purchase-option-id>   --buyer-email jane.doe@example.com
+gddy shopping checkout update <checkout-id> \
+  --item <purchase-option-id> \
+  --buyer-email jane.doe@example.com
 ```
 
 ## Buy a domain name
@@ -150,13 +159,16 @@ AI assistants: Before using `--agree` or completing checkout, show the end user 
 If a payment method is already selected on the checkout session, you can omit `--payment-instrument`. To select an eligible saved payment method explicitly:
 
 ```bash
-gddy shopping checkout complete <checkout-id>   --payment-instrument <payment-instrument-id>   --agree
+gddy shopping checkout complete <checkout-id> \
+  --payment-instrument <payment-instrument-id> \
+  --agree
 ```
 
 To provide a billing address, use `--billing-address` with a JSON object. It accepts one or more of these fields: `first_name`, `last_name`, `phone_number`, `street_address`, `extended_address`, `address_locality` (city or locality), `address_region` (state or province), `postal_code`, and `address_country`.
 
 ```bash
-gddy shopping checkout complete <checkout-id> --agree   --billing-address '{
+gddy shopping checkout complete <checkout-id> --agree \
+  --billing-address '{
     "street_address":"123 Main St",
     "address_locality":"Mountain View",
     "address_region":"CA",
