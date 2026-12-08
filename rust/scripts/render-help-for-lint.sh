@@ -5,7 +5,7 @@
 # Usage: render-help-for-lint.sh [output-dir]
 #   GDDY_BIN  path to the gddy binary (default: rust/target/debug/gddy)
 #
-# Each file holds the command description, then the description of each option that is
+# Each file holds the command description, then the description of each argument and option that is
 # specific to that command. Options every command shares (for example --output) are left out,
 # because the same text would report the same finding on every command. Usage lines,
 # default values, example lines and output-field tables are left out because they are
@@ -35,8 +35,8 @@ mkdir -p "$out_dir"
 globals="$("$bin" tree --help | grep -oE -e '--[a-z][a-z-]*' | sort -u)"
 
 # Every command path in the tree, without the leading "gddy". Skip the commands that come from the
-# cli-engine library (help, search, guide, tree and completion). Their text isn't written in this repo.
-paths="$("$bin" tree | jq -r '.. | objects | select(.path? and .path != "gddy") | .path | sub("^gddy "; "")' | sort -u | grep -Ev '^(help|search|guide|tree|completion)( |$)')"
+# cli-engine library (help, search, guide, tree, completion and config). Their text isn't written in this repo.
+paths="$("$bin" tree | jq -r '.. | objects | select(.path? and .path != "gddy") | .path | sub("^gddy "; "")' | sort -u | grep -Ev '^(help|search|guide|tree|completion|config)( |$)')"
 
 count=0
 while IFS= read -r path; do
@@ -59,11 +59,11 @@ while IFS= read -r path; do
       if ($0 ~ /^[[:space:]]*$/) flush(); else para = (para == "" ? $0 : para " " $0)
       next
     }
-    /^Options:/ { section = "options"; next }
-    /^Commands:/ || /^Arguments:/ { section = "other"; next }
+    /^Options:/ || /^Arguments:/ { section = "options"; next }
+    /^Commands:/ { section = "other"; next }
     section != "options" { next }
-    # An option heading: "  -o, --output <FORMAT>" or "      --verbose [<FIELDS>]".
-    /^ {2}(-[A-Za-z], )?--[a-z]/ || /^ {6}--[a-z]/ {
+    # An option or argument heading: "  -o, --output <FORMAT>", "      --verbose [<FIELDS>]" or "  <DOMAIN>".
+    /^ {2}(-[A-Za-z], )?--[a-z]/ || /^ {6}--[a-z]/ || /^ {2}<[A-Za-z]/ {
       flush()
       name = $0
       sub(/^[[:space:]]*(-[A-Za-z], )?/, "", name)
