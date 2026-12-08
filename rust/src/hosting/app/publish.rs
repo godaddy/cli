@@ -17,8 +17,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  Hosting plan must have that plan attached first, which can be done by running \
                  `hosting subscription list` then `hosting subscription attach`. An app on Airo \
                  App Builder has no plan to attach: it goes live when your Airo App Builder plan \
-                 allows it, and the error names the page to upgrade the plan on when it does \
-                 not. Returns a deployment ID; \
+                 allows it, and the error names the page to upgrade the plan on when it doesn't. \
+                 Returns a deployment ID; \
                  poll `hosting deployment get` until the status is COMPLETED or FAILED.\n\
                  \n\
                  • WordPress (MHWP-…): switches the site from its placeholder page to its live \

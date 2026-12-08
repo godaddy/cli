@@ -32,8 +32,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
         )
         .with_long(
             "Upload a local zip archive as source code for an existing app. \
-             Returns immediately — poll `hosting source status` until status is \
-             COMPLETED or FAILED. Once the upload finishes, the new code is live on \
+             Returns immediately: poll `hosting source status` until status is \
+             COMPLETED or FAILED. After the upload finishes, the new code is live on \
              the PREVIEW URL from `hosting app get`. Try it there before running \
              `hosting deployment publish` to promote it to PUBLISH.",
         )

@@ -8,8 +8,8 @@ use crate::scopes::HOSTING_APPLICATION_DELETE as APP_DELETE;
 const DELETE_LONG: &str = "Permanently delete a hosting application and all its associated data.\
      \n\nA WordPress (MHWP) site is deleted along with its content. To take a \
      WordPress site offline but keep its content, run `hosting app unpublish` \
-     instead. The delete returns once deletion has started. `hosting app get` then \
-     shows status DELETING until the site is gone, and after that reports it was not \
+     instead. The delete returns after deletion has started. `hosting app get` then \
+     shows status DELETING until the site is gone, and after that reports it wasn't \
      found. There is no operation to poll.";
 
 pub(super) fn command() -> RuntimeCommandSpec {

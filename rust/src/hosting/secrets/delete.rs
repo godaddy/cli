@@ -26,7 +26,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_long(
                 "Delete a secret from a hosting application. \
                  Use --variant to target PREVIEW or PUBLISH (defaults to PREVIEW). \
-                 System-managed secrets cannot be deleted.",
+                 System-managed secrets can't be deleted.",
             )
             .with_system("hosting")
             .with_tier(Tier::Destructive)

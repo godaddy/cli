@@ -29,8 +29,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
             "Re-import source from the GitHub repository already linked to this app. \
              Works only when `hosting app get` shows `source` as GitHub; that connection \
              is created in the Node.js Hosting UI, not in this CLI. Use `hosting source \
-             upload` for a local zip. Returns immediately — poll `hosting source status` \
-             until status is COMPLETED or FAILED. Once the import finishes, the new code \
+             upload` for a local zip. Returns immediately: poll `hosting source status` \
+             until status is COMPLETED or FAILED. After the import finishes, the new code \
              is live on the PREVIEW URL from `hosting app get`. Try it there before \
              running `hosting deployment publish` to promote it to PUBLISH.",
         )

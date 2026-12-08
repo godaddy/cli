@@ -13,7 +13,7 @@ pub(super) fn group() -> RuntimeGroupSpec {
             .with_alias("secrets")
             .with_long(
                 "Create, update, delete, and list secrets for a hosting application. \
-             Secret values are write-only — list returns names only. \
+             Secret values are write-only: list returns names only. \
              Use --variant to target PREVIEW (staging) or PUBLISH (production); \
              writes default to PREVIEW.",
             ),
