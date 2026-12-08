@@ -28,7 +28,7 @@ struct Args {
     #[arg(value_name = "CHECKOUT_ID")]
     id: String,
 
-    /// Saved payment method ID to use for this purchase. Omit to use the currently selected method.
+    /// Saved payment method ID to use for this purchase. Omit to use the selected method.
     #[arg(long, value_name = "INSTRUMENT_ID")]
     payment_instrument: Option<String>,
 
