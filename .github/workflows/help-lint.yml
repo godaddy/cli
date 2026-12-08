@@ -74,7 +74,24 @@ jobs:
         with:
           version: 3.24.0
           reviewdog_version: 0.21.0
-          fail_on_error: true
+          # This step only reports. GitHub shows at most 10 annotations per step, and reviewdog
+          # fails a step that has more when the step fails on errors. So this step never fails,
+          # and the next step is the gate.
+          fail_on_error: false
           # The files are generated, so they are not part of the pull request diff.
           filter_mode: nofilter
+          files: rust/target/help-lint
+
+      # Fails the job when Vale reports an error. It reports to the log and not as annotations,
+      # so the annotation limit above doesn't apply, and it reports errors only, so the
+      # warnings aren't listed twice.
+      - name: Fail on help text errors
+        if: steps.changes.outputs.relevant == 'true'
+        uses: vale-cli/vale-action@518a9136acc6e6668ce7c00d367051e0941e87ff # v3.0.0
+        with:
+          version: 3.24.0
+          reviewdog_version: 0.21.0
+          reporter: local
+          fail_on_error: true
+          vale_flags: "--minAlertLevel=error"
           files: rust/target/help-lint
