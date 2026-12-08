@@ -27,13 +27,13 @@ A record value can stay the same, for example `mail.acme.com`, or it can be a va
 
 ## Create and submit the template in one command
 
-`create` writes the template file, checks it and submits it:
+`create` writes the template file, checks it, and submits it. In a terminal, it asks for the provider and service details, then for the records. After the last record, it saves the file and checks the template. Then it asks whether to submit it. Answer no to keep the file and submit it later with `template submit`.
 
-```
-gddy domain-connect template create
-```
+- Run `create`:
 
-In a terminal, `create` asks for the provider and service details, then for the records. After the last record, it saves the file and checks the template. Then it asks whether to submit it. Answer no to keep the file and submit it later with `template submit`.
+  ```
+  gddy domain-connect template create
+  ```
 
 `create` doesn't submit a template that isn't ready. It lists the issues and exits with an error. The file stays in place, so you can fix it and run `template submit`.
 
@@ -59,11 +59,13 @@ AI assistants: `template create` publishes the template in a public pull request
 
 ## Create the template
 
-In a terminal, `init` asks for the provider and service details and then for the records:
+`init` writes the template file. In a terminal, it asks for the provider and service details and then for the records.
 
-```
-gddy domain-connect template init
-```
+- Run `init`:
+
+  ```
+  gddy domain-connect template init
+  ```
 
 In a script, pass everything as flags:
 
@@ -115,11 +117,15 @@ In the other record types, a value can hold a variable anywhere, for example `va
 
 ## Check the template
 
-```
-gddy domain-connect template validate acme.com.email.json
-```
+`validate` changes nothing, so run it as often as you like.
 
-`validate` changes nothing, so run it as often as you like. The outcome is one of:
+- Run `validate` with the template file:
+
+  ```
+  gddy domain-connect template validate acme.com.email.json
+  ```
+
+The outcome is one of:
 
 | Outcome | Meaning |
 |---|---|
@@ -131,9 +137,13 @@ Fix the file and run `validate` again until the outcome is `READY`.
 
 ## Submit the template
 
-```
-gddy domain-connect template submit acme.com.email.json
-```
+`submit` publishes the template for review.
+
+- Run `submit` with the template file:
+
+  ```
+  gddy domain-connect template submit acme.com.email.json
+  ```
 
 `submit` runs the same checks, then publishes the template and opens a pull request on the public Domain Connect templates repository. If you already have one open for this service, `submit` updates it instead. The output gives the pull request link, which is where the review happens.
 
@@ -151,24 +161,26 @@ AI assistants: submitting publishes the template in a public pull request and cl
 
 After it submits a template, `submit` or `create` prints the HTML that lets customers connect a domain from your own site. It has two parts. Add both to a page.
 
-The script defines the component:
+1. Add the script that defines the component:
 
-```
-<script src="https://img1.wsimg.com/DCCDomainsWeb/DomainsManagement/gd-domain-connect/0.1.8/gd-domain-connect.js"></script>
-```
+   ```
+   <script src="https://img1.wsimg.com/DCCDomainsWeb/DomainsManagement/gd-domain-connect/0.1.8/gd-domain-connect.js"></script>
+   ```
 
-The component shows a button that starts the connection. The command fills it in from your template. For example, a template for `acme.com` and `email` that has the variable `%ip%` gives:
+2. Add the component, which shows a button that starts the connection:
 
-```
-<gd-domain-connect
-  domain="your custom domain to connect"
-  provider-id="acme.com"
-  service-id="email"
-  params='{"ip":"%ip%"}'>
-</gd-domain-connect>
-```
+   ```
+   <gd-domain-connect
+     domain="your custom domain to connect"
+     provider-id="acme.com"
+     service-id="email"
+     params='{"ip":"%ip%"}'>
+   </gd-domain-connect>
+   ```
 
-Replace each placeholder before a customer opens the page. `domain` is the customer's domain name, for example `customer-domain.com`. `params` has one entry for each variable in the template, and each `%name%` value marks where the customer's value goes. A template with no variables has no `params`.
+3. Replace each placeholder before a customer opens the page.
+
+The command fills in the component from your template. For example, a template for `acme.com` and `email` that has the variable `%ip%` gives the component in step 2. `domain` is the customer's domain name, for example `customer-domain.com`. `params` has one entry for each variable in the template, and each `%name%` value marks where the customer's value goes. A template with no variables has no `params`.
 
 The component needs `domain`, `provider-id` and `service-id`. The other settings are optional:
 

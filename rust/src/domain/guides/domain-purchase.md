@@ -82,23 +82,27 @@ To buy a domain together with other GoDaddy products, or to pay with the same ch
 
 You can type a name either as Unicode (`münchen.de`) or in its encoded form (`xn--mnchen-3ya.de`). Both reach the same domain. Output shows Unicode by default. Add `--punycode` to any `domain` command that shows names to see the encoded form instead, or make that your default with `gddy config set punycode true` (undo it with `gddy config unset punycode`). Precedence is the `--punycode` flag, then the `GDDY_PUNYCODE` environment variable, then your saved setting, then Unicode, so `--punycode=false` turns the encoded form back off for one command.
 
-## Contacts
+## Set your contacts
 
 A registration has four contact roles: **registrant**, **admin**, **billing**, and **tech**. If you don't supply them, GoDaddy uses your account's default contacts, which is usually what you want. Contacts are part of the quote, so configure them *before* you quote.
 
-If you register many domains and want to set your own contacts once, save them in a `contacts.toml` in your `gddy` config directory. The quickest start is to generate a template and edit it:
+If you register many domains and want to set your own contacts once, save them in a `contacts.toml` in your `gddy` config directory. Generate a template, then edit it.
 
-```
-gddy domain contact init
-```
+1. Generate a starter `contacts.toml`, with every role commented out:
 
-That writes a starter `contacts.toml` (with every role commented out) to:
+   ```
+   gddy domain contact init
+   ```
+
+2. Open the file, uncomment the roles you want, and fill in the values.
+
+The command writes the file to:
 
 - Linux: `~/.config/gddy/contacts.toml`
 - macOS: `~/Library/Application Support/gddy/contacts.toml`
 - Windows: `%APPDATA%\gddy\contacts.toml`
 
-Open it, uncomment the roles you want, and fill in the values. Each role is an optional table. A role you omit falls back to the account default. A role you uncomment must be complete, with every required field from the example that follows, or the file fails to load.
+Each role is an optional table. A role you omit falls back to the account default. A role you uncomment must be complete, with every required field from the example that follows, or the file fails to load.
 
 ```toml
 [registrant]
