@@ -229,7 +229,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  current directory, checks it, and asks before it submits. Answer no to keep \
                  the file without submitting it.\n\
                  \n\
-                 The command doesn't submit a template that's INVALID or BLOCKED: it lists \
+                 A template that's INVALID or BLOCKED isn't submitted: the command lists \
                  the issues and exits with an error. The file stays in place, so you can fix \
                  it and run `gddy domain-connect template submit`.\n\
                  \n\

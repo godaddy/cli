@@ -36,7 +36,7 @@ output_schema!(SubmitOutput {
 
 #[derive(Debug, Clone, clap::Args)]
 struct Args {
-    /// Template file written by `template init`, for example acme.com.email.json
+    /// Template file written by `template init`, like acme.com.email.json
     #[arg(value_name = "FILE")]
     file: String,
 }
@@ -222,7 +222,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  in params for each variable. Run `gddy guide domain-connect` for the \
                  component's other settings.\n\
                  \n\
-                 The command doesn't submit a template that's INVALID or BLOCKED: it lists \
+                 A template that's INVALID or BLOCKED isn't submitted: the command lists \
                  the issues and exits with an error. Run `gddy domain-connect template \
                  validate` first to find them without submitting.\n\
                  \n\

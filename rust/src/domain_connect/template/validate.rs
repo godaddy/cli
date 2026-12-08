@@ -23,7 +23,7 @@ output_schema!(ValidateOutput {
 
 #[derive(Debug, Clone, clap::Args)]
 struct Args {
-    /// Template file written by `template init`, for example acme.com.email.json
+    /// Template file written by `template init`, like acme.com.email.json
     #[arg(value_name = "FILE")]
     file: String,
 }
