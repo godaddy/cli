@@ -294,16 +294,16 @@ pub fn module() -> Module {
                 .with_long(
                     "Store and manage Personal Access Tokens for non-interactive GoDaddy \
                          authentication. PATs are created in the Developer Portal and are useful \
-                         for CI/CD pipelines and scripts where browser-based OAuth is not \
+                         for CI/CD pipelines and scripts where browser-based OAuth isn't \
                          possible.\n\
                          \n\
-                         • create  — open the browser to generate a new PAT\n\
-                         • add     — store a PAT for an environment (reads from stdin)\n\
-                         • list    — show stored PATs (last-four only)\n\
-                         • remove  — delete the PAT for an environment\n\
+                         • create: open the browser to generate a new PAT\n\
+                         • add: store a PAT for an environment (reads from stdin)\n\
+                         • list: show stored PATs (last-four only)\n\
+                         • remove: delete the PAT for an environment\n\
                          \n\
                          PATs can also be supplied with the GDDY_PAT or GDDY_PAT_<ENV> \
-                         environment variables. See `gddy guide auth`.",
+                         environment variables. Go to `gddy guide auth` for how authentication works.",
                 ),
         )
         .with_command(create_command())
@@ -323,7 +323,7 @@ fn create_command() -> RuntimeCommandSpec {
         .with_long(
             "Opens the GoDaddy Developer Portal page where you can generate a new \
              Personal Access Token.\n\
-             Once you've copied the token, run `gddy pat add` to store it.",
+             After you've copied the token, run `gddy pat add` to store it.",
         )
         .with_system("pat")
         .with_tier(Tier::Mutate)
@@ -374,7 +374,7 @@ fn add_command() -> RuntimeCommandSpec {
         CommandSpec::from_args::<PatAddArgs>("add", "Store a PAT for an environment")
             .with_long(
                 "Stores a Personal Access Token for the target environment.\n\
-                 The token is read from stdin by default so it does not appear in shell \
+                 The token is read from stdin by default so it doesn't end up in shell \
                  history. Alternatively, pass --token.\n\
                  \n\
                  Example:\n  \
@@ -478,7 +478,7 @@ fn remove_command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<PatRemoveArgs, _, _, _>(
         CommandSpec::from_args::<PatRemoveArgs>("remove", "Remove the PAT for an environment")
             .with_long(
-                "Deletes the stored PAT for the given environment. This does not revoke \
+                "Deletes the stored PAT for the given environment. This doesn't revoke \
                  the PAT in the Developer Portal; it only removes the local copy.",
             )
             .with_system("pat")
