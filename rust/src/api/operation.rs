@@ -52,7 +52,7 @@ output_schema!(ApiOperation {
 
 #[derive(Debug, Clone, clap::Args)]
 struct OperationListArgs {
-    /// API domain whose endpoints to list (see `api domain list`).
+    /// API domain whose endpoints to list (run `api domain list` to find one).
     #[arg(long, value_name = "DOMAIN")]
     domain: String,
 }

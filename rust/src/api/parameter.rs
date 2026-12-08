@@ -18,7 +18,7 @@ use super::summary::{
 
 #[derive(Debug, Clone, clap::Args)]
 struct ParameterListArgs {
-    /// Operation ID to list parameters for (see `api operation list`).
+    /// Operation ID to list parameters for (run `api operation list` to find it).
     #[arg(long, value_name = "OPERATION")]
     operation: String,
 }
@@ -73,7 +73,7 @@ struct ParameterGetArgs {
     #[arg(value_name = "NAME")]
     name: String,
 
-    /// Operation ID that owns this parameter (see `api operation list`).
+    /// Operation ID that owns this parameter (run `api operation list` to find it).
     #[arg(long, value_name = "OPERATION")]
     operation: String,
 }

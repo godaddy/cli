@@ -22,12 +22,12 @@ output_schema!(ApiGraphqlType {
 
 #[derive(Debug, Clone, clap::Args)]
 struct GraphqlTypeGetArgs {
-    /// GraphQL type name (see a field's `Type` column in `api graphql get`).
+    /// GraphQL type name (shown in the `Type` column of `api graphql get`).
     #[arg(value_name = "NAME")]
     name: String,
 
     /// Domain to look up the type in, when the name is defined by more than
-    /// one domain's GraphQL schema (see `api domain list`).
+    /// one domain's GraphQL schema (run `api domain list` to find it).
     #[arg(long, value_name = "DOMAIN")]
     domain: Option<String>,
 }

@@ -15,7 +15,7 @@ use super::summary::{
 
 #[derive(Debug, Clone, clap::Args)]
 struct ResponseListArgs {
-    /// Operation ID to list responses for (see `api operation list`).
+    /// Operation ID to list responses for (run `api operation list` to find it).
     #[arg(long, value_name = "OPERATION")]
     operation: String,
 }
@@ -65,7 +65,7 @@ struct ResponseGetArgs {
     #[arg(value_name = "STATUS")]
     status: String,
 
-    /// Operation ID that owns this response (see `api operation list`).
+    /// Operation ID that owns this response (run `api operation list` to find it).
     #[arg(long, value_name = "OPERATION")]
     operation: String,
 }

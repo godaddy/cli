@@ -45,8 +45,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<GraphqlCallArgs, _, _, _>(
         CommandSpec::from_args::<GraphqlCallArgs>("call", "Call a GraphQL operation")
             .with_long(
-                "Executes a GraphQL query or mutation by id (see `api operation list --domain \
-                 <domain>` or `api search`). Supply each of the operation's own arguments and \
+                "Executes a GraphQL query or mutation by id (run `api operation list --domain \
+                 <domain>` or `api search` to find it). Supply each of the operation's own arguments and \
                  the wrapper's call requirements (both shown by `api graphql get <id>`) with \
                  `--arg name=value`, repeatable. The CLI builds the actual GraphQL query text \
                  and variables for you. Use `--select` to choose which response fields to get \

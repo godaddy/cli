@@ -66,8 +66,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_long(
                 "Executes an authenticated HTTP request against any GoDaddy API \
                 endpoint. ENDPOINT may be a literal path (like \
-                /v1/commerce/stores/{storeId}/orders) or an operation id (see \
-                `api operation list --domain <domain>` or `api search`). After \
+                /v1/commerce/stores/{storeId}/orders) or an operation id (run \
+                `api operation list --domain <domain>` or `api search` to find it). After \
                 the endpoint is located, `--param name=value` (repeatable) \
                 supplies its path, query, header, and body values, routed based \
                 on declared parameters; `api operation get <operationId>` shows \

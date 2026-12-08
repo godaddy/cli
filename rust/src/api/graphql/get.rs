@@ -33,7 +33,7 @@ output_schema!(ApiGraphqlOperation {
 
 #[derive(Debug, Clone, clap::Args)]
 struct GraphqlGetArgs {
-    /// GraphQL operation id (see `api operation list --domain <domain>` or `api search`).
+    /// GraphQL operation id (run `api operation list --domain <domain>` or `api search` to find it).
     #[arg(value_name = "ID")]
     id: String,
 }
