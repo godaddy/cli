@@ -126,9 +126,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_long(
                 "Update an open checkout session before placing an order. The CLI retrieves its current \
                  state and preserves unchanged writable fields while applying your item, domain, buyer, currency, \
-                 or payment-method changes. The response shows the currently selected and eligible saved payment \
+                 or payment-method changes. The response shows the selected and eligible saved payment \
                  methods (the first five by default; use --show-all-payment-instruments for all). If a requested \
-                 payment method is not selected, the command reports it as ineligible and shows how to choose another.",
+                 payment method isn't selected, the command reports it as ineligible and shows how to choose another.",
             )
             .with_system("shopping")
             .with_tier(Tier::Mutate)
