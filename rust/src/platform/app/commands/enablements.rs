@@ -63,7 +63,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             registry lifecycle (usually ACTIVE), not the enablement itself. \
             Presence in this list means the app is enabled on the store. Defaults \
             show name, status, and releaseVersion; pass `--fields id,label,...` \
-            (or `--fields all`) to include the application id or label.",
+            (or `--fields all`) to include the application id and label.",
         )
         .with_system("applications")
         .with_tier(Tier::Read)
