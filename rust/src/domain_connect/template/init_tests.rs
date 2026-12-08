@@ -64,11 +64,14 @@ fn flags_build_a_template_and_write_it_to_the_named_file() {
     let file = written(dir.path(), "acme.com.email.json");
     assert_eq!(file["providerId"], "acme.com");
     assert_eq!(file["description"], "Mail setup");
+    // No flag named one, so the file carries the default signing key domain.
+    assert_eq!(file["syncPubKeyDomain"], "secureserver.net");
     assert_eq!(file["version"], 1);
     // Records keep the order of the record-type flags, A before MX before TXT.
     assert_eq!(file["records"][0]["type"], "A");
     assert_eq!(file["records"][0]["pointsTo"], "192.0.2.1");
     assert_eq!(file["records"][1]["type"], "MX");
+    // Three records, so the group ID given for all of them is kept.
     assert_eq!(file["records"][1]["groupId"], "mail");
     assert_eq!(file["records"][1]["essential"], "OnApply");
     assert_eq!(
@@ -181,6 +184,49 @@ fn a_service_id_is_limited_to_lowercase_letters_digits_hyphens_and_underscores()
 }
 
 #[test]
+fn a_refused_domain_name_or_label_is_explained_in_plain_words() {
+    // These two messages are shown under a question in a terminal, so they
+    // say what to type and do not name a template field.
+    let mut args = parse(&[]);
+    args.provider_id = "Acme".to_owned();
+    let domain = from_flags(&args).expect_err("not a domain name");
+    assert!(
+        domain
+            .to_string()
+            .contains("'Acme' isn't a lowercase domain name. Enter one such as acme.com."),
+        "{domain}"
+    );
+    assert!(
+        fix_of(&domain).contains("your company's domain name"),
+        "{}",
+        fix_of(&domain)
+    );
+
+    let mut args = parse(&[]);
+    args.service_id = "Bad Id".to_owned();
+    let label = from_flags(&args).expect_err("not a label");
+    assert!(
+        label.to_string().contains(
+            "'Bad Id' can't be used as the label. Use only lowercase letters, digits, hyphens \
+             and underscores."
+        ),
+        "{label}"
+    );
+    assert!(
+        fix_of(&label).contains("email or managed-wordpress"),
+        "{}",
+        fix_of(&label)
+    );
+
+    for err in [domain, label] {
+        let shown = format!("{err} {}", fix_of(&err));
+        for term in ["Provider ID", "Service ID", "identifier"] {
+            assert!(!shown.contains(term), "{term:?} in {shown:?}");
+        }
+    }
+}
+
+#[test]
 fn a_logo_url_must_be_a_web_link_to_an_image() {
     for good in ["https://acme.com/logo.svg", "http://acme.com/a/logo.PNG"] {
         assert!(check_logo_url(good).is_ok(), "{good:?} should be accepted");
@@ -218,6 +264,141 @@ fn the_four_identity_flags_are_required_by_the_parser() {
     assert!(message.contains("--provider-name"), "{message}");
     assert!(message.contains("--service-id"), "{message}");
     assert!(message.contains("--service-name"), "{message}");
+    // Nothing else is required, so nothing else is asked for or reported.
+    assert!(!message.contains("--sync-pub-key-domain"), "{message}");
+    assert!(!message.contains("--description"), "{message}");
+}
+
+#[test]
+fn the_signing_key_domain_has_a_default_that_a_flag_replaces() {
+    let defaulted = from_flags(&parse(&[])).expect("template");
+    assert_eq!(defaulted.sync_pub_key_domain, "secureserver.net");
+    assert_eq!(defaulted.sync_pub_key_domain, DEFAULT_SYNC_PUB_KEY_DOMAIN);
+
+    let named = from_flags(&parse(&["--sync-pub-key-domain", "keys.acme.com"])).expect("template");
+    assert_eq!(named.sync_pub_key_domain, "keys.acme.com");
+}
+
+#[test]
+fn the_command_asks_for_no_optional_flag() {
+    // Optional values come from flags or from editing the file; the only
+    // prompts are for a missing identity flag and for DNS records.
+    let spec = command().spec;
+    assert!(spec.prompted_args.is_empty(), "{:?}", spec.prompted_args);
+}
+
+#[test]
+fn the_signing_key_domain_is_checked_as_it_is_read() {
+    for bad in [
+        "",
+        "keys",
+        "https://keys.acme.com",
+        "keys.acme.com/path",
+        "192.0.2.1",
+    ] {
+        let err = Harness::try_parse_from(["init", "--sync-pub-key-domain", bad])
+            .err()
+            .expect("bad signing key domain");
+        assert!(
+            err.to_string().contains("must be a domain name"),
+            "{bad:?}: {err}"
+        );
+    }
+}
+
+#[test]
+fn the_signing_key_domain_is_written_in_lowercase() {
+    let mut args = parse(&[]);
+    args.sync_pub_key_domain = " Keys.Acme.com ".to_owned();
+
+    let template = from_flags(&args).expect("template");
+
+    assert_eq!(template.sync_pub_key_domain, "keys.acme.com");
+}
+
+#[test]
+fn from_flags_rechecks_the_signing_key_domain_from_any_source() {
+    let mut args = parse(&[]);
+    args.sync_pub_key_domain = "not a domain".to_owned();
+
+    let err = from_flags(&args).expect_err("refused");
+
+    assert!(err.to_string().contains("must be a domain name"), "{err}");
+    assert!(
+        fix_of(&err).contains("--sync-pub-key-domain"),
+        "{}",
+        fix_of(&err)
+    );
+}
+
+fn finished(extra: &[&str], dry_run: bool) -> (CommandResult, tempfile::TempDir) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let template = from_flags(&parse(extra)).expect("template");
+    let result = finish(template, dir.path(), false, dry_run).expect("finished");
+    (result, dir)
+}
+
+#[test]
+fn a_group_id_is_left_out_of_a_template_with_one_record() {
+    // Given for every record with --group-id, or on the record itself.
+    for flags in [
+        ["--add-a", "value=ip", "--group-id", "web"].as_slice(),
+        ["--add-a", "value=ip,group=web"].as_slice(),
+    ] {
+        let (result, dir) = finished(flags, false);
+
+        let file = written(dir.path(), "acme.com.email.json");
+        assert_eq!(file["records"][0]["type"], "A", "{flags:?}");
+        assert!(file["records"][0].get("groupId").is_none(), "{file}");
+        assert_eq!(result.data["template"], file);
+        assert_eq!(result.metadata.warnings, [GROUP_ID_LEFT_OUT], "{flags:?}");
+    }
+}
+
+#[test]
+fn a_dry_run_leaves_the_group_id_out_as_the_real_run_would() {
+    let (result, dir) = finished(&["--add-a", "value=ip", "--group-id", "web"], true);
+
+    assert!(result.metadata.dry_run);
+    assert!(
+        result.data["template"]["records"][0]
+            .get("groupId")
+            .is_none(),
+        "{}",
+        result.data
+    );
+    assert_eq!(result.metadata.warnings, [GROUP_ID_LEFT_OUT]);
+    assert!(!dir.path().join("acme.com.email.json").exists());
+}
+
+#[test]
+fn group_ids_are_kept_when_a_template_has_more_than_one_record() {
+    let (result, dir) = finished(
+        &[
+            "--add-a",
+            "value=ip",
+            "--add-cname",
+            "host=www,value=sites.acme.com,group=alias",
+            "--group-id",
+            "web",
+        ],
+        false,
+    );
+
+    let file = written(dir.path(), "acme.com.email.json");
+    assert_eq!(file["records"][0]["groupId"], "web");
+    assert_eq!(file["records"][1]["groupId"], "alias");
+    assert!(result.metadata.warnings.is_empty());
+}
+
+#[test]
+fn a_template_without_a_group_id_brings_no_warning() {
+    let (one, _one_dir) = finished(&["--add-a", "value=ip"], false);
+    assert!(one.metadata.warnings.is_empty());
+
+    // A group ID with no record to put it on is not worth a warning either.
+    let (none, _none_dir) = finished(&["--group-id", "web"], false);
+    assert!(none.metadata.warnings.is_empty());
 }
 
 #[test]

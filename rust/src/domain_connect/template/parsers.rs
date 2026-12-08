@@ -58,6 +58,7 @@ impl Attr {
 /// Whether a field can be left out, and what it then becomes.
 pub(super) enum Need {
     Required,
+    /// Set by a flag only. The prompts do not ask for it.
     Optional,
     Default(&'static str),
 }

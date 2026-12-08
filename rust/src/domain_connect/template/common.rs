@@ -139,7 +139,7 @@ fn http_error(status: u16, body: &str, submitting: bool) -> cli_engine::CliCoreE
     let error = match status {
         400 | 422 => error.with_fix(
             "Check that the file is a Domain Connect template: a JSON object with providerId, \
-             providerName, serviceId, serviceName and a records list.",
+             providerName, serviceId, serviceName, syncPubKeyDomain and a records list.",
         ),
         403 if submitting => error.with_fix(
             "Your account is not allowed to submit Domain Connect templates. Run `gddy auth \
@@ -252,7 +252,29 @@ pub(super) fn submit_columns() -> Vec<TableColumn> {
         TableColumn::new("state", "State"),
     ]));
     columns.push(TableColumn::new("issues", "Issues").nested(issue_columns()));
+    // Only a submitted template has these; a dry run leaves them out.
+    columns.push(TableColumn::new("message", "Message").hide_when_empty(true));
+    columns.push(
+        TableColumn::new("embed", "Embed")
+            .hide_when_empty(true)
+            .nested(vec![
+                TableColumn::new("script", "Script").no_truncate(true),
+                TableColumn::new("component", "Component").no_truncate(true),
+            ]),
+    );
     columns
+}
+
+/// A client that talks to a mock server, for this module's tests.
+#[cfg(test)]
+pub(super) fn test_client(server: &httpmock::MockServer) -> domains_client::Client {
+    domains_client::client_with_builder(
+        reqwest::Client::builder(),
+        &server.base_url(),
+        "Bearer test-token",
+        "req-1",
+    )
+    .expect("build client")
 }
 
 #[cfg(test)]

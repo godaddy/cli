@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use cli_engine::prompt::{Prompter, TextValidator, prompt_repeat};
 
-use super::parsers::{self, Field, Need};
+use super::parsers::{self, Need};
 use super::types::{Record, RecordKind, Template};
 use crate::error::GddyError;
 
@@ -50,39 +50,27 @@ fn prompt_kind(prompter: &dyn Prompter) -> cli_engine::Result<RecordKind> {
 fn prompt_record(prompter: &dyn Prompter, kind: RecordKind) -> cli_engine::Result<Record> {
     let mut record = Record::new(kind);
     for field in parsers::fields(kind) {
-        let (message, default) = field_prompt(field);
+        let default = match &field.need {
+            // Not asked for: a flag sets an optional attribute, or the file
+            // is edited afterward.
+            Need::Optional => continue,
+            Need::Required => None,
+            // The prompter shows the default itself; repeating it in the
+            // label printed it twice.
+            Need::Default(default) => Some(*default),
+        };
         let attr = field.attr;
-        let accepts_blank = matches!(field.need, Need::Optional);
         let check: TextValidator = Arc::new(move |input: &str| {
-            if input.is_empty() {
-                return if accepts_blank {
-                    Ok(())
-                } else {
-                    nonempty(input)
-                };
-            }
+            nonempty(input)?;
             // Try the value on a scratch record so a bad one is explained
             // and asked again instead of ending the session.
             parsers::set(&mut Record::new(kind), kind, attr, input.to_owned())
                 .map_err(|problem| problem.to_string())
         });
-        let answer = prompter.text(&message, default, Some(check))?;
-        if answer.is_empty() {
-            continue;
-        }
+        let answer = prompter.text(field.label, default, Some(check))?;
         parsers::set(&mut record, kind, attr, answer).map_err(GddyError::into_cli_error)?;
     }
     Ok(record)
-}
-
-fn field_prompt(field: &Field) -> (String, Option<&'static str>) {
-    match &field.need {
-        Need::Required => (field.label.to_owned(), None),
-        Need::Optional => (format!("{} (optional)", field.label), None),
-        // The prompter shows the default itself; repeating it in the label
-        // printed it twice.
-        Need::Default(default) => (field.label.to_owned(), Some(*default)),
-    }
 }
 
 #[cfg(test)]
@@ -90,7 +78,7 @@ mod tests {
     use cli_engine::prompt::{Answer, ScriptedPrompter};
 
     use super::*;
-    use crate::domain_connect::template::types::{Essential, Number};
+    use crate::domain_connect::template::types::Number;
 
     fn texts(answers: &[&str]) -> Vec<Answer> {
         answers.iter().map(|answer| Answer::text(*answer)).collect()
@@ -102,6 +90,7 @@ mod tests {
             "Acme".to_owned(),
             "email".to_owned(),
             "Email".to_owned(),
+            "keys.acme.com".to_owned(),
             None,
         )
     }
@@ -111,7 +100,7 @@ mod tests {
         // One MX record (the fourth kind) taking the defaults for host,
         // priority and TTL, then no more records.
         let mut answers = vec![Answer::Confirm(true), Answer::Select(3)];
-        answers.extend(texts(&["", "mail.acme.com", "", "", "mail", "OnApply"]));
+        answers.extend(texts(&["", "mail.acme.com", "", ""]));
         answers.push(Answer::Confirm(false));
         let prompter = ScriptedPrompter::new(answers);
 
@@ -124,9 +113,43 @@ mod tests {
         assert_eq!(record.points_to.as_deref(), Some("mail.acme.com"));
         assert_eq!(record.priority, Some(Number::Literal(10)));
         assert_eq!(record.ttl, Some(Number::Literal(3600)));
-        assert_eq!(record.group_id.as_deref(), Some("mail"));
-        assert_eq!(record.essential, Some(Essential::OnApply));
         assert_eq!(prompter.remaining(), 0);
+    }
+
+    #[test]
+    fn no_record_type_asks_for_an_optional_attribute() {
+        for (index, kind) in RecordKind::ALL.into_iter().enumerate() {
+            // One answer for each attribute that is asked for: a value where
+            // one is required, a blank to take the default elsewhere.
+            let mut answers = vec![Answer::Confirm(true), Answer::Select(index)];
+            answers.extend(
+                parsers::fields(kind)
+                    .iter()
+                    .filter_map(|field| match field.need {
+                        Need::Required => Some(Answer::text("192.0.2.1")),
+                        Need::Default(_) => Some(Answer::text("")),
+                        Need::Optional => None,
+                    }),
+            );
+            answers.push(Answer::Confirm(false));
+            let prompter = ScriptedPrompter::new(answers);
+
+            let mut template = template();
+            prompt_records(&prompter, &mut template).expect("records");
+
+            let name = kind.name();
+            assert_eq!(prompter.remaining(), 0, "{name}");
+            let record = &template.records[0];
+            assert_eq!(record.record_type, name);
+            assert_eq!(record.group_id, None, "{name}");
+            assert_eq!(record.essential, None, "{name}");
+            assert_eq!(record.txt_conflict_matching_mode, None, "{name}");
+            assert_eq!(record.txt_conflict_matching_prefix, None, "{name}");
+            let asked = prompter.transcript().join("\n");
+            for label in ["optional", "Group ID", "Essential", "Conflict matching"] {
+                assert!(!asked.contains(label), "{name} asked for {label}: {asked}");
+            }
+        }
     }
 
     #[test]
@@ -140,9 +163,9 @@ mod tests {
     #[test]
     fn a_bad_record_value_is_asked_again_instead_of_ending_the_session() {
         let mut answers = vec![Answer::Confirm(true), Answer::Select(0)];
-        // An A record: host, value, TTL ("soon" is refused, then 600), group,
-        // essential ("No" is refused, then blank).
-        answers.extend(texts(&["www", "192.0.2.1", "soon", "600", "", "No", ""]));
+        // An A record: host, value (a blank is refused, then an address),
+        // TTL ("soon" is refused, then 600).
+        answers.extend(texts(&["www", "", "192.0.2.1", "soon", "600"]));
         answers.push(Answer::Confirm(false));
         let prompter = ScriptedPrompter::new(answers);
 
@@ -153,10 +176,10 @@ mod tests {
         assert_eq!(record.host.as_deref(), Some("www"));
         assert_eq!(record.points_to.as_deref(), Some("192.0.2.1"));
         assert_eq!(record.ttl, Some(Number::Literal(600)));
-        assert_eq!(record.essential, None);
+        assert_eq!(prompter.remaining(), 0);
         let asked = prompter.transcript().join("\n");
+        assert!(asked.contains("A value is required."), "{asked}");
         assert!(asked.contains("whole number"), "{asked}");
-        assert!(asked.contains("not a valid essential value"), "{asked}");
     }
 
     #[test]
@@ -176,7 +199,7 @@ mod tests {
     #[test]
     fn prompts_are_plain_text() {
         let mut answers = vec![Answer::Confirm(true), Answer::Select(0)];
-        answers.extend(texts(&["", "ip", "", "", ""]));
+        answers.extend(texts(&["", "ip", ""]));
         answers.push(Answer::Confirm(false));
         let prompter = ScriptedPrompter::new(answers);
 
