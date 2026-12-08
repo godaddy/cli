@@ -13,21 +13,21 @@ You can set up both at the same time. For each environment, the CLI uses a PAT w
 
 Each command that requires authentication also has a required set of permissions, called scopes.
 
-## Interactive OAuth
+## Sign in with OAuth
 
 If a command requires authentication or permissions that you haven't granted yet, `gddy` opens the browser to a GoDaddy login screen. It asks you to confirm that you want to grant `gddy` permissions. If you don't have a GoDaddy account yet, you can register within the login screen.
 
 After you log in, `gddy` stores an access token in your OS keychain (or a protected file fallback) and reuses it until it expires. If a command needs wider scopes, the CLI may re-prompt through the browser to grant those additional permissions.
 
-If you want to authenticate in advance, you can explicitly run:
+To authenticate in advance, run the login command yourself. To ask for specific scopes, repeat the `--scope x` argument for each one. To view a list of all available scopes, run `gddy auth scope`.
 
-```sh
-gddy auth login
-```
+- Sign in:
 
-To ask for specific scopes, repeat the `--scope x` argument for each one. To view a list of all available scopes, run `gddy auth scope`.
+  ```sh
+  gddy auth login
+  ```
 
-If you want to check your current authentication status, run `gddy auth status`.
+To check your current authentication status, run `gddy auth status`.
 
 ## Personal Access Tokens
 
@@ -42,46 +42,51 @@ Personal Access Tokens, or PATs, allow you to assign permissions to the CLI in c
 
 ### Store a PAT in the CLI
 
-Read the token from stdin so it stays out of shell history:
+The CLI saves PATs to your platform's `gddy` configuration directory (for example `~/.config/gddy/pat.toml` on Linux) with owner-only permissions where the platform supports it (`0600`). Reading the token from stdin keeps it out of shell history. Alternatively, pass it explicitly with `--token`, as in `gddy pat add --env prod --token 'gd_pat_...' "CI token"`.
 
-```sh
-echo 'gd_pat_...' | gddy pat add --env prod "CI token"
-```
+- Read the token from stdin and store it:
 
-Alternatively, pass it explicitly:
+  ```sh
+  echo 'gd_pat_...' | gddy pat add --env prod "CI token"
+  ```
 
-```sh
-gddy pat add --env prod --token 'gd_pat_...' "CI token"
-```
+### List your PATs
 
-The CLI saves PATs to your platform's `gddy` configuration directory (for example `~/.config/gddy/pat.toml` on Linux) with owner-only permissions where the platform supports it (`0600`).
+The list shows only the last four characters of each PAT.
 
-### List and remove PATs
+- List the stored PATs:
 
-List stored PATs (the list shows only the last four characters):
+  ```sh
+  gddy pat list
+  ```
 
-```sh
-gddy pat list
-```
+### Remove a PAT
 
-Remove the PAT for an environment:
+- Remove the PAT for an environment:
 
-```sh
-gddy pat remove --env prod
-```
+  ```sh
+  gddy pat remove --env prod
+  ```
 
 Removing the PAT from the CLI doesn't revoke it in the Developer Portal. To revoke it in the Developer Portal, go to the [Personal Access Token page](https://developer.godaddy.com/personal-access-token), select the trash icon next to the token, and confirm.
 
 ### Use PATs in CI
 
-Instead of storing a PAT in the registry, supply it through an environment variable:
+Instead of storing a PAT in the registry, supply it through an environment variable.
 
-```sh
-export GDDY_PAT=gd_pat_...
-gddy domain list --env prod
-```
+1. Export the PAT:
 
-For per-environment tokens:
+   ```sh
+   export GDDY_PAT=gd_pat_...
+   ```
+
+2. Run the command:
+
+   ```sh
+   gddy domain list --env prod
+   ```
+
+For per-environment tokens, export `GDDY_PAT_PROD` and `GDDY_PAT_OTE` instead, and then run the command:
 
 ```sh
 export GDDY_PAT_PROD=gd_pat_...
