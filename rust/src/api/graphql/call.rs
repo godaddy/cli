@@ -13,12 +13,12 @@ use super::super::http::{
 
 #[derive(Debug, Clone, clap::Args)]
 struct GraphqlCallArgs {
-    /// GraphQL operation id (see `api operation list --domain <domain>` or `api search`).
+    /// GraphQL operation id (run `api operation list --domain <domain>` or `api search` to find it).
     #[arg(value_name = "ID")]
     id: String,
 
     /// GraphQL variable or wrapper call-requirement value (name=value,
-    /// repeatable). See `api graphql get <id>` for valid names.
+    /// repeatable). Run `api graphql get <id>` for valid names.
     #[arg(long, value_name = "NAME=VALUE")]
     arg: Vec<String>,
 
