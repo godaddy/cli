@@ -11,9 +11,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             "get",
             "Get the subscription attached to an application",
         )
-        .with_long(
-            "Get the hosting plan subscription currently attached to a specific application.",
-        )
+        .with_long("Get the hosting plan subscription attached to a specific application.")
         .with_system("hosting")
         .with_tier(Tier::Read)
         .with_scopes(&[SUB_READ])

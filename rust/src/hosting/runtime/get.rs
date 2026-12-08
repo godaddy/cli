@@ -6,9 +6,9 @@ use crate::scopes::HOSTING_APPLICATION_READ as APP_READ;
 
 const GET_LONG: &str = "Get the runtime name and version for a hosting application. \
      The API returns an array of runtime/version objects \
-     (e.g. runtime=NODEJS, version=22.11.0). \
+     (like runtime=NODEJS, version=22.11.0). \
      A WordPress (MHWP) site reports PHP and WORDPRESS. \
-     An empty list is not an error. It means no version is known yet. \
+     An empty list isn't an error. It means no version is known yet. \
      An older site may list WORDPRESS only.";
 
 pub(super) fn command() -> RuntimeCommandSpec {

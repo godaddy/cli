@@ -98,8 +98,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_long(
                 "Add one or more purchase options or domain names to a checkout session. Repeat --item for \
                  multiple purchase options and append =QUANTITY when needed. Repeat --domain for each domain \
-                 name to register and append :<YEARS>yr to choose a term. Creating a checkout session does not \
-                 place an order. Its response shows the currently selected and eligible saved payment methods \
+                 name to register and append :<YEARS>yr to choose a term. Creating a checkout session doesn't \
+                 place an order. Its response shows the selected and eligible saved payment methods \
                  (the first five by default; use --show-all-payment-instruments for all), required agreements, \
                  and important links to review before placing an order.",
             )

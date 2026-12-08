@@ -75,10 +75,10 @@ pub fn module() -> Module {
                 "Checks GitHub Releases for a newer gddy build and can install it in \
                  place.\n\
                  \n\
-                 • check — report whether a newer version is available (no changes made)\n\
-                 • apply — download, verify, and install the latest release\n\
+                 • check: report whether a newer version is available (no changes made)\n\
+                 • apply: download, verify, and install the latest release\n\
                  \n\
-                 gddy never updates itself silently — run `gddy update apply` when \
+                 gddy never updates itself silently. Run `gddy update apply` when \
                  you're ready. An update that crosses a breaking release points you to \
                  `gddy guide upgrades`, which lists what to change.",
             ),
@@ -94,7 +94,7 @@ fn check_command() -> RuntimeCommandSpec {
         CommandSpec::new("check", "Check whether a newer gddy version is available")
             .with_long(
                 "Queries GitHub Releases for the latest gddy release and compares it \
-                 against the running version. Downloads and installs nothing — use \
+                 against the running version. Downloads and installs nothing. Use \
                  `gddy update apply` to install an available update.",
             )
             .with_system("update")
@@ -138,7 +138,7 @@ fn apply_command() -> RuntimeCommandSpec {
         .with_long(
             "Downloads the latest gddy release for this platform, verifies its \
                  SHA-256 checksum against the release's published checksums file, and \
-                 replaces the currently running binary in place.\n\
+                 replaces the running binary in place.\n\
                  \n\
                  Run `gddy update check` first to preview whether an update is \
                  available without installing anything.",

@@ -8,7 +8,7 @@ pub(super) fn group() -> RuntimeGroupSpec {
             .with_alias("runtimes")
             .with_long(
                 "Get the runtime name and version for a hosting application \
-             (e.g. runtime=nodejs, version=22).",
+             (like runtime=nodejs, version=22).",
             ),
     )
     .with_command(get::command())

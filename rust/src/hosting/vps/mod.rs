@@ -16,7 +16,7 @@ pub(super) fn group() -> RuntimeGroupSpec {
             .with_long(
                 "Work with the virtual private servers in your account. Servers are \
                  separate from hosting applications: they have no app type and \
-                 `hosting app list` does not show them. Start with `hosting vps list` \
+                 `hosting app list` doesn't show them. Start with `hosting vps list` \
                  to see your servers, then `hosting vps get` for one server's status.",
             )
             .with_feature_flag(VPS_FLAG, Stage::Experimental),
