@@ -34,8 +34,9 @@ mkdir -p "$out_dir"
 # `tree` has no options of its own, so its options are the shared ones.
 globals="$("$bin" tree --help | grep -oE -e '--[a-z][a-z-]*' | sort -u)"
 
-# Every command path in the tree, without the leading "gddy". Skip the built-in "help" command.
-paths="$("$bin" tree | jq -r '.. | objects | select(.path? and .path != "gddy") | .path | sub("^gddy "; "")' | sort -u | grep -vx 'help')"
+# Every command path in the tree, without the leading "gddy". Skip the commands that come from the
+# cli-engine library (help, search, guide, tree and completion). Their text isn't written in this repo.
+paths="$("$bin" tree | jq -r '.. | objects | select(.path? and .path != "gddy") | .path | sub("^gddy "; "")' | sort -u | grep -Ev '^(help|search|guide|tree|completion)( |$)')"
 
 count=0
 while IFS= read -r path; do
