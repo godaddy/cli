@@ -14,7 +14,7 @@ struct DomainAttachArgs {
     #[arg(long = "app-id", value_name = "APP_ID")]
     app_id: String,
 
-    /// Fully-qualified domain name to attach (e.g. www.example.com).
+    /// Fully-qualified domain name to attach (like www.example.com).
     #[arg(long, value_name = "HOSTNAME", value_parser = crate::idn::parse_name_arg)]
     hostname: String,
 
@@ -28,9 +28,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_long(
                 "Attach a fully-qualified domain name to a hosting application. \
                  Returns immediately. Poll `hosting domain get` until verificationStatus \
-                 is ACTIVE. For CUSTOM domains whose DNS is not on GoDaddy, use \
+                 is ACTIVE. For CUSTOM domains whose DNS isn't on GoDaddy, use \
                  certificateValidationCname as a `_acme-challenge` CNAME target and \
-                 anycastIp as the hostname's A record once those fields are non-null.",
+                 anycastIp as the hostname's A record after those fields are non-null.",
             )
             .with_system("hosting")
             .with_tier(Tier::Mutate)

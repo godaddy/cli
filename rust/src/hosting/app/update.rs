@@ -17,7 +17,7 @@ struct AppUpdateArgs {
 
     /// New display name (1–200 characters). For a WordPress (MHWP) site this is the
     /// label in the CLI and in Airo App Builder, not its WordPress site title, and it
-    /// cannot contain '<', '>' or control characters such as tabs and line breaks.
+    /// can't contain '<', '>' or control characters like tabs and line breaks.
     #[arg(long, value_name = "NAME")]
     name: Option<String>,
 
@@ -28,7 +28,7 @@ struct AppUpdateArgs {
 }
 
 const UPDATE_LONG: &str = "Update application metadata. At least one of --name or --root-path \
-     is required. Changes take effect immediately and do not trigger a \
+     is required. Changes take effect immediately and don't trigger a \
      new deployment.\n\nA Node.js (NODEJS) app takes --name and --root-path. \
      A WordPress (MHWP) site takes --name only.";
 
