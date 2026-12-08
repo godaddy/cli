@@ -1,6 +1,6 @@
 //! `gddy domain-connect template init` — write a template file.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use cli_engine::{
     CommandContext, CommandResult, CommandSpec, InteractivityPolicy, NextAction, NextActionParam,
@@ -17,6 +17,10 @@ use crate::output_schema::output_schema;
 
 const SYSTEM: &str = "domain-connect";
 
+/// The signing key domain a template is given unless `--sync-pub-key-domain`
+/// names another. This is the only place it is written.
+const DEFAULT_SYNC_PUB_KEY_DOMAIN: &str = "secureserver.net";
+
 output_schema!(InitOutput {
     "file": "string";
     "action": "string";
@@ -26,21 +30,25 @@ output_schema!(InitOutput {
     "template": "object";
 });
 
+/// The flags that describe a template. `template create` takes the same ones.
 #[derive(Debug, Clone, clap::Args)]
-struct InitArgs {
-    /// Your domain name, which identifies you as the provider, like acme.com
+pub(super) struct InitArgs {
+    // In a terminal, the help line of each of these four is also the
+    // question asked when the flag is left out, so each is written to read
+    // as one and uses no template field name.
+    /// Your company's domain name, like acme.com
     #[arg(long = "provider-id", value_name = "DOMAIN", required = true, value_parser = parse_provider_id)]
     provider_id: String,
 
-    /// Your name as customers see it, like "Acme Corp"
+    /// Your company's name as customers see it, like "Acme Corp"
     #[arg(long = "provider-name", value_name = "NAME", required = true, value_parser = parse_required_text)]
     provider_name: String,
 
-    /// Short identifier for the service, like managed-wordpress
+    /// A short label for the service you offer, like email or managed-wordpress
     #[arg(long = "service-id", value_name = "ID", required = true, value_parser = parse_service_id)]
     service_id: String,
 
-    /// The service's name as customers see it, like "Acme Managed WordPress"
+    /// That service's name as customers see it, like "Acme Email"
     #[arg(long = "service-name", value_name = "NAME", required = true, value_parser = parse_required_text)]
     service_name: String,
 
@@ -50,7 +58,7 @@ struct InitArgs {
 
     /// Replace the template file if it already exists
     #[arg(long = "force")]
-    force: bool,
+    pub(super) force: bool,
 
     /// Link to your logo; an http or https URL ending in .jpg, .png or .svg
     #[arg(long = "logo-url", value_name = "URL")]
@@ -60,11 +68,11 @@ struct InitArgs {
     #[arg(long = "variable-description", value_name = "TEXT")]
     variable_description: Option<String>,
 
-    /// Domain that publishes your signing key, like keys.acme.com
-    #[arg(long = "sync-pub-key-domain", value_name = "DOMAIN")]
-    sync_pub_key_domain: Option<String>,
+    /// Domain that publishes the signing key; set it only to use your own, like keys.acme.com
+    #[arg(long = "sync-pub-key-domain", value_name = "DOMAIN", default_value = DEFAULT_SYNC_PUB_KEY_DOMAIN, value_parser = parse_sync_pub_key_domain)]
+    sync_pub_key_domain: String,
 
-    /// Domains customers may be sent back to after setup, comma-separated, like acme.com,app.acme.com
+    /// Domains customers can be sent back to after setup, comma-separated, like acme.com,app.acme.com
     #[arg(long = "sync-redirect-domain", value_name = "DOMAINS")]
     sync_redirect_domain: Option<String>,
 
@@ -144,11 +152,11 @@ struct InitArgs {
     #[arg(long = "add-caa", value_name = "RECORD")]
     add_caa: Vec<String>,
 
-    /// Group ID for every record that doesn't set its own with group=, like web
+    /// Group ID for every record that doesn't set its own with group=, like web. Left out when the template has only one record
     #[arg(long = "group-id", value_name = "ID")]
     group_id: Option<String>,
 
-    /// Whether records must stay in place (Always) or may be removed after setup (OnApply)
+    /// Whether records must stay in place (Always) or can be removed after setup (OnApply)
     #[arg(long = "essential", value_enum, ignore_case = true)]
     essential: Option<Essential>,
 }
@@ -157,9 +165,9 @@ pub(super) fn check_provider_id(provider_id: &str) -> Result<(), GddyError> {
     match crate::domain::common::validate_domain_name(provider_id) {
         Ok(normalized) if normalized == provider_id => Ok(()),
         _ => Err(GddyError::validation(format!(
-            "Provider ID '{provider_id}' must be a lowercase domain name, such as acme.com."
+            "'{provider_id}' isn't a lowercase domain name. Enter one such as acme.com."
         ))
-        .with_fix("Use the domain name you own, in lowercase, for example acme.com.")
+        .with_fix("Use your company's domain name in lowercase, for example acme.com.")
         .with_system(SYSTEM)),
     }
 }
@@ -170,10 +178,25 @@ pub(super) fn check_service_id(service_id: &str) -> Result<(), GddyError> {
         return Ok(());
     }
     Err(GddyError::validation(format!(
-        "Service ID '{service_id}' may contain only lowercase letters, digits, hyphens and underscores."
+        "'{service_id}' can't be used as the label. Use only lowercase letters, digits, hyphens \
+         and underscores."
     ))
-    .with_fix("Use a short identifier such as managed-wordpress.")
+    .with_fix("Use a short label such as email or managed-wordpress.")
     .with_system(SYSTEM))
+}
+
+/// The domain's name in the form it is written to the template: lowercase.
+fn check_sync_pub_key_domain(domain: &str) -> Result<String, GddyError> {
+    crate::domain::common::validate_domain_name(domain).map_err(|_| {
+        GddyError::validation(format!(
+            "Signing key domain '{domain}' must be a domain name, such as keys.acme.com."
+        ))
+        .with_fix(format!(
+            "Pass a domain name to --sync-pub-key-domain, for example keys.acme.com, or leave \
+             the flag out to use {DEFAULT_SYNC_PUB_KEY_DOMAIN}."
+        ))
+        .with_system(SYSTEM)
+    })
 }
 
 fn check_logo_url(logo_url: &str) -> Result<(), GddyError> {
@@ -194,9 +217,9 @@ fn check_logo_url(logo_url: &str) -> Result<(), GddyError> {
     .with_system(SYSTEM))
 }
 
-/// Value parsers for the required identity flags. The engine's prompt
-/// recovery runs them on each typed answer, so a bad value is explained and
-/// asked again, and the same checks apply when the flag is given directly.
+/// Value parsers. The engine's prompt recovery runs a required flag's parser
+/// on each typed answer, so a bad value is explained and asked again, and the
+/// same checks apply when a flag is given directly.
 fn parse_provider_id(value: &str) -> Result<String, String> {
     let value = value.trim();
     check_provider_id(value)
@@ -211,6 +234,10 @@ fn parse_service_id(value: &str) -> Result<String, String> {
         .map_err(|problem| problem.to_string())
 }
 
+fn parse_sync_pub_key_domain(value: &str) -> Result<String, String> {
+    check_sync_pub_key_domain(value).map_err(|problem| problem.to_string())
+}
+
 fn parse_required_text(value: &str) -> Result<String, String> {
     let value = value.trim();
     if value.is_empty() {
@@ -220,11 +247,14 @@ fn parse_required_text(value: &str) -> Result<String, String> {
     }
 }
 
-fn from_flags(args: &InitArgs) -> cli_engine::Result<Template> {
+/// Builds the template from the flags alone, checking each value.
+pub(super) fn from_flags(args: &InitArgs) -> cli_engine::Result<Template> {
     // The parsers already checked these when the flags were read; checking
     // again keeps this safe to call with arguments built any other way.
     check_provider_id(&args.provider_id).map_err(GddyError::into_cli_error)?;
     check_service_id(&args.service_id).map_err(GddyError::into_cli_error)?;
+    let sync_pub_key_domain =
+        check_sync_pub_key_domain(&args.sync_pub_key_domain).map_err(GddyError::into_cli_error)?;
     if let Some(logo_url) = &args.logo_url {
         check_logo_url(logo_url).map_err(GddyError::into_cli_error)?;
     }
@@ -234,11 +264,11 @@ fn from_flags(args: &InitArgs) -> cli_engine::Result<Template> {
         args.provider_name.clone(),
         args.service_id.clone(),
         args.service_name.clone(),
+        sync_pub_key_domain,
         args.description.clone(),
     );
     template.logo_url = args.logo_url.clone();
     template.variable_description = args.variable_description.clone();
-    template.sync_pub_key_domain = args.sync_pub_key_domain.clone();
     template.sync_redirect_domain = args.sync_redirect_domain.clone();
     template.sync_block = args.sync_block;
     template.shared = args.shared;
@@ -273,16 +303,33 @@ fn from_flags(args: &InitArgs) -> cli_engine::Result<Template> {
     Ok(template)
 }
 
-/// Builds the template from the flags. When prompting is on, the engine has
-/// already asked for any missing identity flag and for the optional
-/// description, so this only asks for what flags cannot express: DNS records.
-fn gather(ctx: &CommandContext, args: &InitArgs) -> cli_engine::Result<Template> {
-    let mut template = from_flags(args)?;
-    // Records given as flags are kept; offer to add more only when none were.
+/// Asks for DNS records when prompting is on and no flag gave one; records
+/// given as flags are kept as they are. The engine has already asked for any
+/// missing identity flag, and nothing optional is asked for: a flag sets it,
+/// or the file is edited afterward.
+pub(super) fn ask_for_records(
+    ctx: &CommandContext,
+    template: &mut Template,
+) -> cli_engine::Result<()> {
     if ctx.is_interactive() && template.records.is_empty() {
-        prompt_records(ctx.prompter().as_ref(), &mut template)?;
+        // The guidance goes to stderr, as the engine's own line above its
+        // questions does, so a redirected result stays clean.
+        prompt_records(ctx.prompter().as_ref(), &mut std::io::stderr(), template)?;
     }
-    Ok(template)
+    Ok(())
+}
+
+/// Said when a group ID was given but the template ended up with one record.
+pub(super) const GROUP_ID_LEFT_OUT: &str = "The group ID was left out of the template: a group \
+     ID only has meaning when a template has more than one record.";
+
+/// The directory a template file is written to.
+pub(super) fn working_dir() -> cli_engine::Result<PathBuf> {
+    std::env::current_dir().map_err(|error| {
+        GddyError::unexpected(format!("could not find the current directory: {error}"))
+            .with_system(SYSTEM)
+            .into_cli_error()
+    })
 }
 
 fn file_name(template: &Template) -> String {
@@ -323,13 +370,15 @@ fn next_actions(file: &str) -> Vec<NextAction> {
     ]
 }
 
-/// Writes the template into `dir` and builds the command result.
-fn write_template(
+/// Writes the template into `dir`, and returns the file's path and what
+/// happened to it. A dry run makes the same checks, writes nothing, and says
+/// what it would have done.
+pub(super) fn write_file(
     template: &Template,
     dir: &Path,
     force: bool,
     dry_run: bool,
-) -> cli_engine::Result<CommandResult> {
+) -> cli_engine::Result<(PathBuf, &'static str)> {
     check_provider_id(&template.provider_id).map_err(GddyError::into_cli_error)?;
     check_service_id(&template.service_id).map_err(GddyError::into_cli_error)?;
     let path = dir.join(file_name(template));
@@ -340,42 +389,68 @@ fn write_template(
             .with_system(SYSTEM)
             .into_cli_error()
     })?;
-    let file = path.display().to_string();
-    let data = |action: &str| {
-        json!({
-            "file": file,
-            "action": action,
-            "providerId": template.provider_id,
-            "serviceId": template.service_id,
-            "recordCount": template.records.len(),
-            "template": template,
-        })
-    };
     if dry_run {
         let preview = if existed {
             "would overwrite"
         } else {
             "would create"
         };
-        return Ok(CommandResult::new(data(preview)).with_dry_run());
+        return Ok((path, preview));
     }
     std::fs::write(&path, format!("{contents}\n")).map_err(|error| {
-        GddyError::unexpected(format!("could not write {file}: {error}"))
+        GddyError::unexpected(format!("could not write {}: {error}", path.display()))
             .with_fix("Check that you can write to this directory, then run the command again.")
             .with_system(SYSTEM)
             .into_cli_error()
     })?;
-    Ok(CommandResult::new(data(action)).with_next_actions(next_actions(&file)))
+    Ok((path, action))
+}
+
+/// Writes the template into `dir` and builds the command result.
+fn write_template(
+    template: &Template,
+    dir: &Path,
+    force: bool,
+    dry_run: bool,
+) -> cli_engine::Result<CommandResult> {
+    let (path, action) = write_file(template, dir, force, dry_run)?;
+    let file = path.display().to_string();
+    let result = CommandResult::new(json!({
+        "file": file,
+        "action": action,
+        "providerId": template.provider_id,
+        "serviceId": template.service_id,
+        "recordCount": template.records.len(),
+        "template": template,
+    }));
+    Ok(if dry_run {
+        result.with_dry_run()
+    } else {
+        result.with_next_actions(next_actions(&file))
+    })
+}
+
+/// Writes the finished template. A group ID is dropped here, once every
+/// record is known, and the result says so when one was.
+fn finish(
+    mut template: Template,
+    dir: &Path,
+    force: bool,
+    dry_run: bool,
+) -> cli_engine::Result<CommandResult> {
+    let group_id_left_out = template.ungroup_lone_record();
+    let result = write_template(&template, dir, force, dry_run)?;
+    Ok(if group_id_left_out {
+        result.with_warning(GROUP_ID_LEFT_OUT)
+    } else {
+        result
+    })
 }
 
 async fn run(ctx: CommandContext, args: InitArgs) -> cli_engine::Result<CommandResult> {
-    let template = gather(&ctx, &args)?;
-    let dir = std::env::current_dir().map_err(|error| {
-        GddyError::unexpected(format!("could not find the current directory: {error}"))
-            .with_system(SYSTEM)
-            .into_cli_error()
-    })?;
-    write_template(&template, &dir, args.force, ctx.dry_run())
+    let mut template = from_flags(&args)?;
+    ask_for_records(&ctx, &mut template)?;
+    finish(template, &working_dir()?, args.force, ctx.dry_run())
 }
 
 pub(super) fn command() -> RuntimeCommandSpec {
@@ -386,14 +461,24 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  current directory. A template lists the DNS records your service needs, so \
                  customers can connect their domain to it in one step.\n\
                  \n\
-                 In a terminal, the command asks for each value the flags leave out. With \
+                 In a terminal, the command asks for any provider or service detail the \
+                 flags leave out, then for the DNS records when no --add-<type> flag gives \
+                 one. The prompts offer every record type except REDIR301, REDIR302 and \
+                 APEXCNAME; add one of those with its --add-<type> flag. It doesn't ask for \
+                 optional settings like a description, a logo or a group ID: set \
+                 those with flags, or edit the file afterward. With \
                  --non-interactive it builds the template from flags alone. An existing \
                  file is left alone unless you pass --force.\n\
                  \n\
                  Each --add-<type> flag takes key=value pairs separated by commas. An \
                  unknown key is rejected and the error lists the keys that record type \
-                 accepts. In an A or AAAA record, value is either a literal address or a \
-                 variable name: \"value=ip\" is filled in when the template is applied.\n\
+                 accepts. In an A or AAAA record, value is an address or a variable: \
+                 \"value=%ip%\", or \"value=ip\" for short, is filled in when the \
+                 template is applied. ttl, priority, weight and port take whole numbers \
+                 only.\n\
+                 \n\
+                 A group ID ties related records together, so a template that has only one \
+                 record leaves it out.\n\
                  \n\
                  Example:\n\
                    gddy domain-connect template init \\\n\
@@ -408,10 +493,11 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  Next, check the file with `gddy domain-connect template validate`.\n\
                  \n\
                  AI assistants: use --non-interactive; the prompts need a terminal. Ask the \
-                 user for the provider and service details instead of inventing them.",
+                 user for the provider and service details instead of inventing them. Run \
+                 `gddy guide domain-connect` and read \"Help a user create a template\" \
+                 before you ask the user anything.",
             )
             .with_interactivity(InteractivityPolicy::DefaultOnTty)
-            .with_prompted_args(["description"])
             .with_system(SYSTEM)
             .with_tier(Tier::Mutate)
             .mutates(true)

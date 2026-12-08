@@ -9,11 +9,13 @@ use cli_engine::{
     Tier,
 };
 use domains_client::types::TemplateAssessment;
+use serde_json::Value;
 
 use super::common::{
     BLOCKED, INVALID, READY, SUBMIT_CONFIRMATION_NOTE, SUBMITTED, SYSTEM, Template, read_template,
     result_json, submit, submit_columns, validate,
 };
+use super::embed;
 use crate::error::{GddyError, codes};
 use crate::next_action::next_action;
 use crate::output_schema::output_schema;
@@ -28,6 +30,8 @@ output_schema!(SubmitOutput {
     "operation": "string", optional;
     "issues": "[]object";
     "pullRequest": "object", optional;
+    "message": "string", optional;
+    "embed": "object", optional;
 });
 
 #[derive(Debug, Clone, clap::Args)]
@@ -35,6 +39,30 @@ struct Args {
     /// Template file written by `template init`, like acme.com.email.json
     #[arg(value_name = "FILE")]
     file: String,
+}
+
+/// Said after a submit. The service reports SUBMITTED only after GoDaddy has
+/// stored the template, so it is true to say the template is ready to use here.
+const ONBOARDED: &str = "The template is onboarded at GoDaddy and ready to use. After the pull \
+     request is merged, work with other registrars to onboard the template with them.";
+
+/// Said beside the HTML to embed, which the result then carries.
+const EMBED_STEPS: &str = "To let customers connect a domain from your own site, add the script \
+     and the component to a page, and replace each placeholder with the customer's value.";
+
+/// The result of a template that was submitted: what its owner does next,
+/// and the HTML that puts the template to use on their own site.
+fn submitted(mut data: Value, template: &Template) -> CommandResult {
+    let Some(embed) = embed::html(template) else {
+        data["message"] = Value::String(ONBOARDED.to_owned());
+        return CommandResult::new(data);
+    };
+    data["message"] = Value::String(format!("{ONBOARDED} {EMBED_STEPS}"));
+    data["embed"] = embed;
+    CommandResult::new(data).with_next_actions(vec![next_action(
+        "guide domain-connect",
+        "Learn about the component's advanced settings",
+    )])
 }
 
 /// A template that was not submitted. The message lists every issue with its
@@ -45,11 +73,16 @@ struct Refused {
     file: String,
     message: String,
     blocked: bool,
+    /// The template is in `file`. It is not when a dry run of `template
+    /// create` checked a template that it never wrote.
+    saved: bool,
 }
 
 impl Refused {
-    fn new(file: &str, result: &TemplateAssessment) -> Self {
-        let mut message = format!("{file} was not submitted: {}.", result.outcome);
+    fn new(file: &str, result: &TemplateAssessment, saved: bool) -> Self {
+        // A file that was never written is not named as if it were there.
+        let subject = if saved { file } else { "The template" };
+        let mut message = format!("{subject} was not submitted: {}.", result.outcome);
         for issue in &result.issues {
             message.push_str(&format!(
                 "\n  {} {}: {}",
@@ -66,6 +99,7 @@ impl Refused {
             file: file.to_owned(),
             message,
             blocked: result.outcome.as_str() == BLOCKED,
+            saved,
         }
     }
 }
@@ -92,16 +126,26 @@ impl DetailedError for Refused {
     }
 
     fn error_fix(&self) -> Option<Cow<'static, str>> {
-        Some(Cow::Borrowed(if self.blocked {
-            "Use a provider ID that is yours, or raise the template's version if you are \
-             changing a service you already submitted. If the provider ID is yours and still \
-             blocked, contact GoDaddy support."
-        } else {
-            "Fix the listed issues, then check the template again until the outcome is READY."
+        Some(Cow::Borrowed(match (self.blocked, self.saved) {
+            (true, _) => {
+                "Use a provider ID that is yours, or raise the template's version if you are \
+                 changing a service you already submitted. If the provider ID is yours and \
+                 still blocked, contact GoDaddy support."
+            }
+            (false, true) => {
+                "Fix the listed issues, then check the template again until the outcome is READY."
+            }
+            (false, false) => {
+                "Fix the listed issues in the values you gave, then run the command again."
+            }
         }))
     }
 
     fn error_next_actions(&self) -> Vec<NextAction> {
+        // There is no file to check again when the template was never written.
+        if !self.saved {
+            return Vec::new();
+        }
         vec![
             next_action(
                 "domain-connect template validate <file>",
@@ -112,8 +156,8 @@ impl DetailedError for Refused {
     }
 }
 
-fn refusal(file: &str, result: &TemplateAssessment) -> cli_engine::CliCoreError {
-    cli_engine::CliCoreError::with_detailed_error(Refused::new(file, result))
+fn refusal(file: &str, result: &TemplateAssessment, saved: bool) -> cli_engine::CliCoreError {
+    cli_engine::CliCoreError::with_detailed_error(Refused::new(file, result, saved))
 }
 
 /// A result that neither submitted nor refused the template cannot be trusted
@@ -136,17 +180,21 @@ fn unexpected_outcome(file: &str, result: &TemplateAssessment) -> cli_engine::Cl
 /// checks, so READY is its success; a real run succeeds on SUBMITTED. The
 /// outcome arrives as plain text and more values may be added later, so one
 /// this version does not know is an error instead of a guess either way.
-fn conclude(
+///
+/// `saved` says whether the template is in the file at `path`, which decides
+/// what a refusal tells the user to do next.
+pub(super) fn conclude(
     path: &Path,
     template: &Template,
     result: &TemplateAssessment,
     dry_run: bool,
+    saved: bool,
 ) -> cli_engine::Result<CommandResult> {
     let file = path.display().to_string();
     match (result.outcome.as_str(), dry_run) {
         (READY, true) => Ok(CommandResult::new(result_json(path, template, result)).with_dry_run()),
-        (SUBMITTED, false) => Ok(CommandResult::new(result_json(path, template, result))),
-        (BLOCKED | INVALID, _) => Err(refusal(&file, result)),
+        (SUBMITTED, false) => Ok(submitted(result_json(path, template, result), template)),
+        (BLOCKED | INVALID, _) => Err(refusal(&file, result, saved)),
         _ => Err(unexpected_outcome(&file, result)),
     }
 }
@@ -163,6 +211,16 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  request on the public Domain Connect templates repository (or updates the \
                  one you already have open). The output includes the pull request link, \
                  where you can follow the review.\n\
+                 \n\
+                 A submitted template is ready to use at GoDaddy. Other registrars each \
+                 onboard a template themselves, so work with them after the pull request \
+                 is merged.\n\
+                 \n\
+                 The output also includes the script and the component to add to your own \
+                 site, so customers can connect a domain from there. The component is \
+                 filled in from the template: its provider and service IDs, and one entry \
+                 in params for each variable. Run `gddy guide domain-connect` for the \
+                 component's other settings.\n\
                  \n\
                  A template that's INVALID or BLOCKED isn't submitted: the command lists \
                  the issues and exits with an error. Run `gddy domain-connect template \
@@ -192,7 +250,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
             } else {
                 submit(&client, &template).await?
             };
-            conclude(&path, &template, &result, dry_run)
+            // The template was read from a file, so it is always in one.
+            conclude(&path, &template, &result, dry_run, true)
         },
     )
 }
@@ -203,7 +262,7 @@ mod tests {
 
     use super::*;
 
-    fn result(value: serde_json::Value) -> TemplateAssessment {
+    fn result(value: Value) -> TemplateAssessment {
         serde_json::from_value(value).expect("result fixture")
     }
 
@@ -225,6 +284,7 @@ mod tests {
             template.as_object().expect("object"),
             &outcome(outcome_text),
             dry_run,
+            true,
         )
     }
 
@@ -241,6 +301,161 @@ mod tests {
                 code_of(&err),
                 "UNEXPECTED_ERROR",
                 "{text} dry_run={dry_run}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_submitted_template_says_what_to_do_next() {
+        let result = concluded("SUBMITTED", false).expect("submitted");
+
+        let message = result.data["message"].as_str().expect("message");
+        assert!(
+            message.contains("onboarded at GoDaddy and ready to use"),
+            "{message}"
+        );
+        assert!(
+            message.contains("After the pull request is merged"),
+            "{message}"
+        );
+        assert!(message.contains("other registrars"), "{message}");
+        assert!(
+            message.contains("add the script and the component to a page"),
+            "{message}"
+        );
+
+        let rendered = cli_engine::preview_human_view(&result.data, &submit_columns());
+        assert!(
+            rendered.contains(&format!("Message: {message}")),
+            "{rendered}"
+        );
+    }
+
+    #[test]
+    fn a_submitted_template_comes_with_the_html_to_embed_it() {
+        let template = json!({
+            "providerId": "acme.com",
+            "serviceId": "site",
+            "records": [{ "type": "A", "host": "@", "pointsTo": "%ip%", "ttl": 3600 }]
+        });
+        let result = conclude(
+            Path::new("acme.com.site.json"),
+            template.as_object().expect("object"),
+            &outcome("SUBMITTED"),
+            false,
+            true,
+        )
+        .expect("submitted");
+
+        let script = result.data["embed"]["script"].as_str().expect("script");
+        assert!(script.starts_with("<script src=\"https://"), "{script}");
+        assert!(
+            script.ends_with("/gd-domain-connect.js\"></script>"),
+            "{script}"
+        );
+        assert_eq!(
+            result.data["embed"]["component"],
+            "<gd-domain-connect\n  \
+             domain=\"your custom domain to connect\"\n  \
+             provider-id=\"acme.com\"\n  \
+             service-id=\"site\"\n  \
+             params='{\"ip\":\"%ip%\"}'>\n\
+             </gd-domain-connect>"
+        );
+
+        // The view shows both pieces whole, each under its own label.
+        let rendered = cli_engine::preview_human_view(&result.data, &submit_columns());
+        assert!(
+            rendered.contains(&format!("Embed:\n  Script: {script}\n")),
+            "{rendered}"
+        );
+        assert!(
+            rendered.contains(
+                "  Component: <gd-domain-connect\n    \
+                 domain=\"your custom domain to connect\"\n    \
+                 provider-id=\"acme.com\"\n    \
+                 service-id=\"site\"\n    \
+                 params='{\"ip\":\"%ip%\"}'>\n  \
+                 </gd-domain-connect>\n"
+            ),
+            "{rendered}"
+        );
+
+        // The last thing said points at the guide for everything else.
+        let actions = &result.metadata.next_actions;
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0].command, "gddy guide domain-connect");
+        assert!(
+            actions[0].description.contains("advanced settings"),
+            "{}",
+            actions[0].description
+        );
+        assert!(actions[0].params.is_empty(), "{:?}", actions[0].params);
+    }
+
+    #[test]
+    fn the_guide_the_next_action_names_covers_the_component() {
+        let guide = include_str!("../guides/domain-connect.md");
+        assert!(guide.contains("## Embed the template"), "{guide}");
+        // The guide shows the same script the command prints.
+        let result = concluded("SUBMITTED", false).expect("submitted");
+        let script = result.data["embed"]["script"].as_str().expect("script");
+        assert!(guide.contains(script), "{script}");
+    }
+
+    #[test]
+    fn a_template_without_its_ids_is_reported_without_html_to_embed() {
+        let result = conclude(
+            Path::new("t.json"),
+            &Template::new(),
+            &outcome("SUBMITTED"),
+            false,
+            true,
+        )
+        .expect("submitted");
+
+        assert_eq!(result.data["message"], ONBOARDED);
+        assert!(result.data.get("embed").is_none(), "{}", result.data);
+        assert!(result.metadata.next_actions.is_empty());
+        let rendered = cli_engine::preview_human_view(&result.data, &submit_columns());
+        assert!(!rendered.contains("Embed"), "{rendered}");
+    }
+
+    #[test]
+    fn a_dry_run_submits_nothing_so_it_carries_no_message_and_no_html() {
+        let result = concluded("READY", true).expect("ready");
+
+        assert!(result.metadata.dry_run);
+        assert!(result.data.get("message").is_none(), "{}", result.data);
+        assert!(result.data.get("embed").is_none(), "{}", result.data);
+        assert!(result.metadata.next_actions.is_empty());
+        let rendered = cli_engine::preview_human_view(&result.data, &submit_columns());
+        assert!(!rendered.contains("Message"), "{rendered}");
+        assert!(!rendered.contains("Embed"), "{rendered}");
+    }
+
+    #[test]
+    fn every_submit_view_column_is_a_field_of_a_submitted_result() {
+        let submitted = result(json!({
+            "action": "SUBMIT", "outcome": "SUBMITTED", "operation": "ADD", "issues": [],
+            "pullRequest": { "number": 1, "url": "https://example.test/1", "state": "OPEN" }
+        }));
+        let template = json!({ "providerId": "acme.com", "serviceId": "svc" });
+        let data = conclude(
+            Path::new("t.json"),
+            template.as_object().expect("object"),
+            &submitted,
+            false,
+            true,
+        )
+        .expect("submitted")
+        .data;
+
+        for column in submit_columns() {
+            assert!(
+                data.get(&column.field).is_some(),
+                "{} is not in the result",
+                column.field
             );
         }
     }
@@ -290,7 +505,7 @@ mod tests {
             ]
         }));
 
-        let err = refusal("acme.com.email.json", &invalid);
+        let err = refusal("acme.com.email.json", &invalid, true);
 
         let message = err.to_string();
         assert!(
@@ -333,7 +548,7 @@ mod tests {
                          "message": "version 1 is not greater than 1", "field": "version" }]
         }));
 
-        let fix = fix_of(&refusal("t.json", &blocked));
+        let fix = fix_of(&refusal("t.json", &blocked, true));
 
         assert!(fix.contains("raise the template's version"), "{fix}");
         assert!(fix.contains("GoDaddy support"), "{fix}");
