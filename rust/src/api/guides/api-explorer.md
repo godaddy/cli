@@ -24,35 +24,43 @@ The following terms and concepts are relevant to browsing and calling the GoDadd
 
 ## Find an operation
 
-If you don't already know the operation you want, start broad and narrow down. List every API domain in the catalog, with the number of operations each one has:
+If you don't already know the operation you want, start broad and narrow down. The operation list shows every operation's ID, HTTP method, path, and summary.
 
-```
-gddy api domain list
-```
+1. List every API domain in the catalog, with the number of operations each one has:
 
-Pick a domain and list its operations. The output shows every operation's ID, HTTP method, path, and summary:
+   ```
+   gddy api domain list
+   ```
 
-```
-gddy api operation list --domain domains
-```
+2. List the operations in the domain you picked:
 
-If you have an idea of what you want (a keyword, a resource name, part of a path), skip straight to a full-text search across every domain:
+   ```
+   gddy api operation list --domain domains
+   ```
 
-```
-gddy api search "dns record"
-```
+## Search for an operation
+
+If you have an idea of what you want, like a keyword, a resource name, or part of a path, you can search every domain instead of browsing.
+
+- Run `search` with your keywords:
+
+  ```
+  gddy api search "dns record"
+  ```
 
 Search matches against operation IDs, paths, summaries, and descriptions, and returns the same kind of result rows `operation list` does.
 
 ## Inspect an operation
 
-After you have an operation in mind, get its full detail with:
+After you have an operation in mind, you can get its full detail. You can pass the operation's ID (for example `createOrder`), a path, or a path fragment (for example `/v1/commerce/orders` or `/orders`).
 
-```
-gddy api operation get <operationId>
-```
+- Run `operation get` with the operation:
 
-You can pass either the operation's ID (for example `createOrder`), a path, or a path fragment (for example `/v1/commerce/orders` or `/orders`). The output shows the HTTP method, path, and summary. It also shows every parameter, every possible response, and the OAuth scopes the operation requires. A request body, if there is one, shows as a parameter named `body`.
+  ```
+  gddy api operation get <operationId>
+  ```
+
+The output shows the HTTP method, path, and summary. It also shows every parameter, every possible response, and the OAuth scopes the operation requires. A request body, if there is one, shows as a parameter named `body`.
 
 If your query matches more than one operation, `get` reports an error listing the candidates. This happens with a path shared by several HTTP methods, or a fuzzy search hitting several unrelated endpoints. Be more specific, or add `--method`:
 
@@ -68,41 +76,53 @@ When an operation has a lot of parameters or responses, `operation get` shows on
 
 ## List parameters and responses in full
 
-To list every parameter or response on an operation directly, rather than through the summary embedded in `operation get`:
+Use these commands to see every parameter or response on an operation directly, rather than through the summary embedded in `operation get`. Both list commands support the standard `--limit` and `--offset` flags if there are more rows than fit on one page.
 
-```
-gddy api parameter list --operation <operationId>
-gddy api response list --operation <operationId>
-```
+1. List every parameter or response for the operation:
 
-Both support the standard `--limit` and `--offset` flags if there are more rows than fit on one page. To see one parameter or response's full detail on its own:
+   ```
+   gddy api parameter list --operation <operationId>
+   gddy api response list --operation <operationId>
+   ```
 
-```
-gddy api parameter get <name> --operation <operationId>
-gddy api response get <status> --operation <operationId>
-```
+2. Get one parameter or response's full detail on its own:
+
+   ```
+   gddy api parameter get <name> --operation <operationId>
+   gddy api response get <status> --operation <operationId>
+   ```
 
 A parameter named `body` always refers to the operation's request body, if it has one.
 
 ## Look up a schema
 
-Schemas (the shape of a request body, a parameter's value, or a response) can contain nested objects and a lot of detail. The parameter and response tables only show a short preview of each one. To see one in full:
+Schemas (the shape of a request body, a parameter's value, or a response) can contain nested objects and a lot of detail. The parameter and response tables only show a short preview of each one.
 
-```
-gddy api schema get <id>
-```
+- Run `schema get` with the schema's ID to see it in full:
+
+  ```
+  gddy api schema get <id>
+  ```
 
 An `id` is one of two things. It's either a shared component name shown as-is in a Schema ID column (for example `Business`), or a longer, dotted id scoped to one operation (for example `createOrder.responses.200.schema`). The dotted form is for a schema that isn't a reusable named component. Either way, copy the id straight from wherever you saw it: a Schema ID column, or a parameter or response's own detail view. You never need to construct one by hand. `schema get` always shows the complete structure. It's the last stop in this drill-down chain.
 
 ## Make a call
 
-After you know what an operation needs, call it:
+After you know what an operation needs, you can call it. `<path>` is the operation's actual request path, with real values, not the templated `{placeholders}` shown by `operation get`. For example, use `/v1/domains/example.com`, not `/v1/domains/{domain}`. The CLI resolves the required OAuth scopes from the catalog automatically and merges them with any you add with `--scope`.
 
-```
-gddy api call <path> --method <method>
-```
+Before you run anything that changes data, preview it with the global `--dry-run` flag. It short-circuits before sending the request for any method that mutates state. A plain `GET` or `HEAD` still runs for real under `--dry-run`, since there's nothing unsafe to preview there, so skip step 1 for those.
 
-`<path>` is the operation's actual request path, with real values, not the templated `{placeholders}` shown by `operation get`. For example, use `/v1/domains/example.com`, not `/v1/domains/{domain}`. The CLI resolves the required OAuth scopes from the catalog automatically and merges them with any you add with `--scope`.
+1. Preview the call:
+
+   ```
+   gddy api call <path> --method <method> --dry-run
+   ```
+
+2. Make the call:
+
+   ```
+   gddy api call <path> --method <method>
+   ```
 
 Supply a request body one of three ways:
 
@@ -113,8 +133,6 @@ gddy api call <path> --method POST --file body.json
 ```
 
 Combine `--field` with `--body` or `--file` to override or add individual fields on top. Add extra headers with `--header 'Key: Value'` (repeatable), and see response headers alongside the body with `--include`.
-
-Before running anything that changes data, preview it with the global `--dry-run` flag. It short-circuits before sending the request for any method that mutates state. A plain `GET` or `HEAD` still runs for real under `--dry-run`, since there's nothing unsafe to preview there.
 
 ## Make a GraphQL call
 
