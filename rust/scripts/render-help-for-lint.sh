@@ -36,12 +36,16 @@ globals="$("$bin" tree --help | grep -oE -e '--[a-z][a-z-]*' | sort -u)"
 
 # Every command path in the tree, without the leading "gddy". Skip the commands that come from the
 # cli-engine library (help, search, guide, tree, completion and config). Their text isn't written in this repo.
-paths="$("$bin" tree | jq -r '.. | objects | select(.path? and .path != "gddy") | .path | sub("^gddy "; "")' | sort -u | grep -Ev '^(help|search|guide|tree|completion|config)( |$)')"
+# The root command (the path "gddy") is written as gddy.md, and the others as <path>.md.
+paths="$("$bin" tree | jq -r '.. | objects | select(.path?) | .path | sub("^gddy ?"; "")' | sort -u | grep -Ev '^(help|search|guide|tree|completion|config)( |$)')"
 
 count=0
 while IFS= read -r path; do
-  [ -n "$path" ] || continue
-  file="$out_dir/${path// /-}.md"
+  if [ -z "$path" ]; then
+    file="$out_dir/gddy.md"
+  else
+    file="$out_dir/${path// /-}.md"
+  fi
   # shellcheck disable=SC2086
   "$bin" $path --help | tr -d '\r' | awk -v globals="$globals" '
     BEGIN {
@@ -55,6 +59,10 @@ while IFS= read -r path; do
       if (para != "") { print para; print ""; para = "" }
     }
     section == "description" && /^Usage:/ { flush(); section = "usage"; next }
+    # The root help lists the commands under category headers ("  Admin:"). The help of each command is
+    # linted in its own file, so stop at the first header.
+    section == "description" && /^  [A-Z][A-Za-z ]*:$/ { flush(); section = "groups"; next }
+    section == "groups" { next }
     section == "description" {
       if ($0 ~ /^[[:space:]]*$/) flush(); else para = (para == "" ? $0 : para " " $0)
       next
@@ -74,6 +82,8 @@ while IFS= read -r path; do
     }
     skip { next }
     /^[[:space:]]*$/ { flush(); next }
+    # A list item, such as a possible value, is its own paragraph, so its marker stays at the line start.
+    /^[[:space:]]*- / { flush(); line = $0; sub(/^[[:space:]]+/, "", line); para = line; next }
     /^[[:space:]]*\[(default|possible values)/ { next }
     /^[[:space:]]*e\.g\./ { next }
     /^[[:space:]]*Output fields:/ { table = 1; next }
