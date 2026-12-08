@@ -57,7 +57,7 @@ enum InputFormat {
 
 #[derive(Debug, Clone, clap::Args)]
 struct ImportArgs {
-    /// Domain to import the records into (e.g. example.com).
+    /// Domain to import the records into (like example.com).
     #[arg(value_name = "DOMAIN", value_parser = crate::idn::parse_name_arg)]
     domain: String,
 

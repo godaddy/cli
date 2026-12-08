@@ -40,7 +40,7 @@ struct TransferLockToggle {
 
 #[derive(Debug, Clone, clap::Args)]
 struct TransferLockSetArgs {
-    /// Domain to update (e.g. example.com).
+    /// Domain to update (like example.com).
     #[arg(value_name = "DOMAIN")]
     domain: String,
 

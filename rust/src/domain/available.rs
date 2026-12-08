@@ -109,7 +109,7 @@ fn shared_currency(prices: &[types::TermPrice]) -> Option<String> {
 
 #[derive(Debug, Clone, clap::Args)]
 struct AvailableArgs {
-    /// Domain name to check (e.g. example.com).
+    /// Domain name to check (like example.com).
     #[arg(value_name = "DOMAIN")]
     domain: String,
 

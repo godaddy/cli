@@ -223,7 +223,7 @@ fn agreement_types_and_titles(agreements: &[types::Agreement]) -> (Vec<String>, 
 
 #[derive(Debug, Clone, clap::Args)]
 struct QuoteArgs {
-    /// Domain to quote, e.g. example.com.
+    /// Domain to quote, like example.com.
     #[arg(value_name = "DOMAIN")]
     domain: String,
 

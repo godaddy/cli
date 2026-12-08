@@ -13,7 +13,7 @@ use crate::scopes::DOMAINS_READ;
 
 #[derive(Debug, Clone, clap::Args)]
 struct GetArgs {
-    /// Domain to look up (must be in your account), e.g. example.com.
+    /// Domain to look up (must be in your account), like example.com.
     #[arg(value_name = "DOMAIN")]
     domain: String,
 

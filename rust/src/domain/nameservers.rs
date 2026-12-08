@@ -24,7 +24,7 @@ output_schema!(NameserversResult {
 
 #[derive(Debug, Clone, clap::Args)]
 struct NameserversSetArgs {
-    /// Domain whose nameservers to replace (e.g. example.com).
+    /// Domain whose nameservers to replace (like example.com).
     #[arg(value_name = "DOMAIN")]
     domain: String,
 

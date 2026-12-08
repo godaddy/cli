@@ -27,7 +27,7 @@ enum ExportFormat {
 
 #[derive(Debug, Clone, clap::Args)]
 struct ExportArgs {
-    /// Domain whose records to export (e.g. example.com).
+    /// Domain whose records to export (like example.com).
     #[arg(value_name = "DOMAIN", value_parser = crate::idn::parse_name_arg)]
     domain: String,
 

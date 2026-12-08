@@ -201,7 +201,7 @@ pub(crate) const CONDITIONALLY_REQUIRED_FLAGS: &[(&str, &str)] = &[
 /// the repeatable `--data`, plus the optional record fields.
 #[derive(Debug, Clone, clap::Args)]
 pub(super) struct RecordWriteArgs {
-    /// Domain whose records to modify (e.g. example.com).
+    /// Domain whose records to modify (like example.com).
     #[arg(value_name = "DOMAIN", value_parser = crate::idn::parse_name_arg)]
     pub(super) domain: String,
 
