@@ -69,7 +69,7 @@ fn load_action_schema(name: &str) -> Option<Value> {
 
 #[derive(Debug, Clone, clap::Args)]
 struct DescribeArgs {
-    /// Name of the action to describe (e.g. location.address.verify).
+    /// Name of the action to describe (like location.address.verify).
     #[arg(value_name = "ACTION")]
     action: String,
 }

@@ -61,7 +61,7 @@ pub(super) fn list_command() -> RuntimeCommandSpec {
 
 #[derive(Debug, Clone, clap::Args)]
 struct ResponseGetArgs {
-    /// HTTP status code (e.g. 200).
+    /// HTTP status code (like 200).
     #[arg(value_name = "STATUS")]
     status: String,
 

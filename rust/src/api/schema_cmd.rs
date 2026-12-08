@@ -8,7 +8,7 @@ use super::summary::{find_parameter_schema, to_json};
 
 #[derive(Debug, Clone, clap::Args)]
 struct SchemaGetArgs {
-    /// Schema id — a component name, or a dotted path from a truncated preview.
+    /// Schema id: a component name, or a dotted path from a truncated preview.
     #[arg(value_name = "ID")]
     id: String,
 }

@@ -141,7 +141,7 @@ pub(super) fn list_command() -> RuntimeCommandSpec {
 
 #[derive(Debug, Clone, clap::Args)]
 struct OperationGetArgs {
-    /// Operation ID (e.g. createOrder) or path fragment (like /v1/commerce/orders).
+    /// Operation ID (like createOrder) or path fragment (like /v1/commerce/orders).
     #[arg(value_name = "OPERATION")]
     operation: String,
 
