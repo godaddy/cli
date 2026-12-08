@@ -129,7 +129,7 @@ pub fn module() -> Module {
             GroupSpec::new("env", "Manage active GoDaddy environment")
                 .with_alias("envs")
                 .with_long(
-                    "Control which GoDaddy environment (e.g. prod, ote) all commands talk to.\n\
+                    "Control which GoDaddy environment (like prod, ote) all commands talk to.\n\
                      The active environment determines the API endpoints used for \
                      every request.\n\
                      Use `gddy env set` to switch environments; the selection is \
@@ -141,7 +141,7 @@ pub fn module() -> Module {
                 .with_long(
                     "Lists the environments the CLI can target: the built-in prod \
                          and ote, plus any defined in a local environments.toml. \
-                         The currently active environment is marked `active: true`.",
+                         The active environment is marked `active: true`.",
                 )
                 .with_system("env")
                 .with_tier(Tier::Read)
@@ -166,7 +166,7 @@ pub fn module() -> Module {
         .with_command(RuntimeCommandSpec::new(
             CommandSpec::new("get", "Get the active environment")
                 .with_long(
-                    "Prints the name and API base URL of the currently active \
+                    "Prints the name and API base URL of the active \
                          environment.\n\
                          If no environment has been set with `gddy env set`, \
                          the default environment is used.",

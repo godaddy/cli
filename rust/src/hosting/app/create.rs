@@ -61,13 +61,13 @@ const NODEJS_HELP: &str = "\n\nA Node.js app is hosted on a Web Hosting plan or 
      needs a plan attached before it goes live. An AIRO app has no plan to attach.";
 
 const MHWP_HELP: &str = "\n\nMHWP creates a WordPress site and needs an Airo App Builder \
-     subscription. The site starts behind a placeholder page, and its WordPress title is \
-     not set from --name. It is hosted in the US. Log in to WordPress admin from Airo App \
+     subscription. The site starts behind a placeholder page, and its WordPress title isn't \
+     set from --name. It's hosted in the US. Log in to WordPress admin from Airo App \
      Builder. Take the site live with `hosting app publish` (needs a plan with a free \
      published-site slot) and back behind the placeholder with `hosting app unpublish`. \
      For MHWP apps, these commands work: `hosting app get`, `status`, `update`, \
      `delete`, `publish`, `unpublish` and `hosting runtime get`. Deployments, restarts, \
-     source imports, secrets, logs, custom domains and plan attachment are not available \
+     source imports, secrets, logs, custom domains and plan attachment aren't available \
      for WordPress sites.";
 
 pub(super) fn command() -> RuntimeCommandSpec {
@@ -601,9 +601,12 @@ mod tests {
         );
         assert!(help.contains("Airo App Builder subscription"), "{help}");
         assert!(help.contains("hosting runtime get"), "{help}");
-        assert!(help.contains("not available for WordPress sites"), "{help}");
         assert!(
-            !help.contains("not available for WordPress sites yet"),
+            help.contains("aren't available for WordPress sites"),
+            "{help}"
+        );
+        assert!(
+            !help.contains("aren't available for WordPress sites yet"),
             "{help}"
         );
         assert!(help.contains("possible values: NODEJS, MHWP"), "{help}");

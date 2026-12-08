@@ -24,7 +24,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_long(
                 "Poll the status of a source import started with `hosting source upload` or \
                  `hosting source github`. Keep polling until status is COMPLETED or FAILED. \
-                 Once COMPLETED, publish with `hosting deployment publish`. An app on a Web \
+                 After COMPLETED, publish with `hosting deployment publish`. An app on a Web \
                  Hosting plan needs that plan attached first; check with `hosting subscription \
                  get`. An app on Airo App Builder has no plan to attach. `hosting app get` shows \
                  which one an app is on as `hostingProduct`.",

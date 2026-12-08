@@ -118,7 +118,7 @@ impl DomainForm {
 /// preference, then Unicode.
 #[derive(Debug, Clone, Copy, Default, clap::Args)]
 pub(crate) struct DomainFormArgs {
-    /// Show domain names in their ASCII (punycode) form, e.g. xn--mnchen-3ya.de, instead of
+    /// Show domain names in their ASCII (punycode) form, like xn--mnchen-3ya.de, instead of
     /// Unicode. Use `--punycode=false` to override a saved preference.
     #[arg(
         long,

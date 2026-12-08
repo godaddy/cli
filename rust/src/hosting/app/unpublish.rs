@@ -11,9 +11,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 "Take an MHWP (WordPress) application back behind a placeholder page. The site \
                  and its content stay in place; only visitors stop seeing it. Returns \
                  immediately with an operation ID; poll `hosting operation get` until status is \
-                 COMPLETED or FAILED. A site that is already offline is accepted and nothing \
+                 COMPLETED or FAILED. A site that's already offline is accepted and nothing \
                  changes. Use `hosting app publish` to take it live again. Node.js apps have no \
-                 placeholder page, so they cannot be unpublished.",
+                 placeholder page, so they can't be unpublished.",
             )
             .with_system("hosting")
             .with_tier(Tier::Mutate)
