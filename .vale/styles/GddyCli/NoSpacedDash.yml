@@ -1,0 +1,14 @@
+# A hyphen or en dash with a space on each side is an em dash in disguise. GddyCli.NoEmDash bans the
+# em dash because it is overused and leaves the reader to guess how the two parts relate, so swapping
+# the character would keep the problem. In a list, write "term: description". In a sentence, use a
+# colon, comma, period or parentheses. A hyphen inside a word, a range such as 1–10, and a list
+# marker at the start of a line aren't flagged, because the pattern needs text before the dash.
+# The rule reads the raw text, because Vale drops inline code from sentence text, and the common
+# case is a command followed by a dash: `gddy dns list` - list records. The items under 'raw' are
+# joined into one pattern, so this is one alternation.
+extends: existence
+message: "Replace the spaced dash. It is an em dash in disguise. In a list, write 'term: description'. In a sentence, use a colon, comma, period or parentheses."
+level: error
+scope: raw
+raw:
+  - '\S [-–] \S'
