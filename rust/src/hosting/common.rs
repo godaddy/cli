@@ -1,5 +1,5 @@
 use clap::ValueEnum;
-use cli_engine::{CliCoreError, CommandContext};
+use cli_engine::{CliCoreError, CommandContext, FlagPolicy, Stage};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -12,6 +12,34 @@ output_schema!(HostingAppSummary {
     "id": "string";
     "name": "string";
     "status": "string";
+});
+
+output_schema!(HostingServerSummary {
+    "id": "string";
+    "name": "string", optional;
+    "os": "string", optional;
+    "controlPanel": "string", optional;
+    "createdAt": "string", optional;
+    "expiresAt": "string", optional;
+});
+
+output_schema!(HostingServer {
+    "id": "string";
+    "name": "string";
+    "status": "string";
+    "imageName": "string", optional;
+    "plan": "string", optional;
+    "primaryIpAddress": "string", optional;
+    "createdAt": "string", optional;
+});
+
+output_schema!(HostingServerOperation {
+    "operationId": "string";
+    "type": "string";
+    "status": "string";
+    "error": "object", optional;
+    "createdAt": "string", optional;
+    "completedAt": "string", optional;
 });
 
 output_schema!(HostingDeploymentSummary {
@@ -159,6 +187,14 @@ pub fn client_err_with_fix(e: ClientError, fix: impl Into<String>) -> CliCoreErr
         }
         other => GddyError::from(other).into_cli_error(),
     }
+}
+
+/// [`client_err`], except that a `404` points at `hosting vps list`.
+pub fn server_client_err(e: ClientError) -> CliCoreError {
+    if matches!(e, ClientError::Http { status: 404, .. }) {
+        return client_err_with_fix(e, "Use: gddy hosting vps list");
+    }
+    client_err(e)
 }
 
 /// [`client_err`], except that a `503` on a WordPress write says to retry.
@@ -379,6 +415,32 @@ pub const HOSTING_GUIDE: &str = include_str!("guides/hosting.md");
 pub const NODEJS_GUIDE: &str = include_str!("guides/hosting-nodejs.md");
 /// Markdown for `gddy guide hosting-wordpress`.
 pub const WORDPRESS_GUIDE: &str = include_str!("guides/hosting-wordpress.md");
+/// Markdown for `gddy guide hosting-vps`.
+pub const VPS_GUIDE: &str = include_str!("guides/hosting-vps.md");
+
+/// Section of the `hosting` index that introduces the VPS commands.
+const VPS_INDEX_SECTION: &str = include_str!("guides/hosting-vps-index.md");
+
+/// The `hosting` index, with the VPS section added when the VPS commands are on.
+// TODO(VPS4-6814): remove once VPS is out of `experimental`.
+// Then fold hosting-vps-index.md into hosting.md and delete the extra file.
+pub fn hosting_guide(vps: bool) -> String {
+    if !vps {
+        return HOSTING_GUIDE.to_string();
+    }
+    HOSTING_GUIDE.replace(
+        "## Commands for any product",
+        &format!("{VPS_INDEX_SECTION}## Commands for any product"),
+    )
+}
+
+/// Feature flag key for the virtual private server commands. They stay
+/// Experimental until the servers API is served.
+pub const VPS_FLAG: &str = "hosting-vps";
+
+pub fn vps_enabled(policy: &FlagPolicy) -> bool {
+    policy.visible(Some(VPS_FLAG), Stage::Experimental)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum HostingProduct {
@@ -428,16 +490,13 @@ pub fn next_page_token(response: &Value) -> Option<String> {
     None
 }
 
+/// Returns the percent-decoded value of `param`; the generated client encodes it again.
+/// A literal `+` stays a plus (query-string `+`-as-space is not applied).
 fn extract_query_param(url: &str, param: &str) -> Option<String> {
-    let query = url.split_once('?')?.1;
-    for pair in query.split('&') {
-        if let Some((k, v)) = pair.split_once('=')
-            && k == param
-        {
-            return Some(v.to_owned());
-        }
-    }
-    None
+    let query = url.split_once('?')?.1.replace('+', "%2B");
+    url::form_urlencoded::parse(query.as_bytes())
+        .find(|(k, _)| k == param)
+        .map(|(_, v)| v.into_owned())
 }
 
 #[cfg(test)]
@@ -576,6 +635,20 @@ mod tests {
             ]
         });
         assert_eq!(next_page_token(&response).as_deref(), Some("tok-2"));
+    }
+
+    #[test]
+    fn next_page_token_decodes_the_token_once() {
+        let response = json!({
+            "links": [{ "rel": "next", "href": "/v1/hosting/servers?pageToken=a%2Bb%3D&pageSize=5" }]
+        });
+        assert_eq!(next_page_token(&response).as_deref(), Some("a+b="));
+    }
+
+    #[test]
+    fn next_page_token_keeps_a_literal_plus() {
+        let response = json!({ "links": [{ "rel": "next", "href": "/x?pageToken=a+b" }] });
+        assert_eq!(next_page_token(&response).as_deref(), Some("a+b"));
     }
 
     #[test]

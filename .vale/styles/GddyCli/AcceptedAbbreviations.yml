@@ -1,7 +1,7 @@
 # Replaces non-preferred terms with the standard one, for example blocklist for blacklist and use for utilize.
 # One term for each idea keeps the guides consistent.
 extends: substitution
-message: "Use '%s' instead of '%s'."
+message: "Use '%s' instead of '%s'. One term for each idea keeps the guides consistent."
 level: error
 ignorecase: true
 # Re-case the replacement when the match starts a sentence ("Prior to" becomes "Before").

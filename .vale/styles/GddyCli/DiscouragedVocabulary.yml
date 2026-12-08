@@ -1,9 +1,9 @@
-# Words to avoid in guides. Warning level until the guides are cleaned up.
+# Words to avoid in guides.
 # These words are vague or depend on layout. 'Above' and 'below' point at text the reader may not see,
 # 'currently' dates the page, and 'please' adds length to an instruction.
 extends: existence
-message: "Avoid '%s'. Use a plain alternative."
-level: warning
+message: "Avoid '%s'. It is vague, depends on the page layout, or goes stale. Name the thing you mean, or use a plainer word."
+level: error
 scope: sentence
 ignorecase: true
 tokens:

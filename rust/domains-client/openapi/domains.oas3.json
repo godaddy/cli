@@ -1242,7 +1242,7 @@
             "type": "string"
           },
           "fees": {
-            "description": "Fees charged at the time of purchase, in addition to the registration price. For PREMIUM domains, includes ONE_TIME_PREMIUM_DOMAIN_PURCHASE.\n",
+            "description": "Premium domain fees charged at the time of purchase, in addition to the registration price. Present only for premium (aftermarket) domains. Does not include the ICANN fee or taxes, which are not itemized in this response.\n",
             "items": {
               "$ref": "#/components/schemas/Fee"
             },
@@ -1273,7 +1273,7 @@
                 "$ref": "#/components/schemas/simple-money"
               },
               {
-                "description": "The locked registration price for the quoted period. Total amount charged on execute is this price plus any fees.\n"
+                "description": "The locked registration price for the quoted period, excluding taxes and fees. The amount charged on execute is this price plus any premium fees on this quote, any ICANN fee, and any applicable tax. The quote does not itemize the ICANN fee or tax.\n"
               }
             ]
           },
@@ -1335,7 +1335,7 @@
       "Fee": {
         "$id": "https://godaddy.com/schemas/domains/domain-lifecycle/fee.v3",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "Fees charged at the time of purchase, separate from the registration price. The type identifies the nature of the charge.\n",
+        "description": "A premium domain fee charged at the time of purchase, separate from the registration price. Does not include the ICANN fee or taxes. The type identifies the nature of the charge.\n",
         "properties": {
           "fee": {
             "allOf": [
@@ -1365,7 +1365,7 @@
       "FeeType": {
         "$id": "https://godaddy.com/schemas/domains/domain-lifecycle/fee-type.v3",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The type of a fee charged at the time of purchase. ONE_TIME_PREMIUM_DOMAIN_PURCHASE — one-time acquisition cost charged by the aftermarket marketplace when purchasing a premium domain.\n",
+        "description": "The type of a premium domain fee charged at the time of purchase. ONE_TIME_PREMIUM_DOMAIN_PURCHASE — one-time acquisition cost charged by the aftermarket marketplace when purchasing a premium domain.\n",
         "title": "Fee Type",
         "type": "string"
       },
@@ -1518,7 +1518,7 @@
             ]
           },
           "fees": {
-            "description": "Fees charged at the time of purchase, in addition to the registration price. Present when purchase fees were incurred. Same fees as RegistrationQuote.fees (the selected term's TermPrice.fees) from the preceding quote.\n",
+            "description": "Premium domain fees charged at the time of purchase, in addition to the registration price. Present only for premium (aftermarket) domains. Does not include the ICANN fee or taxes, which are not itemized in this response. Same fees as RegistrationQuote.fees (the selected term's TermPrice.fees) from the preceding quote.\n",
             "items": {
               "$ref": "#/components/schemas/Fee"
             },
@@ -1564,7 +1564,7 @@
                 "$ref": "#/components/schemas/simple-money"
               },
               {
-                "description": "The locked registration price for the quoted period. Held for the duration of the quoteToken's TTL. Total amount charged on execute is this price plus any fees on this registration.\n",
+                "description": "The locked registration price for the quoted period, excluding taxes and fees. Held for the duration of the quoteToken's TTL. The amount charged on execute is this price plus any premium fees on this registration, any ICANN fee, and any applicable tax. This response does not itemize the ICANN fee or tax.\n",
                 "readOnly": true
               }
             ]
@@ -2034,10 +2034,10 @@
       "TermPrice": {
         "$id": "https://godaddy.com/schemas/domains/domain-lifecycle/term-price.v3",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "Pricing for one registration term, including sale and list prices for the full term and optional renewal and first-term breakdowns.  A term is self-contained: the full cost of choosing it is price plus all fees listed here.\n",
+        "description": "Pricing for one registration term, including sale and list prices for the full term and optional renewal and first-term breakdowns. Registration prices exclude taxes and fees. The amount charged at purchase also includes any ICANN fee and applicable tax, which this object doesn't list.\n",
         "properties": {
           "fees": {
-            "description": "Fees charged at the time of purchase for this term, in addition to price. Present when the domain incurs purchase fees beyond the base registration cost. The full cost of choosing this term is price plus these fees.\n",
+            "description": "Premium domain fees charged at the time of purchase for this term, in addition to price. Present for premium (aftermarket) domains. Does not include the ICANN fee or taxes, which are charged separately at checkout.\n",
             "items": {
               "$ref": "#/components/schemas/Fee"
             },
@@ -2050,7 +2050,7 @@
                 "$ref": "#/components/schemas/simple-money"
               },
               {
-                "description": "Discounted price of only the first term unit within this multi-unit period. Typically omitted when period is 1 (where it equals price). Present when a first-term-only promotion applies to a multi-unit period.\n",
+                "description": "Discounted price of only the first term unit within this multi-unit period. Typically omitted when period is 1 (where it equals price). Present when a first-term-only promotion applies to a multi-unit period. Excludes taxes and the ICANN fee.\n",
                 "example": {
                   "currencyCode": "USD",
                   "value": 1199
@@ -2071,7 +2071,7 @@
                 "$ref": "#/components/schemas/simple-money"
               },
               {
-                "description": "The price for the full term covered by this price block — the current registration price for `period` units of term. Discounts or promotions may be reflected in this price.\n"
+                "description": "The price for the full term covered by this price block — the current registration price for `period` units of term. Discounts or promotions may be reflected in this price. Excludes taxes and the ICANN fee.\n"
               }
             ]
           },
@@ -2086,7 +2086,7 @@
                 "$ref": "#/components/schemas/simple-money"
               },
               {
-                "description": "Sale price that will apply when the domain renews, for the same term and period. Not a guarantee.\n"
+                "description": "Sale price that will apply when the domain renews, for the same term and period. Not a guarantee. Excludes taxes and the ICANN fee.\n"
               }
             ]
           },
@@ -2368,8 +2368,8 @@
               "domains.dns:update": "Create, update, and delete DNS zone records.\n",
               "domains.domain:create": "Register domains. Requires a prior quoteToken.\n",
               "domains.domain:read": "Read domain records, availability, suggestions, quotes, operations, and forwarding.\n",
-              "domains.domain:update": "Update domain-level properties such as auto-renew, transfer-lock settings, and renewing owned domains. Requires a prior quoteToken for renewal. This scope covers mutations to the domain resource itself; use resource-specific scopes for nameservers (domains.nameserver:update), DNS records (domains.dns:update), and forwarding (domains.forwarding:update).\n",
-              "domains.forwarding:update": "Create, replace, and delete forwarding for a domain and its subdomains. Setting allowNameserverChange=true, which moves the domain to GoDaddy nameservers, also requires domains.nameserver:update.\n",
+              "domains.domain:update": "Update domain-level properties such as auto-renew, transfer-lock settings, and renewing owned domains. Requires a prior quoteToken for renewal. This scope covers mutations to the domain resource itself; use resource-specific scopes for nameservers (domains.nameserver:update), DNS records (domains.dns:update), and forwarding (domains.forward:update).\n",
+              "domains.forward:update": "Create, replace, and delete forwarding for a domain and its subdomains. Setting allowNameserverChange=true, which moves the domain to GoDaddy nameservers, also requires domains.nameserver:update.\n",
               "domains.nameserver:update": "Manage authoritative nameservers for a domain, including setting custom  nameservers and resetting to registry defaults. Also required to create or replace forwarding with allowNameserverChange=true, which moves the domain to GoDaddy nameservers.\n",
               "domains.registration-profile:create": "Create saved registration profiles.\n",
               "domains.registration-profile:delete": "Delete saved registration profiles.\n",
@@ -2383,9 +2383,9 @@
     }
   },
   "info": {
-    "description": "The GoDaddy Domain Lifecycle Management API provides comprehensive capabilities\nfor discovering, registering, managing, renewing, transferring, and reselling\ndomain names. This is major version 3, designed for agent-first interactions\nwhile remaining fully usable by direct API clients and resellers.\n\n## Namespace\n\nAll paths are under `/v3/domains/`. The namespace is `domains` (the business capability);\nthe core entity collection is `/domain-names`.\n\n## Key Conventions\n\n**Quote/execute for commercial operations.** Every commercial mutation (register,\nrenew, transfer) requires a `quoteToken` minted by the corresponding quote\ncollection endpoint. Execution without a prior quote is structurally impossible.\nThe token locks the price, resolved settings, and required legal agreements for a\n10-minute TTL. Quote calls are free, read-only, and safe to call speculatively.\n\n**Async commercial operations.** `POST /registrations`, `POST /renewals`, and\n`POST /transfers` each return `202 Accepted` with the concrete entity body\n(`Registration`, `Renewal`, or `Transfer`) and a `Location` header. Poll\n`links[rel=self]` on the returned entity until status is `COMPLETED` or `FAILED`.\nEach concrete resource is also reachable via `GET /operations/{operationId}`;\nthe `operationId` is included in the entity for clients that prefer the abstract\nview. Non-commercial mutations return a `DomainOperation` body, except DNS records\nand forwarding, which are applied synchronously.\n\n**Entity-oriented resource model.** Domains are the core entity of this API\n(exposed as `/domain-names` in the path to distinguish the resource collection\nfrom the `domains` namespace prefix). Register, renew, and transfer are\ncommercial actions executed by `POST` to their corresponding top-level\nresource collections (`/registrations`, `/renewals`, `/transfers`); each\naccepts a prior quote and returns an async entity to poll until completion.\nFor commercial execute calls, the target domain is\nexpressed in the request body, not the path. Sub-resources (`contacts`,\n`nameservers`, `privacy`, `auto-renew`, `transfer-lock`, `records`,\n`forwards`) only exist in the context of a specific domain-name instance.\nThe `/check-availability` controller accepts GET (single domain) or POST\n(1–25 domains) and carries no persistent identity.\n\n**Flat, two-level maximum.** No resource path goes deeper than\n`/{collection}/{id}/{sub-resource}` or `/{collection}/{id}/{sub-collection}/{id}`.\n\n**Reseller on-behalf-of.** Resellers pass `X-Shopper-Id`; all operations are\nthen scoped to that shopper. Absent the header, the authenticated entity's own\naccount is used.\n\n## Launch Scope (v3.0)\nStandard TLDs only. TLDs with eligibility requirements (.us, .ca, .eu) return\n`UNSUPPORTED_TLD` until Phase 2.\n",
+    "description": "The GoDaddy Domain Lifecycle Management API provides comprehensive capabilities\nfor discovering, registering, managing, renewing, transferring, and reselling\ndomain names. This is major version 3, designed for agent-first interactions\nwhile remaining fully usable by direct API clients and resellers.\n\n## Namespace\n\nAll paths are under `/v3/domains/`. The namespace is `domains` (the business capability);\nthe core entity collection is `/domain-names`.\n\n## Key Conventions\n\n**Quote/execute for commercial operations.** Every commercial mutation (register,\nrenew, transfer) requires a `quoteToken` minted by the corresponding quote\ncollection endpoint. Execution without a prior quote is structurally impossible.\nThe token locks the price, resolved settings, and required legal agreements for a\n10-minute TTL. Quote calls are free, read-only, and safe to call speculatively.\n\n**Async commercial operations.** `POST /registrations`, `POST /renewals`, and\n`POST /transfers` each return `202 Accepted` with the concrete entity body\n(`Registration`, `Renewal`, or `Transfer`) and a `Location` header. Poll\n`links[rel=self]` on the returned entity until status is `COMPLETED` or `FAILED`.\nEach concrete resource is also reachable via `GET /operations/{operationId}`;\nthe `operationId` is included in the entity for clients that prefer the abstract\nview. Non-commercial mutations return a `DomainOperation` body, except DNS records\nand forwarding, which are applied synchronously.\n\n**Entity-oriented resource model.** Domains are the core entity of this API\n(exposed as `/domain-names` in the path to distinguish the resource collection\nfrom the `domains` namespace prefix). Register, renew, and transfer are\ncommercial actions executed by `POST` to their corresponding top-level\nresource collections (`/registrations`, `/renewals`, `/transfers`); each\naccepts a prior quote and returns an async entity to poll until completion.\nFor commercial execute calls, the target domain is\nexpressed in the request body, not the path. Sub-resources (`contacts`,\n`nameservers`, `privacy`, `auto-renew`, `transfer-lock`, `records`,\n`forwards`) only exist in the context of a specific domain-name instance.\nThe `/check-availability` controller accepts GET (single domain) or POST\n(1–25 domains) and carries no persistent identity.\n\n**Flat, two-level maximum.** No resource path goes deeper than\n`/{collection}/{id}/{sub-resource}` or `/{collection}/{id}/{sub-collection}/{id}`.\n\n**Reseller on-behalf-of.** Resellers pass `X-Shopper-Id`; all operations are\nthen scoped to that shopper. Absent the header, the authenticated entity's own\naccount is used.\n\n**Prices exclude taxes and fees.** Prices returned by availability checks,\nsuggestions, and quotes exclude taxes and fees. The amount charged on execute\nalso includes any applicable ICANN fee and taxes, which these responses don't\ninclude. The `fees` arrays list premium domain fees only.\n\n## Launch Scope (v3.0)\nStandard TLDs only. TLDs with eligibility requirements (.us, .ca, .eu) return\n`UNSUPPORTED_TLD` until Phase 2.\n",
     "title": "Domain Lifecycle Management API",
-    "version": "3.7.0",
+    "version": "3.9.0",
     "x-visibility": {
       "extent": "public"
     }
@@ -2723,7 +2723,7 @@
     },
     "/v3/domains/check-availability": {
       "get": {
-        "description": "Returns an indicative availability result for one domain, including\nper-term pricing when available. Availability is best-effort; the\nauthoritative check is performed at quote time. This operation does\nnot persist the check — there is no check identity or poll URL.\n\nEquivalent to POST /check-availability with `domains: [domain]` and the\nsame optional criteria (`optimizeFor`, `iscCode`). The response is that\nsingle `Availability` item unwrapped for convenience — POST returns the\nsame result inside `{ items: [...] }`. Use POST when checking multiple\ndomains in one request.\n\nA domain that cannot be checked is still returned as a `200` with an\n`error` object on the body (the same per-item contract as POST); request-\nlevel failures use the `4xx` responses.\n",
+        "description": "Returns an indicative availability result for one domain, including\nper-term pricing when available. Prices exclude taxes and fees.\nAvailability is best-effort; the authoritative check is performed at\nquote time. This operation does not persist the check — there is no\ncheck identity or poll URL.\n\nEquivalent to POST /check-availability with `domains: [domain]` and the\nsame optional criteria (`optimizeFor`, `iscCode`). The response is that\nsingle `Availability` item unwrapped for convenience — POST returns the\nsame result inside `{ items: [...] }`. Use POST when checking multiple\ndomains in one request.\n\nA domain that cannot be checked is still returned as a `200` with an\n`error` object on the body (the same per-item contract as POST); request-\nlevel failures use the `4xx` responses.\n",
         "operationId": "getDomainAvailability",
         "parameters": [
           {
@@ -3620,7 +3620,7 @@
     },
     "/v3/domains/registration-quotes": {
       "post": {
-        "description": "Prices the registration, resolves contact and preference settings,\nreturns required legal agreements, and mints a single-use quoteToken\nwith a 10-minute TTL. Free and read-only; safe to call speculatively.\n\nWhen the domain is unavailable, `available: false` is returned with\nno quoteToken — this is a valid non-error response.\n\nWhen required contact fields are missing, a `422` is returned with\nfield-level details so the agent can collect the missing data and re-quote.\n\nMay pass `iscCode` to lock pricing at applicable rates;\nthe same value must be supplied on /registrations if provided here.\n\n**PREMIUM domains:** when the quoted domain has inventory `PREMIUM`,\nthe response includes a `fees` array containing a\n`ONE_TIME_PREMIUM_DOMAIN_PURCHASE` entry. The execute request must\necho this array verbatim in `consent.acknowledgedFees` to confirm\nthe customer accepted the specific charge before the irreversible\npurchase proceeds.\n",
+        "description": "Prices the registration, resolves contact and preference settings,\nreturns required legal agreements, and mints a single-use quoteToken\nwith a 10-minute TTL. The quoted price excludes taxes and fees. Free\nand read-only; safe to call speculatively.\n\nWhen the domain is unavailable, `available: false` is returned with\nno quoteToken — this is a valid non-error response.\n\nWhen required contact fields are missing, a `422` is returned with\nfield-level details so the agent can collect the missing data and re-quote.\n\nMay pass `iscCode` to lock pricing at applicable rates;\nthe same value must be supplied on /registrations if provided here.\n\n**PREMIUM domains:** when the quoted domain has inventory `PREMIUM`,\nthe response includes a `fees` array containing a\n`ONE_TIME_PREMIUM_DOMAIN_PURCHASE` entry. The execute request must\necho this array verbatim in `consent.acknowledgedFees` to confirm\nthe customer accepted the specific charge before the irreversible\npurchase proceeds.\n",
         "operationId": "quoteDomainRegistration",
         "parameters": [
           {
@@ -4001,7 +4001,7 @@
     },
     "/v3/domains/suggestions": {
       "get": {
-        "description": "Returns available domain name suggestions for a natural-language query\nor keyword set. All results are available (available-only contract).\nPrices are indicative; the authoritative price and availability check\nis at quote time.\n",
+        "description": "Returns available domain name suggestions for a natural-language query\nor keyword set. All results are available (available-only contract).\nPrices are indicative and exclude taxes and fees; the authoritative\nprice and availability check is at quote time.\n",
         "operationId": "suggestDomains",
         "parameters": [
           {

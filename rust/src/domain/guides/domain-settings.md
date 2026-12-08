@@ -12,7 +12,7 @@ Most setting changes run **asynchronously**: the command returns an operation ID
 
 ## Inspect your domains
 
-List domains on your account (status, expiry, and auto-renew are shown by default):
+List the domains you own by running this command:
 
 ```
 gddy domain list
@@ -78,7 +78,7 @@ gddy domain get example.com
 
 If a change fails, the operation status (or the original command error) explains why. Fix the issue and try again if appropriate.
 
-## Related guides
+## Related
 
 - `gddy guide domain-purchase`: find, quote, and register a new domain
 - `gddy guide dns`: list, add, set, and delete DNS records

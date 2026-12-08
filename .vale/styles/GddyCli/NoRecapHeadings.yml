@@ -1,8 +1,8 @@
 # A closing summary repeats what the reader just did and adds no new information.
 # End the guide where the task ends.
 extends: existence
-message: "Remove the recap heading '%s'. A guide shouldn't end with a summary or recap section."
-level: warning
+message: "Remove the recap heading '%s'. A closing summary repeats what the reader just did, so end the guide where the task ends."
+level: error
 scope: heading
 ignorecase: true
 tokens:

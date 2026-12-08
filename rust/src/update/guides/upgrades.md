@@ -8,7 +8,7 @@ summary: What to change in your scripts and settings when you upgrade gddy acros
 
 Run `gddy --version` to see which version you have. After `gddy update apply` crosses one of these releases, it suggests this guide.
 
-Each section covers one step and is named after the two versions it connects. If you skip several releases, read every section between your old version and your new one, from the top down. Each section lists what changed, who it affects, and what to change.
+Each section covers one step and takes its name from the two versions it connects. If you skip several releases, read every section between your old version and your new one, from the top down. Each section lists what changed, who it affects, and what to change.
 
 ## 0.1 to 0.2
 
@@ -36,11 +36,11 @@ Overrides for an environment's endpoints now use one fixed set of names that app
 | `<ENV>_ACCOUNT_URL` | `GDDY_ACCOUNT_URL` |
 | `<ENV>_API_URL` | Removed. Set `api_url` in `environments.toml`. |
 
-The old names are ignored. A script that still sets them keeps running, but against the default endpoints.
+The CLI ignores the old names. A script that still sets them keeps running, but against the default endpoints.
 
 ### Custom environments
 
-An environment that existed only because `<ENV>_API_URL` was set no longer resolves. `--env staging` now fails with `unknown environment "staging"` and lists the environments it knows.
+An environment that existed only because you set `<ENV>_API_URL` no longer resolves. `--env staging` now fails with `unknown environment "staging"` and lists the environments it knows.
 
 Define the environment in `gddy/environments.toml` in your operating system's config directory (`~/.config/gddy/environments.toml` on Linux) instead:
 
@@ -54,7 +54,7 @@ Then run `gddy env set staging`, or pass `--env staging` to a single command.
 
 ### Mistakes are errors now
 
-Settings that used to be ignored without a message now stop the command:
+Settings that the CLI used to ignore without a message now stop the command:
 
 - A malformed override, from an environment variable or `environments.toml`, fails with an error, for example `field auth_url: "not-a-url" is not a valid http(s) URL`. It used to fall back to the default endpoint. A blank override still falls back to the default.
 - An unknown name for `--env` fails with an error that lists the known environments. Commands that look up an environment's API address (`gddy api` and `gddy hosting`, for example) used to use the production address without telling you.
@@ -89,10 +89,10 @@ Scripts that read the old paths get nothing back, with no error. Change them bef
 
 ### When nothing changes
 
-A `set` that changes nothing used to report the action `set`, and a `delete` that matched nothing reported `delete`. They now say `nothing to change` and `nothing to delete`, in a dry run and in a real run. A script that tests `action` for those runs needs the new values. The counts are a steadier test: `replaced`, `created` and `deleted` are all `0` when a `set` changes nothing.
+A `set` that changes nothing used to report the action `set`, and a `delete` that matched nothing reported `delete`. They now say `nothing to change` and `nothing to delete` in both a dry run and a real run. A script that tests `action` for those runs needs the new values. The counts are a steadier test: `replaced`, `created` and `deleted` are all `0` when a `set` changes nothing.
 
 ### `add --dry-run` checks your command
 
-`gddy dns add --dry-run` used to print `{ "command": "dns:add", "action": "dry-run: would execute" }` without reading anything. It passed input that the real command rejects. It now runs the same checks as a real `add` and reads the zone. You have to be logged in, and it fails for the same reasons. It returns the same `records` list as a real `add`, with `action` set to `would add`. Each `recordId` is `null`, because the API assigns the id when it writes the record.
+`gddy dns add --dry-run` used to print `{ "command": "dns:add", "action": "dry-run: would execute" }` without reading anything. It passed input that the real command rejects. It now runs the same checks as a real `add` and reads the zone. You must log in, and it fails for the same reasons. It returns the same `records` list as a real `add`, with `action` set to `would add`. Each `recordId` is `null`, because the API assigns the id when it writes the record.
 
 The API refuses some values because of what's already in the zone, for example a duplicate or a CNAME conflict. The preview lists each one in `records` with `action` set to `fail` and an `error` that says why. Only a preview has `fail` entries. A real run that fails stops with an error, as before. A preview can't check the API's own rules for a value, so it doesn't promise that a real run succeeds.

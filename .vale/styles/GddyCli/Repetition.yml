@@ -1,7 +1,7 @@
 # A repeated word ('the the') is almost always a typing slip, and there is no correct reading
 # of it. That is why the level is error and not warning.
 extends: repetition
-message: "'%s' is repeated."
+message: "'%s' is repeated. A repeated word is almost always a typing slip, so remove one."
 level: error
 alpha: true
 tokens:

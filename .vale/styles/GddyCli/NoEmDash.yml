@@ -1,9 +1,8 @@
 # Only the em dash character (U+2014). En dashes in number ranges (10–120) are fine.
 # Em-dashes are overused by LLMs and generally using colons, periods, commas, parenthesis, or new sentences are better.
-# Warning level until the guides are cleaned up.
 extends: existence
-message: "Remove the em dash. Use a colon, period, comma, parenthesis, or new sentence."
-level: warning
+message: "Remove the em dash. It is overused, and a colon, period, comma, parentheses or a new sentence is clearer."
+level: error
 scope: text
 nonword: true
 tokens:

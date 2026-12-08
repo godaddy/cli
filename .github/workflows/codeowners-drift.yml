@@ -3,29 +3,70 @@ name: CODEOWNERS drift
 # Regenerates .github/CODEOWNERS from reviewers.json and fails if the
 # committed file is out of sync — same regenerate-then-diff shape as
 # catalog-drift.yml, but purely local (no upstream fetch), so no schedule.
+#
+# Also asks GitHub whether every owner in CODEOWNERS is valid (exists and has
+# write access). GitHub silently ignores unknown owners, so a typo or an
+# un-accepted invitation means no review requests and no code-owner approval
+# for that person. That check is advisory: it never fails the job. Unknown
+# owners are surfaced as warning annotations plus a single PR comment (updated
+# in place, removed once everyone is valid), so a pending invite doesn't block
+# a merge.
+#
+# Only does work on PRs that touch the files defining ownership. It still starts
+# on every PR to main, with no `paths` filter on the trigger: the `drift` job is a
+# required check, and a workflow filtered by `paths` never starts on a PR that
+# skips it, so the check would never report and the PR could never merge. The job
+# detects relevant changes itself and finishes green, doing nothing, when there
+# are none.
 
 on:
   pull_request:
     branches:
       - main
-  push:
-    branches:
-      - main
 
 permissions:
   contents: read
+  pull-requests: write # post/update the owner-validation comment; list changed files
+
+# One run per PR at a time: the owner check reads then writes a PR comment, so
+# overlapping runs could post duplicates or let an older run resurrect a comment
+# a newer run just removed.
+concurrency:
+  group: codeowners-drift-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   drift:
     runs-on: ubuntu-latest
     steps:
+      # Same set of paths a `paths:` filter would match. A renamed file counts under
+      # both its old and new name.
+      - name: Detect ownership changes
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          files="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)')"
+          if grep -Eq '^\.github/(CODEOWNERS|scripts/generate-codeowners\.sh|scripts/reviewers\.json|workflows/codeowners-drift\.yml)$' <<<"$files"; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No ownership changes; nothing to check."
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout code
+        if: steps.changes.outputs.relevant == 'true'
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
       - name: Regenerate CODEOWNERS from reviewers.json
+        if: steps.changes.outputs.relevant == 'true'
         run: ./.github/scripts/generate-codeowners.sh
 
       - name: Fail on drift
+        if: steps.changes.outputs.relevant == 'true'
         run: |
           if ! git diff --quiet -- .github/CODEOWNERS; then
             echo "::error::.github/CODEOWNERS is stale vs .github/scripts/reviewers.json. Regenerate with .github/scripts/generate-codeowners.sh and commit."
@@ -33,3 +74,62 @@ jobs:
             exit 1
           fi
           echo "CODEOWNERS is in sync with reviewers.json."
+
+      # Advisory only: runs even if the drift check failed so one run reports
+      # both, and continue-on-error keeps an API/permissions hiccup from
+      # blocking the PR.
+      - name: Validate CODEOWNERS owners
+        if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          marker='<!-- codeowners-owner-check -->'
+          bot_login='github-actions[bot]'
+          comments_url="repos/${REPO}/issues/${PR_NUMBER}/comments"
+
+          errors="$(gh api "repos/${REPO}/codeowners/errors?ref=${HEAD_SHA}")"
+
+          # Only manage a comment this workflow's bot posted, never a person's
+          # comment that happens to quote the marker.
+          existing_id="$(gh api --paginate "$comments_url" \
+            --jq ".[] | select(.user.login == \"${bot_login}\" and (.body | contains(\"${marker}\"))) | .id" | head -n1)"
+
+          # Every error becomes an annotation; only unknown owners drive the comment.
+          jq -r '.errors[] | "::warning file=\(.path),line=\(.line),col=\(.column)::\(.kind): \(.suggestion)"' <<<"$errors"
+          owners="$(jq -r '[.errors[] | select(.kind == "Unknown owner") | .suggestion | capture("make sure (?<owner>@\\S+) ").owner] | unique[]' <<<"$errors")"
+
+          if [[ -z "$owners" ]]; then
+            echo "No unknown owners in CODEOWNERS."
+            if [[ -n "$existing_id" ]]; then
+              gh api -X DELETE "repos/${REPO}/issues/comments/${existing_id}" \
+                || echo "::warning::Couldn't remove the stale owner-check comment."
+            fi
+            exit 0
+          fi
+
+          # Backticked so the comment lists handles without @-mentioning them.
+          owners_md="$(sed 's/.*/- `&`/' <<<"$owners")"
+
+          body="$(cat <<EOF
+          ${marker}
+          :warning: **CODEOWNERS lists owners GitHub can't resolve.**
+
+          GitHub ignores these owners, so they won't be auto-requested for review and their approval won't count as a code-owner approval:
+
+          ${owners_md}
+
+          Either the account doesn't exist, the invitation hasn't been accepted yet, or it lacks write access to this repository. Invite them (or fix the handle in \`.github/scripts/reviewers.json\` and regenerate). This is a warning only and does not block merging.
+          EOF
+          )"
+
+          if [[ -n "$existing_id" ]]; then
+            gh api -X PATCH "repos/${REPO}/issues/comments/${existing_id}" -f body="$body" >/dev/null \
+              || echo "::warning::Couldn't update the owner-check comment."
+          else
+            gh api -X POST "$comments_url" -f body="$body" >/dev/null \
+              || echo "::warning::Couldn't post the owner-check comment (PRs from forks get a read-only token)."
+          fi

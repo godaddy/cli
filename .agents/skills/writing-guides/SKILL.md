@@ -33,7 +33,7 @@ vale sync
 vale --glob='**/guides/*.md' rust/src
 ```
 
-`vale sync` downloads the Microsoft package that `.vale.ini` lists. Run it once, and again when `.vale.ini` changes. The second command lints every guide. To lint one guide, pass its path: `vale rust/src/dns/guides/dns.md`. Vale exits with a nonzero code when it finds something.
+`vale sync` downloads the Microsoft package that `.vale.ini` lists. Run it once, and again when `.vale.ini` changes. The second command lints every guide. To lint one guide, pass its path: `vale rust/src/dns/guides/dns.md`. Vale exits with a nonzero code when it finds something. Then run `./rust/scripts/check-guide-structure.sh` for the structure rules Vale can't see: lead-ins, soft line breaks, at most one "Concepts" section and "Related" last.
 
 Vale skips prose that follows a code block inside a list item. To catch it, also lint a copy of the guide with the list indentation removed. Copy `.vale` and `.vale.ini` into a temporary folder, because the settings in `.vale.ini` match on the path `rust/src/*/guides/`:
 
@@ -49,7 +49,7 @@ done
 
 Fix findings in the real file, not in the copy.
 
-The check doesn't fail the pull request yet, but a reviewer will see the same findings. A guide that you touch should have none.
+The check fails the pull request on an error-level finding. Warnings and suggestions show as annotations and don't fail it, but a reviewer will see them. A guide that you touch should have none.
 
 ## Set up your editor
 

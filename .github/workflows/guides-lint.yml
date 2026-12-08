@@ -1,37 +1,65 @@
 name: Guides lint
 on:
-  # Runs only on pull requests, and only when a guide, a Vale rule, or this workflow
-  # changes. The action reports through pull request annotations, so there is no
-  # push trigger. There is no branch filter, so stacked pull requests are linted too.
+  # Runs on every pull request, but only lints when a guide, a Vale rule, or this
+  # workflow changes. The action reports through pull request annotations, so there
+  # is no push trigger. There is no branch filter, so stacked pull requests are
+  # checked too.
+  #
+  # There is deliberately no `paths` filter here. This job is a required check, and
+  # a workflow filtered by `paths` never starts on a pull request that skips it, so
+  # the check would never report and the pull request could never merge. Instead the
+  # job always starts and decides for itself whether there is anything to lint.
   pull_request:
-    paths:
-      - "rust/src/**/guides/*.md"
-      - ".vale.ini"
-      - ".vale/**"
-      - ".github/workflows/guides-lint.yml"
 
 jobs:
   guides-lint:
-    # Lints the embedded guide text with Vale (the local rules plus one package rule, which
-    # the action downloads with `vale sync`). Findings are reported but do not fail
-    # the job yet (fail_on_error: false); a later change sets it to true.
-    # Don't make this job a required check: a workflow filtered by `paths` never starts
-    # on pull requests that skip it, so a required check would wait forever.
+    # Lints the embedded guide text with Vale (the local rules plus the Microsoft package, which
+    # the action downloads with `vale sync`). A finding at error level fails the job. Warnings
+    # and suggestions show as pull request annotations and never fail it.
+    # Keep the job name `guides-lint`: the `require-passing-checks` ruleset matches it.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: read # list the files the pull request changes
     steps:
+      # Same set of paths a `paths:` filter would match. A renamed file counts under
+      # both its old and new name.
+      - name: Detect guide changes
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          files="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)')"
+          if grep -Eq '^(rust/src/(.*/)?guides/[^/]+\.md|\.vale\.ini|\.vale/.*|rust/scripts/check-guide-structure\.sh|\.github/workflows/guides-lint\.yml)$' <<<"$files"; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No guide, Vale config, or workflow changes; nothing to lint."
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout code
+        if: steps.changes.outputs.relevant == 'true'
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
 
       - name: Lint guide text
+        if: steps.changes.outputs.relevant == 'true'
         uses: vale-cli/vale-action@518a9136acc6e6668ce7c00d367051e0941e87ff # v3.0.0
         with:
           version: 3.24.0
           reviewdog_version: 0.21.0
-          fail_on_error: false
+          fail_on_error: true
           files: rust/src
           glob: "**/guides/*.md"
+
+      # Checks the structure rules Vale can't see: a lead-in before sub-headings, soft line
+      # breaks, one Concepts section and Related last. It runs even when Vale finds errors, so
+      # one run reports both.
+      - name: Check guide structure
+        if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
+        run: ./rust/scripts/check-guide-structure.sh
