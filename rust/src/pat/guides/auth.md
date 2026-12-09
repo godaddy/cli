@@ -94,7 +94,7 @@ An alternative to storing a PAT is to supply it through the `GDDY_PAT` environme
 2. Run the command:
 
    ```sh
-   gddy domain list --env prod
+   gddy domain list
    ```
 
 ### How the CLI chooses a credential
