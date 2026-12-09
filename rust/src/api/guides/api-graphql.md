@@ -67,7 +67,7 @@ The CLI builds the GraphQL query text and `variables` object for you, sends it t
 
 Supply the call requirements and the arguments with `--arg name=value` (repeatable). `--select` takes a comma-separated list, dot-nested for fields on a nested object. Each call sends a new request, so choose the fields before you call a mutation.
 
-The global `--dry-run` flag short-circuits a `mutation` operation the same way it does any other mutating call. A `query` operation still runs for real, since there's nothing unsafe to preview.
+The global `--dry-run` flag short-circuits a `mutation` operation the same way it does any other mutating call. A `query` operation still sends the request, since there's nothing unsafe to preview.
 
 ## Find what's selectable
 
