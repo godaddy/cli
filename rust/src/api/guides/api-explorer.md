@@ -124,15 +124,26 @@ Before you run anything that changes data, preview it with the global `--dry-run
    gddy api call <path> --method <method>
    ```
 
-Supply a request body one of three ways:
+Add extra headers with `--header 'Key: Value'` (repeatable), and see response headers alongside the body with `--include`.
 
-```
-gddy api call <path> --method POST --body '{"name": "example"}'
-gddy api call <path> --method POST --field name=example --field type=A
-gddy api call <path> --method POST --file body.json
-```
+## Send a request body
 
-Combine `--field` with `--body` or `--file` to override or add individual fields on top. Add extra headers with `--header 'Key: Value'` (repeatable), and see response headers alongside the body with `--include`.
+A call can take a request body. Choose one of three ways to supply it.
+
+- Run `api call` with `--body`, `--field` or `--file`:
+
+  ```
+  # Pass the body as JSON
+  gddy api call <path> --method POST --body '{"name": "example"}'
+
+  # Pass the body as individual fields
+  gddy api call <path> --method POST --field name=example --field type=A
+
+  # Pass the body from a file
+  gddy api call <path> --method POST --file body.json
+  ```
+
+Combine `--field` with `--body` or `--file` to override or add individual fields on top.
 
 ## Make a GraphQL call
 
