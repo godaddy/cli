@@ -35,6 +35,8 @@ Personal Access Tokens, or PATs, allow you to assign permissions to the CLI in c
 
 ### Create a PAT
 
+You create a PAT in the Developer Portal, then store it in the CLI.
+
 1. Run `gddy pat create` (pass `--env <env>` for a non-prod environment) to open the Personal Access Token page for your environment in your browser. If the browser doesn't open, visit the URL the command prints. It already points at the right environment's Developer Portal, unlike the [prod-only page](https://developer.godaddy.com/personal-access-token) linked elsewhere in this guide.
 2. Select **+ Generate Token**.
 3. In the **Generate personal access token** dialog, fill in a **Name**, an **Expiration** (in days), and the **Scopes** the token needs, for example `domains.domain:read` or `domains.dns:update`. Go to the [PAT scopes reference](https://developer.godaddy.com/en/docs/api-users/auth#pat-scopes) for the full list. A write-scoped token also satisfies reads for the same resource. The API refuses writes from a read-scoped token.
