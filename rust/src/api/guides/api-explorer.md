@@ -24,7 +24,7 @@ The following terms and concepts are relevant to browsing and calling the GoDadd
 
 ## Find an operation
 
-If you don't already know the operation you want, start broad and narrow down. The operation list shows every operation's ID, HTTP method, path, and summary.
+If you don't already know the operation you want, use the list commands to browse the full API catalog and filter down to what you're looking for. The operation list shows every operation's ID, HTTP method, path, and summary.
 
 1. List every API domain in the catalog, with the number of operations each one has:
 
