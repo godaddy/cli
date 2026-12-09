@@ -35,7 +35,7 @@ Personal Access Tokens, or PATs, allow you to assign permissions to the CLI in c
 
 ### Create a PAT
 
-You create a PAT in the Developer Portal, then store it in the CLI.
+Create a PAT in the Developer Portal, then store it in the CLI.
 
 1. Run `gddy pat create` to open the Personal Access Token page in your browser.
 2. Select **+ Generate Token**.
