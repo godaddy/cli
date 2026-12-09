@@ -84,7 +84,7 @@ You can type a name either as Unicode (`münchen.de`) or in its encoded form (`x
 
 ## Set your contacts
 
-A registration has four contact roles: **registrant**, **admin**, **billing**, and **tech**. If you don't supply them, GoDaddy uses your account's default contacts, which is usually what you want. Contacts are part of the quote, so configure them *before* you quote.
+A registration has four contact roles: registrant, admin, billing, and tech. If you don't supply them, GoDaddy uses your account's default contacts, which is usually what you want. Contacts are part of the quote, so configure them before you quote.
 
 If you register many domains and want to set your own contacts once, save them in a `contacts.toml` in your `gddy` config directory. Generate a template, then edit it.
 
