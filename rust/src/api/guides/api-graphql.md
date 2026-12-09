@@ -55,17 +55,17 @@ A GraphQL operation contains:
 
 The CLI builds the GraphQL query text and `variables` object for you, sends it to the wrapper operation, and reports the response or errors. By default the response selects just `{ __typename }` for an object-shaped return type (or nothing at all for a plain scalar).
 
-1. Call the operation. Supply the call requirements and the arguments with `--arg name=value` (repeatable):
+- Call the operation once, and add `--select` if you want to choose the response fields:
 
-   ```
-   gddy api graphql call postTaxGraphql::query::classification --arg storeId=<uuid> --arg x-store-id=<uuid> --arg id=<id>
-   ```
+  ```
+  # Return the default fields
+  gddy api graphql call postTaxGraphql::query::classification --arg storeId=<uuid> --arg x-store-id=<uuid> --arg id=<id>
 
-2. (_Optional_) Choose the response fields by adding `--select`, comma-separated and dot-nested for fields on a nested object:
+  # Return the fields you choose
+  gddy api graphql call postTaxGraphql::query::classification --arg storeId=<uuid> --arg x-store-id=<uuid> --arg id=<id> --select id,name,rate.percentage
+  ```
 
-   ```
-   gddy api graphql call postTaxGraphql::query::classification --arg storeId=<uuid> --arg x-store-id=<uuid> --arg id=<id> --select id,name,rate.percentage
-   ```
+Supply the call requirements and the arguments with `--arg name=value` (repeatable). `--select` takes a comma-separated list, dot-nested for fields on a nested object. Each call sends a new request, so choose the fields before you call a mutation.
 
 The global `--dry-run` flag short-circuits a `mutation` operation the same way it does any other mutating call. A `query` operation still runs for real, since there's nothing unsafe to preview.
 
@@ -93,23 +93,20 @@ A GraphQL type name is only unique within its own domain's schema. Two domains c
 
 If you want the full GraphQL specification instead of exploring each type one at a time, use the domain's wrapper operation ID (`postTaxGraphql`, `postCatalogGraphql`). Don't pass an individual query or mutation ID.
 
-1. Print the `.graphql` schema source:
+- Get the schema as `.graphql` source text, saved to a file, or as a structured JSON dump:
 
-   ```
-   gddy api graphql sdl get postTaxGraphql
-   ```
+  ```
+  # Print the schema source
+  gddy api graphql sdl get postTaxGraphql
 
-2. (_Optional_) Save the schema to a file. Unlike every other command here, this one prints the SDL as plain text:
+  # Save the schema source to a file
+  gddy api graphql sdl get postTaxGraphql > schema.graphql
 
-   ```
-   gddy api graphql sdl get postTaxGraphql > schema.graphql
-   ```
+  # Get a JSON dump of every operation and type
+  gddy api operation get postTaxGraphql --output json
+  ```
 
-3. (_Optional_) Get a structured, JSON-native dump instead of the raw SDL text:
-
-   ```
-   gddy api operation get postTaxGraphql --output json
-   ```
+Unlike every other command here, `sdl get` prints the SDL as plain text, so you can save it to a file.
 
 The JSON dump includes every operation and every type, with full field detail, argument detail, and descriptions. The result's `graphql` field has it all: `operations` and `types`. This is the same data `api graphql get` and `api graphql type get` read from, just all at once instead of one hop at a time. It's useful if you want to script against the JSON shape rather than parse GraphQL SDL yourself.
 
