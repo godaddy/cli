@@ -27,7 +27,7 @@ To authenticate in advance, run the login command yourself. To ask for specific 
   gddy auth login
   ```
 
-To check your current authentication status, run `gddy auth status`.
+Run `gddy auth status` to check your current authentication status.
 
 ## Personal Access Tokens
 
