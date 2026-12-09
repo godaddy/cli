@@ -42,8 +42,6 @@ Create a PAT in the Developer Portal, then store it in the CLI.
 3. In the **Generate personal access token** dialog, fill in a **Name**, an **Expiration** (in days), and the **Scopes** the token needs.
 4. Select **Generate Token**, and copy the token that the "Copy your new token" dialog shows.
 
-Pass `--env <env>` to `gddy pat create` for a non-prod environment. If the browser doesn't open, visit the URL the command prints. It already points at the right environment's Developer Portal, unlike the [prod-only page](https://developer.godaddy.com/personal-access-token) linked elsewhere in this guide.
-
 Scopes look like `domains.domain:read` or `domains.dns:update`. Go to the [PAT scopes reference](https://developer.godaddy.com/en/docs/api-users/auth#pat-scopes) for the full list. A write-scoped token also satisfies reads for the same resource. The API refuses writes from a read-scoped token.
 
 The dialog shows the token once, so copy it immediately. You can't retrieve it again from the Personal Access Token page. If you lose it, revoke it and generate a new one.
