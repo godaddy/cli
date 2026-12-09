@@ -109,7 +109,7 @@ fn shared_currency(prices: &[types::TermPrice]) -> Option<String> {
 
 #[derive(Debug, Clone, clap::Args)]
 struct AvailableArgs {
-    /// Domain name to check (e.g. example.com).
+    /// Domain name to check (like example.com).
     #[arg(value_name = "DOMAIN")]
     domain: String,
 
@@ -131,9 +131,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  Lists every registration term the API prices, with any \
                  promotional discounts applied.\n\
                  \n\
-                 Prices exclude taxes and fees, such as the ICANN fee, which are \
+                 Prices exclude taxes and fees, like the ICANN fee, which are \
                  added when you register. `Premium Fees` lists only the extra \
-                 purchase cost of a premium domain; it is empty for an ordinary \
+                 purchase cost of a premium domain; it's empty for an ordinary \
                  domain.",
             )
             .with_system("domain")

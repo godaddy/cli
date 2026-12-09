@@ -18,7 +18,7 @@ use super::summary::{
 
 #[derive(Debug, Clone, clap::Args)]
 struct ParameterListArgs {
-    /// Operation ID to list parameters for (see `api operation list`).
+    /// Operation ID to list parameters for (run `api operation list` to find it).
     #[arg(long, value_name = "OPERATION")]
     operation: String,
 }
@@ -27,7 +27,7 @@ pub(super) fn list_command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed::<ParameterListArgs, _, _, _>(
         CommandSpec::from_args::<ParameterListArgs>("list", "List an operation's parameters")
             .with_long(
-                "Summarizes every parameter for an operation — query/path/header/cookie/body. \
+                "Summarizes every parameter for an operation: query, path, header, cookie and body. \
                 Use `api parameter get <name> --operation <id>` for a \
                 parameter's full details.",
             )
@@ -73,7 +73,7 @@ struct ParameterGetArgs {
     #[arg(value_name = "NAME")]
     name: String,
 
-    /// Operation ID that owns this parameter (see `api operation list`).
+    /// Operation ID that owns this parameter (run `api operation list` to find it).
     #[arg(long, value_name = "OPERATION")]
     operation: String,
 }
@@ -85,7 +85,7 @@ pub(super) fn get_command() -> RuntimeCommandSpec {
             "Show an operation parameter's full details",
         )
         .with_long(
-            "Shows parameter details, such as location, required-ness, \
+            "Shows parameter details, like location, required-ness, \
             description. Use `api schema get` for complete details of a parameter \
             with a complex data type.",
         )

@@ -182,7 +182,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  with --length-min/--length-max, and cap the count with --limit \
                  (1-50).\n\
                  \n\
-                 Prices are indicative and exclude taxes and fees, such as the \
+                 Prices are indicative and exclude taxes and fees, like the \
                  ICANN fee, which are added when you register.",
             )
             .with_system("domain")

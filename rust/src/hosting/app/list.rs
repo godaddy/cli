@@ -22,7 +22,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<AppListArgs, _, _, _>(
         CommandSpec::from_args::<AppListArgs>("list", "List hosting applications")
             .with_long(
-                "List all hosting applications of a given type. Results are autopaginated — \
+                "List all hosting applications of a given type. Results are autopaginated, so \
                  all pages are fetched and combined. Use --limit to cap the total returned.",
             )
             .with_system("hosting")

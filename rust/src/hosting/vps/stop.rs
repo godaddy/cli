@@ -23,7 +23,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<StopArgs, _, _, _>(
         CommandSpec::from_args::<StopArgs>("stop", "Stop a server")
             .with_long(
-                "Stop a server. The server, and everything running on it, is offline until it is started again. Requires --confirm; without it no request is sent. \
+                "Stop a server. The server, and everything running on it, is offline until it's started again. Requires --confirm; without it no request is sent. \
                  Waits for the operation to finish and prints its final state. Use \
                  --no-wait to return at once, then check progress with \
                  `hosting vps operation get`.",

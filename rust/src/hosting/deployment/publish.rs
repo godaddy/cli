@@ -19,12 +19,12 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 "Promote the current PREVIEW build to PUBLISH. Hosting uses a two-stage model: \
                  `hosting source upload` refreshes PREVIEW (or `hosting source github` \
                  if the app is already GitHub-linked in the UI), \
-                 and `hosting deployment publish` builds that source and rolls it out to PUBLISH — \
+                 and `hosting deployment publish` builds that source and rolls it out to PUBLISH, \
                  which is why there is no --variant flag here. An app on a Web Hosting plan \
                  needs that plan attached; first time only, run `hosting subscription list` then \
                  `hosting subscription attach`. An app on Airo App Builder has no plan to attach: \
                  it goes live when your Airo App Builder plan allows it, and the error names the \
-                 page to upgrade the plan on when it does not. `hosting app get` shows which one \
+                 page to upgrade the plan on when it doesn't. `hosting app get` shows which one \
                  an app is on as `hostingProduct`. Returns immediately with a deployment ID; \
                  poll `hosting deployment get` until status is COMPLETED or FAILED.",
             )

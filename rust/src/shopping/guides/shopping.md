@@ -172,3 +172,7 @@ gddy shopping order get <order-id> --wait --wait-timeout 15
 ```
 
 Use `shopping order get` for completed purchases. If you only have the checkout session ID, `shopping checkout get <checkout-id>` shows the order ID after you complete the checkout session.
+
+## Related
+
+- `gddy guide domain-purchase`: quote and register a domain on its own

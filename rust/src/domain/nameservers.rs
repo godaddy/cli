@@ -24,7 +24,7 @@ output_schema!(NameserversResult {
 
 #[derive(Debug, Clone, clap::Args)]
 struct NameserversSetArgs {
-    /// Domain whose nameservers to replace (e.g. example.com).
+    /// Domain whose nameservers to replace (like example.com).
     #[arg(value_name = "DOMAIN")]
     domain: String,
 
@@ -49,8 +49,8 @@ pub(super) fn group() -> RuntimeGroupSpec {
         CommandSpec::from_args::<NameserversSetArgs>("set", "Replace a domain's nameservers")
             .with_long(
                 "Replace the full set of nameservers for a domain you own. Pass \
-                 --nameserver once per host. This is destructive — it overwrites the \
-                 existing nameservers — and runs asynchronously.",
+                 --nameserver once per host. This is destructive: it overwrites the \
+                 existing nameservers and runs asynchronously.",
             )
             .with_system("domain")
             .with_tier(Tier::Destructive)

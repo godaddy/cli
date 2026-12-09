@@ -32,31 +32,31 @@ pub fn module() -> Module {
             GroupSpec::new("hosting", "Manage GoDaddy hosting products").with_long(
                 "Work with GoDaddy hosting APIs.\n\
                  \n\
-                 • app          — Hosting applications (create, inspect, update, delete, restart, publish/unpublish)\n\
-                 • deployment   — Build and deploy application source\n\
-                 • source       — Import source code\n\
-                 • secret       — Application secrets (create, update, delete, list)\n\
-                 • log          — Application log entries\n\
-                 • runtime      — Application runtime configuration\n\
-                 • domain       — Domains attached to an application\n\
-                 • subscription — Hosting plan subscriptions\n\
-                 • operation    — Poll async operations\n\
+                 • app: Hosting applications (create, inspect, update, delete, restart, publish/unpublish)\n\
+                 • deployment: Build and deploy application source\n\
+                 • source: Import source code\n\
+                 • secret: Application secrets (create, update, delete, list)\n\
+                 • log: Application log entries\n\
+                 • runtime: Application runtime configuration\n\
+                 • domain: Domains attached to an application\n\
+                 • subscription: Hosting plan subscriptions\n\
+                 • operation: Poll async operations\n\
                  \n\
                  First-time setup (Node.js):\n\
-                 1. `hosting app create` — provision the app, poll `hosting operation get`\n\
-                 2. `hosting source upload` — upload source, poll `hosting source status`\n\
+                 1. `hosting app create`: provision the app, poll `hosting operation get`\n\
+                 2. `hosting source upload`: upload source, poll `hosting source status`\n\
                  3. Preview at the PREVIEW URL from `hosting app get` (no plan needed)\n\
                  4. In the same output, check `hostingProduct`. For Web Hosting (`WEB_HOSTING`), \
                  run `hosting subscription attach` (one-time). For Airo App Builder (`AIRO`), \
                  skip this step\n\
-                 5. `hosting deployment publish` — deploy to PUBLISH, poll `hosting deployment get`\n\
+                 5. `hosting deployment publish`: deploy to PUBLISH, poll `hosting deployment get`\n\
                  \n\
                  To redeploy: upload the source again, wait for the import to succeed, then publish.\n\
                  \n\
-                 WordPress sites (`--app-type MHWP`) have no source, build or deployment: \
-                 see `gddy guide hosting-wordpress`.\n\
+                 WordPress sites (`--app-type MHWP`) have no source, build or deployment. \
+                 Go to `gddy guide hosting-wordpress` for how they work.\n\
                  \n\
-                 Terminology: `variant` refers to an environment — PREVIEW (staging) or PUBLISH (production).",
+                 Terminology: `variant` refers to an environment: PREVIEW (staging) or PUBLISH (production).",
             ),
         )
         .with_group(app::group())

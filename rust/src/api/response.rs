@@ -15,7 +15,7 @@ use super::summary::{
 
 #[derive(Debug, Clone, clap::Args)]
 struct ResponseListArgs {
-    /// Operation ID to list responses for (see `api operation list`).
+    /// Operation ID to list responses for (run `api operation list` to find it).
     #[arg(long, value_name = "OPERATION")]
     operation: String,
 }
@@ -61,11 +61,11 @@ pub(super) fn list_command() -> RuntimeCommandSpec {
 
 #[derive(Debug, Clone, clap::Args)]
 struct ResponseGetArgs {
-    /// HTTP status code (e.g. 200).
+    /// HTTP status code (like 200).
     #[arg(value_name = "STATUS")]
     status: String,
 
-    /// Operation ID that owns this response (see `api operation list`).
+    /// Operation ID that owns this response (run `api operation list` to find it).
     #[arg(long, value_name = "OPERATION")]
     operation: String,
 }

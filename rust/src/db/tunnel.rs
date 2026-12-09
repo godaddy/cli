@@ -78,7 +78,7 @@ const RELAY_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(
 
 #[derive(Debug, Clone, clap::Args)]
 struct TunnelArgs {
-    /// Application/site id — the app whose database to tunnel to. The CLI mints
+    /// Application/site id: the app whose database to tunnel to. The CLI mints
     /// an agent token for this app and connects to its assigned agent.
     #[arg(long = "app-id", value_name = "APP_ID")]
     app_id: String,
@@ -96,7 +96,7 @@ struct TunnelArgs {
     #[arg(long = "listen-host", value_name = "HOST", default_value = "127.0.0.1")]
     listen_host: String,
 
-    /// Allow binding a non-loopback interface (e.g. `0.0.0.0`). The local port
+    /// Allow binding a non-loopback interface (like `0.0.0.0`). The local port
     /// speaks straight to the app's live database with no authentication of its
     /// own, so binding beyond loopback exposes that database to other hosts on
     /// the network. Off by default; the default loopback bind needs no flag.
@@ -119,8 +119,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
              MySQL client at the local port, for example:\n\n\
              \tmysql -h 127.0.0.1 -P 3306 -u <user> -p\n\n\
              MySQL authentication and TLS are negotiated end-to-end with the \
-             database — the tunnel forwards bytes only and never injects or \
-             inspects credentials. Because the tunnel does not terminate TLS, \
+             database. The tunnel forwards bytes only and never injects or \
+             inspects credentials. Because the tunnel doesn't terminate TLS, \
              connect your client with TLS enabled (for example \
              `--ssl-mode=REQUIRED`) so the session is encrypted across the local \
              hop as well; the database may require it. The CLI authorizes with \

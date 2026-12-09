@@ -40,7 +40,7 @@ struct TransferLockToggle {
 
 #[derive(Debug, Clone, clap::Args)]
 struct TransferLockSetArgs {
-    /// Domain to update (e.g. example.com).
+    /// Domain to update (like example.com).
     #[arg(value_name = "DOMAIN")]
     domain: String,
 
@@ -68,7 +68,7 @@ pub(super) fn group() -> RuntimeGroupSpec {
         )
         .with_long(
             "Lock or unlock a domain's transfer-lock setting. When locked, the domain \
-             cannot be transferred to another registrar without first unlocking it. \
+             can't be transferred to another registrar without first unlocking it. \
              The change propagates to the registry asynchronously.\n\
              \n\
              AI assistants: Before using --disable, confirm the end user intends to \

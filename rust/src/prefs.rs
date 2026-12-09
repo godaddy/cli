@@ -13,11 +13,11 @@ use crate::error::GddyError;
 #[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub(crate) struct Prefs {
-    /// Show domain names in their ASCII (punycode) form, e.g. xn--mnchen-3ya.de, instead of
+    /// Show domain names in their ASCII (punycode) form, like xn--mnchen-3ya.de, instead of
     /// Unicode. Overridden by `--punycode` and the GDDY_PUNYCODE environment variable.
     pub(crate) punycode: bool,
 
-    /// Currency to show shopping prices in, as an ISO 4217 code such as USD or GBP. Overridden by
+    /// Currency to show shopping prices in, as an ISO 4217 code like USD or GBP. Overridden by
     /// `--currency` and the GDDY_CURRENCY environment variable.
     #[serde(deserialize_with = "currency_code")]
     pub(crate) currency: Option<String>,

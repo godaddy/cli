@@ -16,16 +16,6 @@ fn template() -> Template {
     value.as_object().expect("object").clone()
 }
 
-fn client(server: &MockServer) -> domains_client::Client {
-    domains_client::client_with_builder(
-        reqwest::Client::builder(),
-        &server.base_url(),
-        "Bearer test-token",
-        "req-1",
-    )
-    .expect("build client")
-}
-
 fn fix_of(err: &cli_engine::CliCoreError) -> String {
     cli_engine::build_error_envelope(err, SYSTEM)
         .fix
@@ -55,7 +45,9 @@ async fn validate_sends_the_template_as_written_and_reads_the_outcome() {
         })
         .await;
 
-    let result = validate(&client(&server), &template()).await.expect("ok");
+    let result = validate(&test_client(&server), &template())
+        .await
+        .expect("ok");
 
     mock.assert_async().await;
     assert_eq!(result.outcome.as_str(), READY);
@@ -77,7 +69,9 @@ async fn submit_returns_the_pull_request_when_submitted() {
         })
         .await;
 
-    let result = submit(&client(&server), &template()).await.expect("ok");
+    let result = submit(&test_client(&server), &template())
+        .await
+        .expect("ok");
 
     assert_eq!(result.outcome.as_str(), SUBMITTED);
     let pull_request = result.pull_request.expect("pull request");
@@ -110,7 +104,9 @@ async fn submit_reads_a_refusal_from_a_200() {
             })
             .await;
 
-        let result = submit(&client(&server), &template()).await.expect("result");
+        let result = submit(&test_client(&server), &template())
+            .await
+            .expect("result");
 
         assert_eq!(result.outcome.as_str(), outcome);
         assert_eq!(result.issues[0].code, code);
@@ -133,7 +129,7 @@ async fn a_template_that_cannot_be_read_is_an_error_on_both_operations() {
             }));
         })
         .await;
-    let client = client(&server);
+    let client = test_client(&server);
 
     let errors = [
         validate(&client, &template()).await.expect_err("validate"),
@@ -145,6 +141,11 @@ async fn a_template_that_cannot_be_read_is_an_error_on_both_operations() {
         assert!(text.contains("UNPROCESSABLE_ENTITY"), "{text}");
         assert!(text.contains("records must be an array."), "{text}");
         assert!(fix_of(&err).contains("records list"), "{}", fix_of(&err));
+        assert!(
+            fix_of(&err).contains("syncPubKeyDomain"),
+            "{}",
+            fix_of(&err)
+        );
     }
 }
 
@@ -162,7 +163,7 @@ async fn submit_does_not_read_a_result_from_an_error_status() {
             })
             .await;
 
-        let err = submit(&client(&server), &template())
+        let err = submit(&test_client(&server), &template())
             .await
             .expect_err("an error status cannot be a success");
 
@@ -185,7 +186,9 @@ async fn an_outcome_or_state_added_later_is_read_as_text() {
         })
         .await;
 
-    let result = submit(&client(&server), &template()).await.expect("ok");
+    let result = submit(&test_client(&server), &template())
+        .await
+        .expect("ok");
     let data = result_json(Path::new("t.json"), &template(), &result);
 
     assert_eq!(data["outcome"], "QUEUED");
@@ -206,7 +209,7 @@ async fn validate_treats_409_as_an_error() {
         })
         .await;
 
-    let err = validate(&client(&server), &template())
+    let err = validate(&test_client(&server), &template())
         .await
         .expect_err("409 is not a validate status");
 
@@ -225,7 +228,7 @@ async fn a_success_missing_its_outcome_is_an_error_not_an_empty_result() {
         })
         .await;
 
-    let err = validate(&client(&server), &template())
+    let err = validate(&test_client(&server), &template())
         .await
         .expect_err("no outcome");
 
@@ -253,7 +256,7 @@ async fn statuses_keep_their_own_error_codes_and_fixes() {
             })
             .await;
 
-        let err = validate(&client(&server), &template())
+        let err = validate(&test_client(&server), &template())
             .await
             .expect_err("error status");
 
@@ -412,14 +415,14 @@ fn the_submit_view_shows_the_pull_request_link_and_state() {
 }
 
 #[test]
-fn every_view_column_is_a_field_of_the_result() {
-    let submitted = result(json!({
-        "action": "SUBMIT", "outcome": "SUBMITTED", "operation": "ADD", "issues": [],
-        "pullRequest": { "number": 1, "url": "https://example.test/1", "state": "OPEN" }
+fn every_validate_view_column_is_a_field_of_the_result() {
+    // `submit` adds a field of its own, so its columns are checked beside it.
+    let ready = result(json!({
+        "action": "VALIDATE", "outcome": "READY", "operation": "ADD", "issues": []
     }));
-    let data = result_json(Path::new("t.json"), &template(), &submitted);
+    let data = result_json(Path::new("t.json"), &template(), &ready);
 
-    for column in validate_columns().iter().chain(&submit_columns()) {
+    for column in validate_columns() {
         assert!(
             data.get(&column.field).is_some(),
             "{} is not in the result",

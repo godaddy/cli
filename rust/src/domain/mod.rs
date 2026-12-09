@@ -46,7 +46,7 @@ pub(crate) use common::{ApiFailure, api_error, api_failure, make_client};
 /// "Purchase confirmation" section.
 pub(crate) const AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS: &str = "AI assistants: Before using --agree or --confirm, show the end user the \
     quoted price from `domain quote`, including any disclosed fees. Tell them \
-    that taxes and fees such as the ICANN fee are added on top, so the total \
+    that taxes and fees like the ICANN fee are added on top, so the total \
     charged will be higher. Also, show each required legal agreement's title and \
     URL, and obtain the user's explicit confirmation to proceed. The user must \
     be able to click through and read the agreements. Do not infer confirmation \
@@ -63,14 +63,14 @@ pub fn module() -> Module {
             .with_long(
                 "Work with domains on your GoDaddy account and the public registry.\n\
              \n\
-             • list / get         — your existing domains and their details\n\
-             • available / suggest — find a name to register\n\
-             • quote              — price a registration and see required agreements\n\
-             • purchase           — register a new domain (charges your account)\n\
-             • nameserver set     — point a domain at custom nameservers\n\
-             • auto-renew set     — toggle automatic renewal before expiration\n\
-             • transfer-lock set  — lock or unlock a domain against transfers\n\
-             • operation status   — check on an async operation (e.g. a pending purchase)\n\
+             • list / get: your existing domains and their details\n\
+             • available / suggest: find a name to register\n\
+             • quote: price a registration and see required agreements\n\
+             • purchase: register a new domain (charges your account)\n\
+             • nameserver set: point a domain at custom nameservers\n\
+             • auto-renew set: toggle automatic renewal before expiration\n\
+             • transfer-lock set: lock or unlock a domain against transfers\n\
+             • operation status: check on an async operation (like a pending purchase)\n\
              \n\
              Reads need the `domains.domain:read` scope; purchase also needs\n\
              `domains.domain:create`, `nameserver set` needs\n\

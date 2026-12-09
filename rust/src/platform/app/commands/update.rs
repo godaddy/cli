@@ -27,7 +27,7 @@ struct UpdateFields {
     #[arg(long, value_name = "TEXT")]
     description: Option<String>,
 
-    /// Who can install the application: `public` (anyone, via the
+    /// Who can install the application: `public` (anyone, through the
     /// marketplace) or `private` (your organization only). Moving an
     /// application to private deactivates its active marketplace listing.
     #[arg(long, value_name = "TYPE", value_enum, ignore_case = true)]
