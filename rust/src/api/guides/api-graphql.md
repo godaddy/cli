@@ -32,7 +32,9 @@ Every GraphQL query and mutation has an ID. You pass it to the other `gddy api g
    gddy api operation list --domain taxes
    ```
 
-3. Find the rows whose `operationId` has two `::` in it. Each one is a GraphQL query or mutation, and its ID has three parts: the wrapper operation, `query` or `mutation`, and the field name. For example, `postTaxGraphql::query::classification`.
+3. Find the rows whose `operationId` has two `::` in it, which are the GraphQL queries and mutations.
+
+An operation ID has three parts: the wrapper operation, `query` or `mutation`, and the field name. For example, `postTaxGraphql::query::classification`.
 
 To search every domain at once, run `gddy api search <keyword>`. It returns the same kind of rows.
 
