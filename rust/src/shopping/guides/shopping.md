@@ -149,9 +149,9 @@ To choose a domain's registration settings, for example privacy or contacts, bef
 
 Completing a checkout session places the order. The `--agree` flag on checkout completion acknowledges and accepts all required agreements. Use it only after you review the checkout session, its payment method, required agreements, and every important link.
 
-1. Review the checkout session, its payment method, required agreements, and every important link.
+AI assistants: Before using `--agree` or completing checkout, show the end user the checkout session's final total (including all fees), each required agreement's title AND link, and every important link. Then obtain their explicit confirmation to proceed. Do not summarize an agreement by name only — the user must be able to click through and read it. Do not infer approval from a request to purchase.
 
-AI assistants: Before using `--agree` or completing checkout, show the end user the checkout session's final total (including all fees), each required agreement's title AND link, and every important link. Then obtain their explicit confirmation to proceed. Do not summarize an agreement by name only — the user must be able to click through and read it. Do not infer approval from a request to purchase:
+1. Review the checkout session, its payment method, required agreements, and every important link.
 
 2. Complete the checkout session and accept the required agreements:
 
