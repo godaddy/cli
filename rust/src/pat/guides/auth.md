@@ -78,7 +78,7 @@ Removing a PAT deletes it from the CLI for one environment. It doesn't revoke th
 
 ### Use PATs in CI
 
-Instead of storing a PAT in the registry, supply it through an environment variable. Use `GDDY_PAT` for every environment, or `GDDY_PAT_PROD` and `GDDY_PAT_OTE` for one environment each. A per-environment variable takes precedence over `GDDY_PAT`. Go to the "How the CLI chooses a credential" section later in this guide for the full order.
+An alternative to storing a PAT is to supply it through the `GDDY_PAT` environment variable. Use `GDDY_PAT_PROD` and `GDDY_PAT_OTE` if you are working with multiple environments.
 
 1. Export the PAT, either one token for every environment or one for each:
 
