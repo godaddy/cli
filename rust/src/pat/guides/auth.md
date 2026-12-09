@@ -62,13 +62,13 @@ The list shows only the last four characters of each PAT.
 
 ### Remove a PAT
 
+Removing a PAT deletes it from the CLI for one environment. It doesn't revoke the token. To revoke it, go to the [Personal Access Token page](https://developer.godaddy.com/personal-access-token) in the Developer Portal.
+
 - Remove the PAT for an environment:
 
   ```sh
   gddy pat remove --env prod
   ```
-
-Removing the PAT from the CLI doesn't revoke it in the Developer Portal. To revoke it in the Developer Portal, go to the [Personal Access Token page](https://developer.godaddy.com/personal-access-token), select the trash icon next to the token, and confirm.
 
 ### Use PATs in CI
 
