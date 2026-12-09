@@ -125,14 +125,17 @@ Check a domain name, add it to a checkout session, then place the order. Append 
    gddy shopping catalog search --domain example.com --domain example.net
    ```
 
-2. Add an available domain name to a checkout session:
+2. Add an available domain name to a new checkout session, with a registration term or other products if you want them:
 
    ```bash
+   # Add one domain name
    gddy shopping checkout create --domain example.com
+
+   # Choose a registration term and add another product
    gddy shopping checkout create --domain example.com:2yr --item <purchase-option-id>
    ```
 
-3. Review the checkout session and place the order the same way as for any other product. Go to the "Complete the checkout session" section later in this guide.
+3. Review the checkout session and place the order as for any other product, which the "Complete the checkout session" section later in this guide describes.
 
 `checkout update` accepts `--domain` too. Like `--item`, it replaces all items in the checkout session, so list every item and domain you want to keep:
 
