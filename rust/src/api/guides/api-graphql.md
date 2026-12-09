@@ -115,9 +115,9 @@ If you want the full GraphQL specification instead of exploring each type one at
 
 ## Get the schema as JSON
 
-The JSON dump includes every operation and every type, with full field detail, argument detail, and descriptions. The result's `graphql` field has it all: `operations` and `types`. It's the same data `api graphql get` and `api graphql type get` read from, all at once instead of one hop at a time. Use it if you want to script against the JSON shape rather than parse SDL yourself.
+Get the wrapper operation as JSON to see the whole schema at once. The result's `graphql` field has every operation and every type, with full field detail, argument detail, and descriptions: `operations` and `types`. It's the same data `api graphql get` and `api graphql type get` read from, all at once instead of one hop at a time. Use it if you want to script against the JSON shape rather than parse SDL yourself.
 
-- Get the dump:
+- Get the wrapper operation as JSON:
 
   ```
   gddy api operation get postTaxGraphql --output json
