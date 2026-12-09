@@ -13,12 +13,20 @@
 //! which [`find_your_store_id_hint`] points to for the active environment.
 
 pub(crate) mod context;
+mod create;
 
-use cli_engine::{CommandContext, Result};
+use cli_engine::{CommandContext, GroupSpec, Result, RuntimeGroupSpec};
 
 use crate::{environments, error::GddyError};
 
 use context::ResolvedStore;
+
+pub(super) fn group() -> RuntimeGroupSpec {
+    RuntimeGroupSpec::new(
+        GroupSpec::new("store", "Create sandbox test stores").with_alias("stores"),
+    )
+    .with_command(create::command())
+}
 
 /// Path of the "Your stores" section on a developer portal.
 const YOUR_STORES_PATH: &str = "/docs/api-users/commerce#your-stores";
