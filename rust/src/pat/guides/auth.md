@@ -13,7 +13,7 @@ You can set up both at the same time. For each environment, the CLI uses a PAT w
 
 Each command that requires authentication also has a required set of permissions, called scopes.
 
-## Sign in with OAuth
+## Authorize the CLI with OAuth
 
 If a command requires authentication or permissions that you haven't granted yet, `gddy` opens the browser to a GoDaddy login screen. It asks you to confirm that you want to grant `gddy` permissions. If you don't have a GoDaddy account yet, you can register within the login screen.
 
