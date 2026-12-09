@@ -75,7 +75,7 @@ For `SRV` and `TLSA` records, the name doesn't include the service or port. `--t
 
 ## Read the result of a write
 
-`add`, `set` and `delete` return the same `records` list whether you pass `--dry-run` or run the command for real, so a script reads a preview and the real result the same way. Each entry describes one record that the command changed, or with `--dry-run` would change:
+`add`, `set` and `delete` return the same `records` list whether you pass `--dry-run` or run the command without it, so a script reads a preview and the real result the same way. Each entry describes one record that the command changed, or with `--dry-run` would change:
 
 | Field | Meaning |
 |---|---|
