@@ -44,7 +44,7 @@ When auto-renew is on, the domain renews automatically before it expires using t
 
 ## Lock or unlock a domain for transfer
 
-Transfer lock (registrar lock) blocks outbound transfers to another registrar while it's on. Unlock only when you intend to allow a transfer away from GoDaddy. Re-enable the lock after completing the transfer.
+Transfer lock (registrar lock) blocks outbound transfers to another registrar while it's on. Unlock only when you intend to allow a transfer away from GoDaddy. Lock the domain again if you decide not to transfer it.
 
 - Run `transfer-lock set` for a domain you own, with exactly one of `--enable` or `--disable`:
 
