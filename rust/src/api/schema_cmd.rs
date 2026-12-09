@@ -8,7 +8,7 @@ use super::summary::{find_parameter_schema, to_json};
 
 #[derive(Debug, Clone, clap::Args)]
 struct SchemaGetArgs {
-    /// Schema id — a component name, or a dotted path from a truncated preview.
+    /// Schema id: a component name, or a dotted path from a truncated preview.
     #[arg(value_name = "ID")]
     id: String,
 }
@@ -17,7 +17,7 @@ pub(super) fn get_command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed::<SchemaGetArgs, _, _, _>(
         CommandSpec::from_args::<SchemaGetArgs>("get", "Show a schema's full nested tree")
             .with_long(
-                "Shows the complete nested structure of a schema — every property at every \
+                "Shows the complete nested structure of a schema: every property at every \
                  level, with $ref's resolved inline. This is the terminal drill-down target \
                  for a truncated schema preview shown elsewhere.",
             )

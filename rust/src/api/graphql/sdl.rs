@@ -26,7 +26,7 @@ fn get_command() -> RuntimeCommandSpec {
             "Prints the GraphQL Schema Definition Language source for a GraphQL \
             domain. Useful for feeding into other GraphQL tooling or for \
             answering any question this catalog's own summary doesn't happen to \
-            capture. Pass the wrapper operation id for the domain (e.g. \
+            capture. Pass the wrapper operation id for the domain (like \
             `postTaxGraphql`), not an individual query/mutation id.",
         )
         .with_system("api")

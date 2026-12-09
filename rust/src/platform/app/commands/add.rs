@@ -106,7 +106,7 @@ pub(super) fn group() -> RuntimeGroupSpec {
             .with_long(
                 "Append an action entry to the godaddy.toml manifest in the \
                 current directory. An action is an HTTP endpoint that the \
-                platform calls on behalf of the application; it is identified \
+                platform calls on behalf of the application; it's identified \
                 by a name and a public HTTPS URL. The manifest is updated in \
                 place; run `gddy platform app validate <name>` to confirm remote \
                 application state.",
@@ -189,10 +189,10 @@ pub(super) fn group() -> RuntimeGroupSpec {
         .with_long(
             "Register the placement metadata for an application-settings \
             capability in the godaddy.toml manifest in the current directory. \
-            This command only writes group/slug/entryPath/order/capabilities/icon/metadata \
-            — it cannot author the settings-form-v1 form or settings-link-v1 \
+            This command only writes group/slug/entryPath/order/capabilities/icon/metadata. \
+            It can't author the settings-form-v1 form or settings-link-v1 \
             link itself. After running it, hand-add a [settings.presentation] \
-            block to the written entry — sections and fields for a form, or a \
+            block to the written entry: sections and fields for a form, or a \
             label and openMode for a link; `gddy platform app release` rejects \
             a settings entry with no presentation.",
         )

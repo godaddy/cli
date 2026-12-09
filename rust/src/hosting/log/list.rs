@@ -14,7 +14,7 @@ struct LogListArgs {
     #[arg(long, value_name = "VARIANT", value_parser = ["PREVIEW", "PUBLISH"])]
     variant: Option<String>,
 
-    /// Return only entries at or after this ISO 8601 timestamp (e.g. 2024-01-01T00:00:00Z).
+    /// Return only entries at or after this ISO 8601 timestamp (like 2024-01-01T00:00:00Z).
     #[arg(long, value_name = "DATETIME")]
     since: Option<String>,
 

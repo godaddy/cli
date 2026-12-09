@@ -49,7 +49,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
         CommandSpec::from_args::<Args>("category", "List supported product categories")
             .with_alias("categories")
             .with_long(
-                "List the supported product categories currently available in the Shopping catalog. \
+                "List the supported product categories available in the Shopping catalog. \
                  The list is derived from up to 50 catalog products and cached for six hours. Use \
                  --refresh to fetch current categories.",
             )
@@ -61,7 +61,11 @@ pub(super) fn command() -> RuntimeCommandSpec {
         |ctx, args: Args| async move {
             let cache_path = cache_path(&ctx.middleware.env);
             let cached_categories = (!args.refresh)
-                .then(|| cache_path.as_deref().and_then(|path| load_fresh_cache(path, Utc::now())))
+                .then(|| {
+                    cache_path
+                        .as_deref()
+                        .and_then(|path| load_fresh_cache(path, Utc::now()))
+                })
                 .flatten();
             let categories = match cached_categories {
                 Some(categories) => categories,

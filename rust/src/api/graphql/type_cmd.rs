@@ -22,12 +22,12 @@ output_schema!(ApiGraphqlType {
 
 #[derive(Debug, Clone, clap::Args)]
 struct GraphqlTypeGetArgs {
-    /// GraphQL type name (see a field's `Type` column in `api graphql get`).
+    /// GraphQL type name (shown in the `Type` column of `api graphql get`).
     #[arg(value_name = "NAME")]
     name: String,
 
     /// Domain to look up the type in, when the name is defined by more than
-    /// one domain's GraphQL schema (see `api domain list`).
+    /// one domain's GraphQL schema (run `api domain list` to find it).
     #[arg(long, value_name = "DOMAIN")]
     domain: Option<String>,
 }
@@ -40,8 +40,8 @@ fn get_command() -> RuntimeCommandSpec {
         )
         .with_long(
             "Looks up a GraphQL object, input, or enum type by name and shows its full field \
-             list (or, for an enum, its allowed values) — never truncated. Use this to drill \
-             into a field whose `Type` column in `api graphql get` isn't a plain scalar (e.g. \
+             list (or, for an enum, its allowed values). Nothing is truncated. Use this to drill \
+             into a field whose `Type` column in `api graphql get` isn't a plain scalar (like \
              `ClassificationListsConnection`), one hop at a time, until you reach the fields \
              you want to pass to `--select`.",
         )

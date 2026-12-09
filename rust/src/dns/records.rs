@@ -201,7 +201,7 @@ pub(crate) const CONDITIONALLY_REQUIRED_FLAGS: &[(&str, &str)] = &[
 /// the repeatable `--data`, plus the optional record fields.
 #[derive(Debug, Clone, clap::Args)]
 pub(super) struct RecordWriteArgs {
-    /// Domain whose records to modify (e.g. example.com).
+    /// Domain whose records to modify (like example.com).
     #[arg(value_name = "DOMAIN", value_parser = crate::idn::parse_name_arg)]
     pub(super) domain: String,
 
@@ -214,7 +214,7 @@ pub(super) struct RecordWriteArgs {
     #[arg(long = "type", value_name = "TYPE", value_parser = parse_write_type_arg, ignore_case = true)]
     pub(super) record_type: String,
 
-    /// Record name relative to the domain (e.g. www, @ for the apex).
+    /// Record name relative to the domain (like www, @ for the apex).
     #[arg(long, value_name = "NAME", value_parser = crate::idn::parse_name_arg)]
     pub(super) name: String,
 
@@ -267,7 +267,7 @@ pub(super) struct RecordWriteArgs {
     )]
     pub(super) weight: Vec<i64>,
 
-    /// Service protocol, e.g. tcp or udp (SRV and TLSA only; required for those).
+    /// Service protocol, like tcp or udp (SRV and TLSA only; required for those).
     /// A leading underscore is added if you leave it off. Repeat to pair with
     /// `--data` in order.
     #[arg(
@@ -278,7 +278,7 @@ pub(super) struct RecordWriteArgs {
     )]
     pub(super) protocol: Vec<String>,
 
-    /// Service name, e.g. sip or xmpp (SRV only; required for SRV). A leading
+    /// Service name, like sip or xmpp (SRV only; required for SRV). A leading
     /// underscore is added if you leave it off. Repeat to pair with `--data` in
     /// order.
     #[arg(
@@ -298,7 +298,7 @@ pub(super) struct RecordWriteArgs {
     // holds for `--type caa` as well as `--type CAA` only because `record_type`
     // sets `ignore_case`. The reverse guard — flag/tag only valid for CAA —
     // lives in the handler (`validate_caa_fields`), which clap can't express.
-    /// CAA property tag, e.g. issue/issuewild/iodef (CAA only; required for CAA).
+    /// CAA property tag, like issue/issuewild/iodef (CAA only; required for CAA).
     /// Repeat to pair with `--data` in order.
     #[arg(long, value_name = "TAG", required_if_eq("record_type", "CAA"))]
     pub(super) tag: Vec<String>,
@@ -321,7 +321,7 @@ pub(super) struct RecordWriteArgs {
     #[arg(long = "matching-type", value_name = "N", value_parser = clap::value_parser!(i64).range(0..=2), required_if_eq("record_type", "TLSA"))]
     pub(super) matching_type: Vec<i64>,
 
-    /// SvcParams for HTTPS/SVCB records (RFC 9460), e.g. "alpn=h2,h3
+    /// SvcParams for HTTPS/SVCB records (RFC 9460), like "alpn=h2,h3
     /// port=8443" (HTTPS/SVCB only). Repeat to pair with `--data` in order.
     #[arg(long, value_name = "PARAMS")]
     pub(super) parameters: Vec<String>,

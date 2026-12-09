@@ -371,8 +371,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
             Read-only against the API (no \
             application is created, no .env is written), so it's safe to re-run to \
             re-sync webhook subscriptions after a new release. Use `gddy platform app \
-            update` to change label/description; url, proxy-url, and scopes are not \
-            currently editable after registration.",
+            update` to change label/description; url, proxy-url, and scopes aren't \
+            editable after registration.",
         )
         .with_system("applications")
         .with_tier(Tier::Mutate)

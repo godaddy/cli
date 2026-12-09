@@ -52,7 +52,7 @@ output_schema!(ApiOperation {
 
 #[derive(Debug, Clone, clap::Args)]
 struct OperationListArgs {
-    /// API domain whose endpoints to list (see `api domain list`).
+    /// API domain whose endpoints to list (run `api domain list` to find one).
     #[arg(long, value_name = "DOMAIN")]
     domain: String,
 }
@@ -141,7 +141,7 @@ pub(super) fn list_command() -> RuntimeCommandSpec {
 
 #[derive(Debug, Clone, clap::Args)]
 struct OperationGetArgs {
-    /// Operation ID (e.g. createOrder) or path fragment (e.g. /v1/commerce/orders).
+    /// Operation ID (like createOrder) or path fragment (like /v1/commerce/orders).
     #[arg(value_name = "OPERATION")]
     operation: String,
 
@@ -159,8 +159,8 @@ pub(super) fn get_command() -> RuntimeCommandSpec {
         .with_long(
             "Shows the full details of one API operation: HTTP method, path, required and \
              optional parameters, request body schema, response shapes, and declared OAuth \
-             scopes. Accepts an operation ID (e.g. createOrder) or a path fragment \
-             (e.g. /v1/commerce/orders). No authentication is required.",
+             scopes. Accepts an operation ID (like createOrder) or a path fragment \
+             (like /v1/commerce/orders). No authentication is required.",
         )
         .with_system("api")
         .with_tier(Tier::Read)

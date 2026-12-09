@@ -73,12 +73,12 @@ async fn main() -> ExitCode {
                 "gddy is the command-line interface to the GoDaddy developer platform.\n\
                  \n\
                  What you can do:\n  \
-                 • domain   — list your domains, check availability, get suggestions, and register new ones\n  \
-                 • dns      — view and edit a domain's DNS records\n  \
-                 • api      — explore and call GoDaddy REST API endpoints directly\n  \
-                 • payment-method — manage the payment methods used for purchases\n\
+                 • domain: list your domains, check availability, get suggestions, and register new ones\n  \
+                 • dns: view and edit a domain's DNS records\n  \
+                 • api: explore and call GoDaddy REST API endpoints directly\n  \
+                 • payment-method: manage the payment methods used for purchases\n\
                  \n\
-                 Most commands need authentication; run `gddy auth login` first, or use a PAT via `gddy pat add` / `GDDY_PAT` for non-interactive workflows (or just run a\n\
+                 Most commands need authentication; run `gddy auth login` first, or use a PAT, stored with `gddy pat add` or set in `GDDY_PAT`, for non-interactive workflows (or just run a\n\
                  command and follow the prompt). Use `--env` to target an environment and\n\
                  `gddy tree` to see every command. New here? Try `gddy domain available <name>`.",
             )

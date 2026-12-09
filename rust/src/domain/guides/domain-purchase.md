@@ -131,3 +131,8 @@ country     = "US"
 
 - Required fields per role: `name_first`, `name_last`, `email`, `phone`, `address1`, `city`, `state`, `postal_code`, `country`.
 - Optional fields: `organization`, `address2`.
+
+## Related
+
+- `gddy guide domain-settings`: change settings on a domain you already own
+- `gddy guide shopping`: buy a domain together with other GoDaddy products

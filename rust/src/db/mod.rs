@@ -15,7 +15,7 @@ pub fn module() -> Module {
                  `db tunnel` opens a local TCP port and bridges raw MySQL traffic over \
                  an authenticated WebSocket to the application's agent, which dials the \
                  app's configured database. Point any MySQL client at the local port. \
-                 End-to-end MySQL authentication and TLS are preserved — the tunnel \
+                 End-to-end MySQL authentication and TLS are preserved. The tunnel \
                  forwards bytes only and never injects or inspects credentials.",
             ),
         )

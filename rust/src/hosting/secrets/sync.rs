@@ -36,8 +36,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
         CommandSpec::from_args::<SecretSyncArgs>("sync", "Sync secrets in bulk")
             .with_long(
                 "Apply many secret changes in a single call. Prefer this over separate \
-                 `create`/`update`/`delete` invocations when changing several secrets at once — \
-                 it is faster and applies as one batch. Accepts additions, updates, and \
+                 `create`/`update`/`delete` invocations when changing several secrets at once. \
+                 It's faster and applies as one batch. Accepts additions, updates, and \
                  deletions together; at least one of --additions, --updates, or --deletions \
                  is required. Each value is a JSON array.",
             )

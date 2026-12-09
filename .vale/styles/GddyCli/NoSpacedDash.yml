@@ -1,0 +1,22 @@
+# A dash with whitespace on each side is an em dash in disguise. GddyCli.NoEmDash bans the em dash
+# because it is overused and leaves the reader to guess how the two parts relate, so swapping the
+# character would keep the problem. In a list, write "term: description". In a sentence, use a colon,
+# comma, period or parentheses.
+#
+# What it matches: a hyphen, hyphen variant, figure dash (U+2012), en dash, horizontal bar (U+2015)
+# or minus sign (U+2212), with one or more spaces, tabs, no-break spaces or other Unicode spaces on
+# each side. The em dash (U+2014) is left to NoEmDash, so one dash isn't reported twice.
+# What it doesn't match: a hyphen inside a word, a range such as 1-10 or 1–10, a list marker at the
+# start of a line (it has no text before it), a table cell that holds only a dash (the neighbor is a
+# pipe), and a negative number (there is no space after the dash). The whitespace class leaves out
+# line breaks, so a marker on the next line can't match.
+# The rule reads the raw text, because Vale drops inline code from sentence text, and the common
+# case is a command followed by a dash: `gddy dns list` - list records. The items under 'raw' are
+# joined into one pattern, so this is one alternation.
+# Tests: .vale/tests/NoSpacedDash. Run rust/scripts/test-vale-rules.sh.
+extends: existence
+message: "Replace the spaced dash. It is an em dash in disguise. In a list, write 'term: description'. In a sentence, use a colon, comma, period or parentheses."
+level: error
+scope: raw
+raw:
+  - '[^\s|][ \t\x{00A0}\x{2000}-\x{200A}\x{202F}\x{205F}\x{3000}]+[-\x{2010}-\x{2013}\x{2015}\x{2212}][ \t\x{00A0}\x{2000}-\x{200A}\x{202F}\x{205F}\x{3000}]+[^\s|]'

@@ -23,7 +23,7 @@ fn txt_data_keeps_its_commas() {
         record.data.as_deref(),
         Some("v=DMARC1; p=none; rua=mailto:a@x.com,mailto:b@x.com")
     );
-    assert_eq!(record.ttl, Some(Number::Literal(600)));
+    assert_eq!(record.ttl, Some(600));
 }
 
 #[test]
@@ -67,11 +67,11 @@ fn apexcname_honors_host_and_ttl() {
     assert_eq!(given.record_type, "APEXCNAME");
     assert_eq!(given.host.as_deref(), Some("www"));
     assert_eq!(given.points_to.as_deref(), Some("target.example.com"));
-    assert_eq!(given.ttl, Some(Number::Literal(600)));
+    assert_eq!(given.ttl, Some(600));
 
     let defaults = one(RecordKind::Apexcname, "value=target.example.com");
     assert_eq!(defaults.host.as_deref(), Some("@"));
-    assert_eq!(defaults.ttl, Some(Number::Literal(3600)));
+    assert_eq!(defaults.ttl, Some(3600));
 }
 
 #[test]
@@ -81,8 +81,8 @@ fn defaults_fill_in_what_is_left_out() {
     assert_eq!(record.record_type, "MX");
     assert_eq!(record.host.as_deref(), Some("@"));
     assert_eq!(record.points_to.as_deref(), Some("mail.test.com"));
-    assert_eq!(record.priority, Some(Number::Literal(10)));
-    assert_eq!(record.ttl, Some(Number::Literal(3600)));
+    assert_eq!(record.priority, Some(10));
+    assert_eq!(record.ttl, Some(3600));
     assert_eq!(record.group_id, None);
     assert_eq!(record.essential, None);
 }
@@ -98,10 +98,10 @@ fn srv_reads_every_field() {
     assert_eq!(record.protocol.as_deref(), Some("_tcp"));
     assert_eq!(record.name.as_deref(), Some("@"));
     assert_eq!(record.target.as_deref(), Some("sip.test.com"));
-    assert_eq!(record.priority, Some(Number::Literal(20)));
-    assert_eq!(record.weight, Some(Number::Literal(5)));
-    assert_eq!(record.port, Some(Number::Literal(5060)));
-    assert_eq!(record.ttl, Some(Number::Literal(7200)));
+    assert_eq!(record.priority, Some(20));
+    assert_eq!(record.weight, Some(5));
+    assert_eq!(record.port, Some(5060));
+    assert_eq!(record.ttl, Some(7200));
     assert_eq!(record.host, None);
 }
 
@@ -206,26 +206,142 @@ fn numbers_must_be_whole_numbers() {
         err.to_string().contains("ttl must be a whole number"),
         "{err}"
     );
-    assert!(fix_of(&err).contains("percent signs"), "{}", fix_of(&err));
+    assert_eq!(fix_of(&err), "Give ttl as digits only.");
+    // Only an answer written as a variable is told that one is not accepted.
+    assert!(!err.to_string().contains("variable"), "{err}");
 
     for malformed in ["ttl=%", "ttl=%%", "ttl=%a%b%", "ttl=600s"] {
         parse_record(RecordKind::A, &format!("value=ip,{malformed}"))
-            .expect_err("neither a number nor a variable");
+            .expect_err("not a whole number");
     }
 }
 
 #[test]
-fn a_number_can_be_a_variable_and_is_written_as_text() {
+fn a_number_cannot_be_a_variable() {
+    for (key, given) in [
+        ("ttl", "ttl=%ttl%"),
+        ("priority", "priority=%priority%"),
+        ("weight", "weight=%weight%"),
+        ("port", "port=%port%"),
+    ] {
+        let input = format!("service=_sip,protocol=_tcp,target=sip.test.com,{given}");
+        let err = parse_record(RecordKind::Srv, &input).expect_err(given);
+        let message = err.to_string();
+        assert!(
+            message.contains(&format!("{key} must be a whole number, got '%{key}%'.")),
+            "{message}"
+        );
+        assert!(
+            message.contains("A variable isn't accepted here."),
+            "{message}"
+        );
+        assert_eq!(fix_of(&err), format!("Give {key} as digits only."));
+    }
+}
+
+#[test]
+fn numbers_are_written_to_the_file_as_numbers() {
     let record = one(
         RecordKind::Srv,
-        "service=_sip,protocol=_tcp,target=sip.test.com,port=%port%,ttl=%ttl%",
+        "service=_sip,protocol=_tcp,target=%server%,port=5060",
     );
 
-    assert_eq!(record.port, Some(Number::Variable("%port%".to_owned())));
     let written = serde_json::to_value(&record).expect("serialize");
-    assert_eq!(written["port"], "%port%");
-    assert_eq!(written["ttl"], "%ttl%");
+    assert_eq!(written["port"], 5060);
     assert_eq!(written["priority"], 10);
+    assert_eq!(written["weight"], 1);
+    assert_eq!(written["ttl"], 3600);
+    assert_eq!(written["target"], "%server%");
+}
+
+#[test]
+fn an_address_record_takes_an_address_of_its_own_kind_or_a_variable() {
+    // Kept as given: an address, or a value written with variables, which
+    // can be the whole value or a part of it.
+    for (kind, kept) in [
+        (RecordKind::A, "192.0.2.1"),
+        (RecordKind::A, "%ip%"),
+        (RecordKind::A, "192.0.2.%last%"),
+        (RecordKind::A, "%a%.%b%.%c%.%d%"),
+        (RecordKind::Aaaa, "2001:db8::1"),
+        (RecordKind::Aaaa, "%ip6%"),
+    ] {
+        let record = one(kind, &format!("value={kept}"));
+        assert_eq!(record.points_to.as_deref(), Some(kept), "{}", kind.name());
+    }
+
+    // A plain name is shorthand for a variable.
+    for (plain, variable) in [
+        ("ip", "%ip%"),
+        ("server_ip", "%server_ip%"),
+        ("ip-4", "%ip-4%"),
+    ] {
+        let record = one(RecordKind::A, &format!("value={plain}"));
+        assert_eq!(record.points_to.as_deref(), Some(variable));
+    }
+}
+
+#[test]
+fn a_value_that_is_neither_an_address_nor_a_variable_is_refused() {
+    for bad in [
+        // An incomplete address was once written as the variable %192.0.2%.
+        "192.0.2",
+        "192.0.2.256",
+        "sites.acme.com",
+        // The other kind of address.
+        "2001:db8::1",
+        // A percent sign without its pair, or a variable without a name.
+        "%ip",
+        "ip%",
+        "%%",
+        "%a%b%",
+        "% %",
+    ] {
+        let err = parse_record(RecordKind::A, &format!("value={bad}")).expect_err(bad);
+        let message = err.to_string();
+        assert!(
+            message.contains(&format!("'{bad}' isn't an IPv4 address or a variable.")),
+            "{message}"
+        );
+        assert!(message.contains("192.0.2.1"), "{message}");
+        assert!(message.contains("%ip%"), "{message}");
+        assert!(fix_of(&err).contains("percent signs"), "{}", fix_of(&err));
+    }
+
+    for bad in ["192.0.2.1", "2001:db8", "ip6.acme.com"] {
+        let err = parse_record(RecordKind::Aaaa, &format!("value={bad}")).expect_err(bad);
+        let message = err.to_string();
+        assert!(
+            message.contains(&format!("'{bad}' isn't an IPv6 address or a variable.")),
+            "{message}"
+        );
+        assert!(message.contains("2001:db8::1"), "{message}");
+        assert!(message.contains("%ip6%"), "{message}");
+    }
+}
+
+#[test]
+fn other_record_types_keep_a_value_as_typed() {
+    // Only A and AAAA values are checked: a host name, text or rule can be
+    // anything, with or without a variable.
+    assert_eq!(
+        one(RecordKind::Cname, "host=www,value=%target%")
+            .points_to
+            .as_deref(),
+        Some("%target%")
+    );
+    assert_eq!(
+        one(RecordKind::Mx, "value=feedback-smtp.%region%.acme.com")
+            .points_to
+            .as_deref(),
+        Some("feedback-smtp.%region%.acme.com")
+    );
+    assert_eq!(
+        one(RecordKind::Txt, "data=v=spf1 include:%spf% ~all 50%")
+            .data
+            .as_deref(),
+        Some("v=spf1 include:%spf% ~all 50%")
+    );
 }
 
 #[test]

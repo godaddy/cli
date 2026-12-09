@@ -241,7 +241,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
         CommandSpec::from_args::<ReleaseArgs>("release", "Create a new application release")
             .with_long(
                 "Tag a new versioned release for a GoDaddy developer-platform \
-                application. The version must follow semver (e.g. 1.2.3). A \
+                application. The version must follow semver (like 1.2.3). A \
                 release is required before running `gddy platform app deploy`. \
                 Use `gddy platform app info --name <name>` to retrieve the \
                 application ID.",

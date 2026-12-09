@@ -26,7 +26,7 @@ pub(super) fn group() -> RuntimeGroupSpec {
             "Manage the optional contacts.toml that supplies registrant/admin/billing/\
                  tech contacts for a registration. These are read at `gddy domain quote` \
                  time and bound into the quote token, so `gddy domain purchase` registers \
-                 with exactly the contacts you quoted — edit contacts.toml and re-quote to \
+                 with exactly the contacts you quoted. Edit contacts.toml and re-quote to \
                  change them. When a role is absent the registration falls back to your \
                  account's default contact for that role.",
         ),

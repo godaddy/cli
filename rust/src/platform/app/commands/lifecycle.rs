@@ -26,7 +26,7 @@ pub(super) fn enable_command() -> RuntimeCommandSpec {
             .with_long(
                 "Make a GoDaddy developer-platform application available on a \
                 specific store. Use `gddy platform app enablement --store-id \
-                <store-id>` to verify what is enabled on that store, and \
+                <store-id>` to verify what's enabled on that store, and \
                 `gddy platform app disable` to reverse this. Both the \
                 application name and a store ID are required.",
             )
@@ -138,7 +138,7 @@ pub(super) fn archive_command() -> RuntimeCommandSpec {
         CommandSpec::from_args::<ValidateArgs>("archive", "Archive an application")
             .with_long(
                 "Archive a GoDaddy developer-platform application by name. \
-                Archiving is irreversible via this CLI; the application will no \
+                Archiving is irreversible from this CLI; the application will no \
                 longer be active. Use `gddy platform app list` to confirm the \
                 application name before archiving.",
             )
