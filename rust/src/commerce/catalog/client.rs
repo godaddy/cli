@@ -19,6 +19,7 @@ use serde_json::{Value, from_value};
 use uuid::Uuid;
 
 mod prices;
+mod trace;
 pub(super) use prices::Price;
 
 use super::operations::{
@@ -278,21 +279,24 @@ impl CatalogClient {
             .await
             .map_err(|error| Failed::unknown(network_error(error)))?;
 
-        // The body is shown to `--debug transport` as it arrives. A body that
-        // cannot be read is still reported once the status has been looked at, so
-        // that an error status keeps its own mapping: a body that is cut off or
-        // times out must not turn a 404 or 401 into a network error and lose the
-        // advice that goes with it.
-        let status = response.status();
-        let headers = response.headers().clone();
-        let body = response.bytes().await;
-        if let Ok(bytes) = &body {
-            notify_response(status, &headers, bytes);
-        }
-
+        // An error status is mapped by the status alone, so a body that is cut off
+        // or stalls must not turn a 404 or 401 into a network error or delay it. Its
+        // body is read, and only in part, when `--debug transport` is on to show it.
+        //
         // A status below 500 is the API declining the request before it did
         // anything. A 5xx is not: a gateway can fail after the API committed.
+        let status = response.status();
+        let headers = response.headers().clone();
         if !status.is_success() {
+            if trace::listening() {
+                let body = trace::diagnostic_body(
+                    response,
+                    trace::DIAGNOSTIC_BODY_LIMIT,
+                    trace::DIAGNOSTIC_BODY_TIMEOUT,
+                )
+                .await;
+                notify_response(status, &headers, &body);
+            }
             let error = http_error(status.as_u16(), &self.store_id, &self.env);
             return Err(if status.is_server_error() {
                 Failed::unknown(error)
@@ -300,7 +304,17 @@ impl CatalogClient {
                 Failed::refused(error)
             });
         }
-        let bytes = body.map_err(|error| Failed::unknown(network_error(error)))?;
+        let bytes = match response.bytes().await {
+            Ok(bytes) => {
+                notify_response(status, &headers, &bytes);
+                bytes
+            }
+            Err(error) => {
+                // The status and headers are still worth showing.
+                notify_response(status, &headers, trace::UNREADABLE_BODY);
+                return Err(Failed::unknown(network_error(error)));
+            }
+        };
 
         // serde's message can quote the value it choked on, so only the position
         // of a syntax error is reported, and nothing of a shape mismatch.
