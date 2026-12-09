@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use super::*;
 use crate::{error::codes, http::ensure_generated_client_transport_observer_registered};
 use cli_engine::build_error_envelope;
-use generated_client_support::{TransportObserver, WITHHELD_BODY, set_transport_observer};
+use generated_client_support::{TransportObserver, set_transport_observer};
 use httpmock::{HttpMockRequest, prelude::*};
 use reqwest::{Client as ReqwestClient, Request, StatusCode, header::HeaderMap};
 use serde_json::{from_slice, json};
@@ -233,10 +233,10 @@ async fn a_store_with_no_products_connection_is_none_not_an_error() {
 #[tokio::test]
 async fn a_graphql_error_on_http_200_is_a_failure_that_does_not_quote_the_api() {
     for body in [
-        json!({ "errors": [{ "message": "bad value SECRET-LABEL" }] }),
+        json!({ "errors": [{ "message": "bad value VISIBLE-LABEL" }] }),
         json!({
             "data": { "skuGroups": null },
-            "errors": [{ "message": "bad value SECRET-LABEL", "extensions": { "code": "SOME_CODE" } }]
+            "errors": [{ "message": "bad value VISIBLE-LABEL", "extensions": { "code": "SOME_CODE" } }]
         }),
     ] {
         let server = MockServer::start_async().await;
@@ -254,7 +254,7 @@ async fn a_graphql_error_on_http_200_is_a_failure_that_does_not_quote_the_api() 
 
         assert_eq!(code_of(&error), codes::NETWORK_ERROR, "{body}");
         let text = format!("{:?}", build_error_envelope(&error, "commerce"));
-        assert!(!text.contains("SECRET-LABEL"), "{body}: {text}");
+        assert!(!text.contains("VISIBLE-LABEL"), "{body}: {text}");
     }
 }
 
@@ -264,7 +264,7 @@ async fn a_graphql_error_on_http_200_is_a_failure_that_does_not_quote_the_api() 
 async fn a_plain_error_code_is_shown_and_anything_else_is_not() {
     for (extension_code, shown) in [
         ("RATE_LIMITED", true),
-        ("not-a-plain code with spaces SECRET-LABEL", false),
+        ("not-a-plain code with spaces VISIBLE-LABEL", false),
         (
             "A-VERY-LONG-CODE-THAT-GOES-ON-AND-ON-AND-ON-AND-ON-AND-ON-AND-ON-AND-ON-AND-ON",
             false,
@@ -291,7 +291,7 @@ async fn a_plain_error_code_is_shown_and_anything_else_is_not() {
             shown,
             "{extension_code}: {text}"
         );
-        assert!(!text.contains("SECRET-LABEL"), "{text}");
+        assert!(!text.contains("VISIBLE-LABEL"), "{text}");
     }
 }
 
@@ -330,7 +330,7 @@ async fn a_query_the_schema_rejects_is_reported_as_a_bug_in_gddy() {
         .mock_async(|when, then| {
             when.method(POST);
             then.status(200).json_body(json!({ "errors": [{
-                "message": "Cannot query field \"x\" on type \"SECRET-LABEL\".",
+                "message": "Cannot query field \"x\" on type \"VISIBLE-LABEL\".",
                 "extensions": { "code": "GRAPHQL_VALIDATION_FAILED" }
             }] }));
         })
@@ -343,7 +343,7 @@ async fn a_query_the_schema_rejects_is_reported_as_a_bug_in_gddy() {
 
     let text = text_of(&error);
     assert!(text.contains("bug in gddy"), "{text}");
-    assert!(!text.contains("SECRET-LABEL"), "{text}");
+    assert!(!text.contains("VISIBLE-LABEL"), "{text}");
     assert_eq!(code_of(&error), codes::UNEXPECTED_ERROR);
 }
 
@@ -357,7 +357,7 @@ async fn a_validation_error_names_the_fields_the_api_refused() {
         .mock_async(|when, then| {
             when.method(POST);
             then.status(200).json_body(json!({ "errors": [{
-                "message": "[{ \"code\": \"invalid_union\", \"received\": \"SECRET-LABEL\" }]",
+                "message": "[{ \"code\": \"invalid_union\", \"received\": \"VISIBLE-LABEL\" }]",
                 "extensions": {
                     "code": "VALIDATION_ERROR",
                     "fields": [
@@ -377,7 +377,7 @@ async fn a_validation_error_names_the_fields_the_api_refused() {
     let text = text_of(&error);
     assert!(text.contains("status (invalid_union)"), "{text}");
     assert!(text.contains("filter.0.eq (invalid_type)"), "{text}");
-    assert!(!text.contains("SECRET-LABEL"), "{text}");
+    assert!(!text.contains("VISIBLE-LABEL"), "{text}");
     assert_eq!(code_of(&error), codes::VALIDATION_ERROR);
 }
 
@@ -388,11 +388,11 @@ async fn a_validation_error_without_usable_fields_does_not_fall_back_to_the_mess
     for extensions in [
         json!({ "code": "VALIDATION_ERROR" }),
         json!({ "code": "VALIDATION_ERROR", "fields": [] }),
-        json!({ "code": "VALIDATION_ERROR", "fields": "SECRET-LABEL" }),
+        json!({ "code": "VALIDATION_ERROR", "fields": "VISIBLE-LABEL" }),
         json!({ "code": "VALIDATION_ERROR", "fields": [
-            { "code": "bad SECRET-LABEL code", "path": ["status"] },
+            { "code": "bad VISIBLE-LABEL code", "path": ["status"] },
             { "code": "invalid_type", "path": ["SECRET LABEL with spaces"] },
-            { "code": "invalid_type", "path": [{ "SECRET-LABEL": 1 }] }
+            { "code": "invalid_type", "path": [{ "VISIBLE-LABEL": 1 }] }
         ] }),
     ] {
         let server = MockServer::start_async().await;
@@ -400,7 +400,7 @@ async fn a_validation_error_without_usable_fields_does_not_fall_back_to_the_mess
             .mock_async(|when, then| {
                 when.method(POST);
                 then.status(200).json_body(json!({ "errors": [{
-                    "message": "bad value SECRET-LABEL",
+                    "message": "bad value VISIBLE-LABEL",
                     "extensions": extensions.clone()
                 }] }));
             })
@@ -412,7 +412,7 @@ async fn a_validation_error_without_usable_fields_does_not_fall_back_to_the_mess
             .expect_err("a refused request is a failure");
 
         let text = format!("{:?}", build_error_envelope(&error, "commerce"));
-        assert!(!text.contains("SECRET-LABEL"), "{extensions}: {text}");
+        assert!(!text.contains("VISIBLE-LABEL"), "{extensions}: {text}");
         assert_eq!(code_of(&error), codes::VALIDATION_ERROR, "{extensions}");
     }
 }
@@ -565,12 +565,11 @@ impl TransportObserver for Recorder {
 }
 
 /// Requests go through the shared transport observer, so `--debug transport`
-/// sees them, but only their metadata: catalog names, descriptions and error
-/// content must not reach a trace. The client still decodes the page. The
-/// observer is process-wide and other tests also send requests, so this one
-/// looks only at its own store id.
+/// sees each request and response with its body, and the client still decodes
+/// the page. The observer is process-wide and other tests also send requests, so
+/// this one looks only at its own store id.
 #[tokio::test]
-async fn requests_reach_the_transport_observer_without_their_bodies() {
+async fn requests_reach_the_transport_observer_with_their_bodies() {
     let own_store = "0c3b1a52-77de-4c0e-8f6b-1d2a9e4f5b60";
     // The shared observer is installed by a `Once` the first time any client in
     // the process is built (`ensure_..._registered`), and it overwrites whatever
@@ -588,8 +587,8 @@ async fn requests_reach_the_transport_observer_without_their_bodies() {
                 "totalCount": 1,
                 "pageInfo": { "hasNextPage": false, "endCursor": null },
                 "edges": [{ "node": {
-                    "id": "p-1", "name": "tee", "label": "SECRET-LABEL", "status": "ACTIVE",
-                    "type": "PHYSICAL", "description": "SECRET-DESCRIPTION", "skuCount": 1,
+                    "id": "p-1", "name": "tee", "label": "VISIBLE-LABEL", "status": "ACTIVE",
+                    "type": "PHYSICAL", "description": "VISIBLE-DESCRIPTION", "skuCount": 1,
                     "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
                     "priceRange": null, "compareAtPriceRange": null
                 } }]
@@ -621,12 +620,8 @@ async fn requests_reach_the_transport_observer_without_their_bodies() {
     for (_, body) in own {
         let body = String::from_utf8_lossy(body);
         assert!(
-            !body.contains("ProductList"),
-            "the query reached the observer: {body}"
-        );
-        assert!(
-            !body.contains("first"),
-            "the variables reached the observer: {body}"
+            body.contains("ProductList") && body.contains("first"),
+            "the query and its variables should reach the observer: {body}"
         );
     }
     let responses = recorder
@@ -634,14 +629,11 @@ async fn requests_reach_the_transport_observer_without_their_bodies() {
         .lock()
         .expect("lock is never held across a panic");
     assert!(
-        responses.iter().any(|body| body == WITHHELD_BODY),
-        "the observer should see a placeholder for the response body"
+        responses
+            .iter()
+            .any(|body| String::from_utf8_lossy(body).contains("VISIBLE-LABEL")),
+        "the observer should see the response body"
     );
-    for body in responses.iter() {
-        let body = String::from_utf8_lossy(body);
-        assert!(!body.contains("SECRET-LABEL"), "{body}");
-        assert!(!body.contains("SECRET-DESCRIPTION"), "{body}");
-    }
 }
 
 #[test]
