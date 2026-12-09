@@ -24,7 +24,7 @@ The following terms and concepts are relevant to shopping for GoDaddy products:
 
 ## Find a product
 
-List the categories, search, then get or look up the product you want. `--limit` controls the number of products, not the number of purchase options. Use a product ID with `catalog get` or `catalog lookup`. Use a purchase option ID when you create a checkout session. A requested currency is a preference. The currency returned with the price is authoritative.
+List the categories, search, then get or look up the product you want.
 
 1. List the supported product categories:
 
@@ -34,7 +34,7 @@ List the categories, search, then get or look up the product you want. `--limit`
    gddy shopping catalog category --refresh
    ```
 
-2. Search all available products or use a text query:
+2. Search all available products or use a text query, and set the number of products (not purchase options) with `--limit`:
 
    ```bash
    gddy shopping catalog search
@@ -47,12 +47,14 @@ List the categories, search, then get or look up the product you want. `--limit`
    gddy shopping catalog search --category webHosting --category email
    ```
 
-4. Get or look up a product by its product ID:
+4. Get or look up a product by its product ID, and note the purchase option ID you want to buy:
 
    ```bash
    gddy shopping catalog get <product-id> --currency GBP
    gddy shopping catalog lookup <product-id> --currency GBP
    ```
+
+Use that purchase option ID when you create a checkout session. The currency you request with `--currency` is a preference. The currency returned with the price is authoritative.
 
 ## Set a default currency
 
