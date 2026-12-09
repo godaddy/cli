@@ -28,9 +28,8 @@ pub fn module() -> Module {
         if vps {
             ctx.add_guides_from_markdown([("hosting-vps.md", common::VPS_GUIDE)]);
         }
-        RuntimeGroupSpec::new(
-            GroupSpec::new("hosting", "Manage GoDaddy hosting products").with_long(
-                "Work with GoDaddy hosting APIs.\n\
+        let mut long = String::from(
+            "Work with GoDaddy hosting APIs.\n\
                  \n\
                  • app: Hosting applications (create, inspect, update, delete, restart, publish/unpublish)\n\
                  • deployment: Build and deploy application source\n\
@@ -57,7 +56,15 @@ pub fn module() -> Module {
                  Go to `gddy guide hosting-wordpress` for how they work.\n\
                  \n\
                  Terminology: `variant` refers to an environment: PREVIEW (staging) or PUBLISH (production).",
-            ),
+        );
+        if vps {
+            long.push_str(
+                "\n\nVirtual private servers are separate from apps: start with `hosting vps list`. \
+                 Go to `gddy guide hosting-vps` for how they work.",
+            );
+        }
+        RuntimeGroupSpec::new(
+            GroupSpec::new("hosting", "Manage GoDaddy hosting products").with_long(long),
         )
         .with_group(app::group())
         .with_group(deployment::group())

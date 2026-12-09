@@ -27,7 +27,6 @@ output_schema!(HostingServer {
     "id": "string";
     "name": "string";
     "status": "string";
-    "imageName": "string", optional;
     "plan": "string", optional;
     "primaryIpAddress": "string", optional;
     "createdAt": "string", optional;
