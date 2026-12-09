@@ -27,7 +27,7 @@ A record value can stay the same, for example `mail.acme.com`, or it can be a va
 
 ## Create and submit the template in one command
 
-`create` writes the template file, checks it, and submits it. In a terminal, it asks for the provider and service details, then for the records. After the last record, it saves the file and checks the template. Then it asks whether to submit it. Answer no to keep the file and submit it later with `template submit`.
+`create` writes, checks, then submits the template file. In a terminal, it asks for the provider and service details, then for the records. After you input the last record, it saves the file and checks the template. Then it asks whether to submit it. Answer no to keep the file and submit it later with `template submit`.
 
 - Run `create`, either in a terminal or in a script:
 
