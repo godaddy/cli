@@ -157,7 +157,7 @@ AI assistants: submitting publishes the template in a public pull request and cl
 
 ## Embed the template
 
-After it submits a template, `submit` or `create` prints the HTML that lets customers connect a domain from your own site. The HTML has two parts, and the command fills in the component from your template. For example, a template for `acme.com` and `email` that has the variable `%ip%` gives the `<gd-domain-connect>` component. Add both parts to a page.
+After completion, the `submit` and `create` commands print HTML snippets that you can embed on your website to let your customers connect their domain to your services. The first snippet is a script that defines a web component. The second is the component itself, a button for starting the domain connection process. Add both to your page.
 
 1. Add the script that defines the component:
 
