@@ -22,21 +22,19 @@ The following terms and concepts are relevant to deploying a Node.js application
 
 ## Create the app
 
-App creation is asynchronous. The create command returns an operation ID immediately. Without `--hosting-product`, GoDaddy chooses the hosting product for your account. The flag works with `--app-type NODEJS` only.
+App creation is asynchronous. The create command returns an operation ID immediately. The `--hosting-product` flag works with `--app-type NODEJS` only.
 
-1. Create the app:
+1. Create the app, either letting GoDaddy choose the hosting product for your account or choosing it yourself with `--hosting-product WEB_HOSTING` or `--hosting-product AIRO`:
 
    ```sh
+   # GoDaddy chooses the hosting product
    gddy hosting app create --app-type NODEJS --name my-app
-   ```
 
-2. (_Optional_) Choose the hosting product yourself, with `--hosting-product WEB_HOSTING` or `--hosting-product AIRO`:
-
-   ```sh
+   # You choose the hosting product
    gddy hosting app create --app-type NODEJS --name my-app --hosting-product AIRO
    ```
 
-3. Poll until the operation shows COMPLETED, then note the `app.id` in the response:
+2. Poll until the operation shows COMPLETED, then note the `app.id` in the response:
 
    ```sh
    gddy hosting operation get --operation-id <operation-id>
@@ -113,19 +111,19 @@ An app on a Web Hosting plan must have that plan attached before its first publi
    gddy hosting subscription get --app-id <app-id>
    ```
 
-2. If not, list subscriptions and find one with open slots (`availableSlots > 0`):
+2. If the app isn't on a subscription, list the subscriptions and find one with open slots (`availableSlots > 0`):
 
    ```sh
    gddy hosting subscription list --hosting-product=WEB_HOSTING
    ```
 
-3. Attach the app to that subscription:
+3. If you found a subscription with an open slot, attach the app to it:
 
    ```sh
    gddy hosting subscription attach --app-id <app-id> --subscription-id <subscription-id>
    ```
 
-If several plans have open slots, pick the one you want. If `totalAvailableSlots` is 0, go to the "Buy a plan" section later in this guide.
+If the app is already on a subscription, skip steps 2 and 3. If several plans have open slots, pick the one you want. If `totalAvailableSlots` is 0, go to the "Buy a plan" section later in this guide.
 
 ## Buy a plan
 
