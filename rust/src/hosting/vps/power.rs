@@ -6,8 +6,8 @@ use cli_engine::{CommandContext, CommandResult, NextActionParam};
 use serde_json::Value;
 
 use crate::error::GddyError;
-use crate::hosting::client::ClientError;
-use crate::hosting::common::{client_err, client_err_with_fix, make_client};
+use crate::hosting::client::{ClientError, HostingClient};
+use crate::hosting::common::{client_err_with_fix, make_client, server_client_err};
 use crate::next_action::next_action;
 use crate::scopes::{HOSTING_SERVER_EXECUTE as SERVER_EXECUTE, HOSTING_SERVER_READ as SERVER_READ};
 
@@ -62,10 +62,7 @@ pub(super) async fn run(
 ) -> cli_engine::Result<CommandResult> {
     require_confirm(power, confirm)?;
     let client = make_client(ctx, &[SERVER_EXECUTE, SERVER_READ]).await?;
-    let started = client
-        .server_action(&server_id, power.path())
-        .await
-        .map_err(client_err)?;
+    let started = send(&client, &server_id, power).await?;
     let operation_id = operation_id_of(power, &started)?;
     if no_wait {
         return Ok(outcome(&server_id, started));
@@ -85,6 +82,14 @@ pub(super) async fn run(
         return Err(failed(&server_id, &done));
     }
     Ok(outcome(&server_id, done))
+}
+
+/// Sends the power action. A 404 points at `hosting vps list`.
+async fn send(client: &HostingClient, server_id: &str, power: Power) -> cli_engine::Result<Value> {
+    client
+        .server_action(server_id, power.path())
+        .await
+        .map_err(server_client_err)
 }
 
 pub(super) enum WaitError {
@@ -169,7 +174,7 @@ fn outcome(server_id: &str, operation: Value) -> CommandResult {
     let actions = if is_finished(&operation) {
         vec![
             next_action("hosting vps get --server-id <server-id>", "Show the server")
-                .with_param("server-id", NextActionParam::required()),
+                .with_param("server-id", NextActionParam::value(server_id)),
         ]
     } else {
         vec![
@@ -318,14 +323,35 @@ mod tests {
         assert_eq!(action.params["operation-id"].value.as_deref(), Some("9"));
     }
 
+    #[tokio::test]
+    async fn a_missing_server_on_a_power_action_points_at_the_vps_list() {
+        let server = httpmock::MockServer::start_async().await;
+        server
+            .mock_async(|when, then| {
+                when.method(httpmock::Method::POST)
+                    .path("/v1/hosting/servers/VPS-phx3-a/stops");
+                then.status(404).body("{}");
+            })
+            .await;
+        let client = HostingClient::new(server.base_url(), "test-token");
+        let err = send(&client, "VPS-phx3-a", Power::Stop)
+            .await
+            .expect_err("a missing server fails");
+        let envelope = cli_engine::build_error_envelope(&err, "hosting");
+        assert_eq!(envelope.fix.as_deref(), Some("Use: gddy hosting vps list"));
+    }
+
     #[test]
-    fn a_finished_operation_suggests_get_with_a_server_id_placeholder() {
+    fn a_finished_operation_suggests_get_for_the_same_server() {
         let result = outcome(
             "VPS-phx3-a",
             json!({ "operationId": "9", "status": "COMPLETED" }),
         );
         let action = &result.metadata.next_actions[0];
         assert!(action.command.contains("vps get"));
-        assert_eq!(action.params["server-id"].value, None);
+        assert_eq!(
+            action.params["server-id"].value.as_deref(),
+            Some("VPS-phx3-a")
+        );
     }
 }

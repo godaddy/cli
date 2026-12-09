@@ -19,7 +19,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_long(
                 "List the provisioned virtual private servers in your account, across all data \
                  centers, in one call. Each row shows the server's ID, name and operating system. Use \
-                 `hosting vps get` for a server's status, image, plan and IP address. Results \
+                 `hosting vps get` for a server's status, plan and IP address. Results \
                  are autopaginated: all pages are fetched and combined. Use --limit to cap \
                  the total returned.",
             )

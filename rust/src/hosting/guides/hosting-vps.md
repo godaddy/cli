@@ -24,7 +24,7 @@ gddy hosting vps list
 
 The command returns every provisioned server with its `id`, `name` and `os`. `name` is empty when the list doesn't carry it. Add `--limit <n>` to cap how many come back, and `--output json` for the same fields as JSON.
 
-The list doesn't show a server's status, image, plan, or IP address. Use `get` for those.
+The list doesn't show a server's status, plan, or IP address. Use `get` for those.
 
 ## Show one server
 
@@ -32,7 +32,7 @@ The list doesn't show a server's status, image, plan, or IP address. Use `get` f
 gddy hosting vps get --server-id VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001
 ```
 
-The command shows the ID, name, status, image, plan, and primary IP address. `status` is the platform's own value, for example `ACTIVE` (running) or `STOPPED`.
+The command shows the ID, name, status, plan, and primary IP address. `status` is the platform's own value, for example `ACTIVE` (running) or `STOPPED`.
 
 The next actions depend on the state. An `ACTIVE` server suggests `stop` and `restart`, a `STOPPED` server suggests `start`, and any other state suggests none. You add `--confirm` yourself.
 
