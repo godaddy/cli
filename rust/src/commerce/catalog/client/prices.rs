@@ -28,6 +28,10 @@ pub(in crate::commerce::catalog) struct Price {
     /// The compare-at amount, only when it is above zero: the API treats zero
     /// and less as no sale, so they are no compare-at price here either.
     pub(in crate::commerce::catalog) compare_at: Option<i64>,
+    /// The currency the compare-at amount is in. It is the price's own currency
+    /// when the API keeps them together, which it does; it is kept so that an
+    /// amount in another currency is never compared with, or shown as, the price's.
+    pub(in crate::commerce::catalog) compare_at_currency: Option<String>,
     pub(in crate::commerce::catalog) created_at: String,
     pub(in crate::commerce::catalog) updated_at: String,
 }
@@ -43,15 +47,6 @@ fn amount_from(value: f64) -> Result<i64> {
     }
 }
 
-/// A compare-at amount from the API: none when it is zero or less, which the API
-/// reads as not on sale.
-fn compare_at_from(value: Option<f64>) -> Result<Option<i64>> {
-    match value {
-        Some(value) if value > 0.0 => amount_from(value).map(Some),
-        _ => Ok(None),
-    }
-}
-
 /// A [`Price`] from each operation's own type for the same selection.
 macro_rules! price_from {
     ($($node:ty),+ $(,)?) => {$(
@@ -59,11 +54,19 @@ macro_rules! price_from {
             type Error = CliCoreError;
 
             fn try_from(node: $node) -> Result<Self> {
+                // Zero or less is no sale, as the API reads it.
+                let (compare_at, compare_at_currency) = match node.compare_at_value {
+                    Some(money) if money.value > 0.0 => {
+                        (Some(amount_from(money.value)?), Some(money.currency_code))
+                    }
+                    _ => (None, None),
+                };
                 Ok(Self {
                     id: node.id,
                     currency: node.value.currency_code,
                     amount: amount_from(node.value.value)?,
-                    compare_at: compare_at_from(node.compare_at_value.map(|money| money.value))?,
+                    compare_at,
+                    compare_at_currency,
                     created_at: node.created_at,
                     updated_at: node.updated_at,
                 })
@@ -94,14 +97,20 @@ impl CatalogClient {
                 request_refused,
             )
             .await?;
-        data.sku_prices
+        // An edge that is not described is not "no price": reading it that way
+        // would have `set` add a second price, and `remove` say there is none.
+        let mut edges = data
+            .sku_prices
             .and_then(|page| page.edges)
             .unwrap_or_default()
-            .into_iter()
-            .flatten()
-            .find_map(|edge| edge.node)
-            .map(Price::try_from)
-            .transpose()
+            .into_iter();
+        match edges.next() {
+            None => Ok(None),
+            Some(Some(price_find::PriceFindSkuPricesEdges { node: Some(node) })) => {
+                Price::try_from(node).map(Some)
+            }
+            Some(_) => Err(malformed("it listed a price without describing it")),
+        }
     }
 
     /// Gives a variant a price in `currency`. `None` when the store has no

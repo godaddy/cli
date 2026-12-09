@@ -88,10 +88,14 @@ where
         "id": price.id,
         "price": format_minor_units(price.amount, &price.currency),
     });
-    if let (Some(compare_at), Some(fields)) = (price.compare_at, data.as_object_mut()) {
+    if let (Some(compare_at), Some(currency), Some(fields)) = (
+        price.compare_at,
+        price.compare_at_currency.as_deref(),
+        data.as_object_mut(),
+    ) {
         fields.insert(
             "compareAtPrice".to_owned(),
-            Value::from(format_minor_units(compare_at, &price.currency)),
+            Value::from(format_minor_units(compare_at, currency)),
         );
     }
     if dry_run {

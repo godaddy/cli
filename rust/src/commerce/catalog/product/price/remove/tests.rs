@@ -221,3 +221,24 @@ async fn a_malformed_variant_id_never_reaches_the_api() {
     assert_eq!(code_of(&error), codes::VALIDATION_ERROR);
     assert!(!connected.get());
 }
+
+/// An edge without a price in it is not "no price", so nothing is said to be
+/// missing and nothing is removed.
+#[tokio::test]
+async fn an_edge_without_a_price_is_not_read_as_no_price() {
+    let server = MockServer::start_async().await;
+    server
+        .mock_async(|when, then| {
+            when.method(POST)
+                .is_true(|request| operation(request).as_deref() == Some("PriceFind"));
+            then.status(200)
+                .json_body(json!({ "data": { "skuPrices": { "edges": [{ "node": null }] } } }));
+        })
+        .await;
+
+    let error = run(&server, &args(VARIANT_ID), false)
+        .await
+        .expect_err("unusable");
+
+    assert_eq!(code_of(&error), codes::UNEXPECTED_ERROR);
+}

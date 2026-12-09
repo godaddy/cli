@@ -133,9 +133,10 @@ impl Request {
 
     /// What to do to the compare-at price of `existing`, the variant's price now.
     /// One that stays has to be at least the new price, so a price raised past it
-    /// is refused and not left as a "sale" that costs more than it did. One in
-    /// another currency cannot stay: the API keeps its amount, and an amount
-    /// means something else in a new currency.
+    /// is refused and not left as a "sale" that costs more than it did. One that
+    /// is in another currency than the price, or than the price is being set in,
+    /// cannot stay: an amount means something else in another currency, so it is
+    /// ended, and never compared with the new price.
     fn compare(&self, args: &SetArgs, existing: Option<&Price>) -> Result<Compare> {
         if let Some(compare_at) = self.compare_at {
             return Ok(Compare::Set(compare_at));
@@ -146,7 +147,9 @@ impl Request {
         let Some(kept) = price.compare_at else {
             return Ok(Compare::Keep);
         };
-        if args.clear_compare_at || price.currency != args.currency {
+        let same_currency = price.currency == args.currency
+            && price.compare_at_currency.as_deref() == Some(args.currency.as_str());
+        if args.clear_compare_at || !same_currency {
             return Ok(Compare::Clear);
         }
         if kept < self.amount {
