@@ -295,43 +295,20 @@ impl HostingClient {
     }
 
     /// Starts a server power action; `action` is `start`, `stop` or `restart`.
+    /// Goes through `post_empty_json` so the POST carries a body: Akamai answers 411 otherwise.
     pub async fn server_action(&self, server_id: &str, action: &str) -> Result<Value, ClientError> {
-        let client = self.api()?;
-        match action {
-            "start" => {
-                response(
-                    client
-                        .create_server_start()
-                        .server_id(server_id)
-                        .send()
-                        .await,
-                )
-                .await
+        let path = match action {
+            "start" => "starts",
+            "stop" => "stops",
+            "restart" => "restarts",
+            other => {
+                return Err(ClientError::Request(format!(
+                    "unknown server action {other}"
+                )));
             }
-            "stop" => {
-                response(
-                    client
-                        .create_server_stop()
-                        .server_id(server_id)
-                        .send()
-                        .await,
-                )
-                .await
-            }
-            "restart" => {
-                response(
-                    client
-                        .create_server_restart()
-                        .server_id(server_id)
-                        .send()
-                        .await,
-                )
-                .await
-            }
-            other => Err(ClientError::Request(format!(
-                "unknown server action {other}"
-            ))),
-        }
+        };
+        self.post_empty_json(&format!("/servers/{server_id}/{path}"))
+            .await
     }
 
     pub async fn get_server_operation(
