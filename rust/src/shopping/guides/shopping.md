@@ -24,7 +24,7 @@ The following terms and concepts are relevant to shopping for GoDaddy products:
 
 ## Find a product
 
-List the categories, search, then get or look up the product you want. `--limit` controls the number of products, not the number of purchase options. Use a product ID with `catalog get` or `catalog lookup`. Use a purchase option ID when you create a checkout session.
+List the categories, search, then get or look up the product you want. `--limit` controls the number of products, not the number of purchase options. Use a product ID with `catalog get` or `catalog lookup`. Use a purchase option ID when you create a checkout session. A requested currency is a preference. The currency returned with the price is authoritative.
 
 1. List the supported product categories:
 
@@ -54,15 +54,27 @@ List the categories, search, then get or look up the product you want. `--limit`
    gddy shopping catalog lookup <product-id> --currency GBP
    ```
 
-A requested currency is a preference. The currency returned with the price is authoritative.
+## Set a default currency
 
-If you always shop in one currency, save it once with `gddy config set currency GBP` (undo it with `gddy config unset currency`). `catalog search`, `catalog get`, `catalog lookup` and `checkout create` then use it unless you pass `--currency` or set the `GDDY_CURRENCY` environment variable. The order of precedence is the flag, then the environment variable, then your saved setting. `checkout update` changes a session's currency only when you pass `--currency`, so a saved setting never re-prices an existing checkout session.
+If you always shop in one currency, save it once.
 
-Use `--output json` when you need the complete command output:
+- Save your currency:
 
-```bash
-gddy --output json shopping catalog search --query hosting
-```
+  ```bash
+  gddy config set currency GBP
+  ```
+
+Undo it with `gddy config unset currency`. `catalog search`, `catalog get`, `catalog lookup` and `checkout create` then use it unless you pass `--currency` or set the `GDDY_CURRENCY` environment variable. The order of precedence is the flag, then the environment variable, then your saved setting. `checkout update` changes a session's currency only when you pass `--currency`, so a saved setting never re-prices an existing checkout session.
+
+## Get the complete output
+
+Use JSON output when you need the complete command output.
+
+- Put the global `--output json` flag right after `gddy`:
+
+  ```bash
+  gddy --output json shopping catalog search --query hosting
+  ```
 
 ## Create and review a checkout session
 
