@@ -22,7 +22,7 @@ pub fn module() -> Module {
             GroupSpec::new("commerce", "Create and manage GoDaddy Commerce stores").with_long(
                 "Work with GoDaddy Commerce stores.\n\
                 \n\
-                • store create --sandbox — create a sandbox test store for building and testing apps",
+                • store create --sandbox: create a sandbox test store for building and testing apps",
             ),
         )
         .with_group(store::group())

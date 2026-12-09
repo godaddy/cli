@@ -8,14 +8,14 @@ use crate::scopes::COMMERCE_ONBOARDING_APPLICATION_WRITE;
 
 #[derive(Debug, Clone, clap::Args)]
 struct CreateArgs {
-    /// Create a sandbox test store, where card payments are simulated.
-    /// Required: only sandbox stores can be created.
+    /// Create a sandbox test store, where card payments never charge real
+    /// money. Required: you can only create sandbox stores.
     #[arg(long, required = true)]
     sandbox: bool,
-    /// Name of the test store, e.g. "My test shop".
+    /// Name of the test store, for example "My test shop".
     #[arg(long, value_name = "NAME", default_value = "Test store")]
     name: String,
-    /// Two-letter country code of the store's market, e.g. US or CA.
+    /// Two-letter country code of the store's market, for example US or CA.
     #[arg(long, value_name = "COUNTRY", default_value = "US", value_parser = parse_country)]
     country: String,
 }
@@ -26,7 +26,7 @@ fn parse_country(raw: &str) -> Result<String, String> {
         Ok(code)
     } else {
         Err(format!(
-            "{raw:?} is not a two-letter country code (e.g. US)"
+            "{raw:?} is not a two-letter country code, for example US"
         ))
     }
 }
@@ -81,9 +81,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
         CommandSpec::from_args::<CreateArgs>("create", "Create a sandbox test store")
             .with_long(
                 "Creates a sandbox test store owned by your GoDaddy account, for building and \
-                testing apps. Card payments on it are simulated and never charge real money. Only \
-                sandbox stores can be created, so --sandbox is required. Each run creates a new \
-                store.\n\
+                testing apps. Card payments on it never charge real money. You can only create \
+                sandbox stores, so pass --sandbox. Each run creates a new store.\n\
                 \n\
                 To take test card payments, enable GoDaddy Payments on the store afterwards with \
                 `gddy platform app enable gddy-payments --store-id <store-id>`.",
