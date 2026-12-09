@@ -755,6 +755,84 @@ async fn an_error_status_keeps_its_mapping_when_its_body_cannot_be_read() {
     }
 }
 
+/// A stalled error body does not delay reporting the status: with nobody
+/// listening it is never read, so a 401 comes back at once and not after the
+/// body's timeout.
+#[tokio::test]
+async fn a_stalled_error_body_does_not_delay_the_status() {
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut buffer = vec![0u8; 8192];
+                let _ = socket.read(&mut buffer).await;
+                let _ = socket
+                    .write_all(b"HTTP/1.1 401 X\r\ncontent-length: 1000\r\n\r\npartial")
+                    .await;
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            });
+        }
+    });
+    let client = CatalogClient::new(
+        ReqwestClient::builder(),
+        &format!("http://{address}"),
+        "tok",
+        STORE_ID,
+        "ote",
+    )
+    .expect("build client");
+    let started = std::time::Instant::now();
+
+    let error = client
+        .list_products(10, None, None)
+        .await
+        .expect_err("an error status is a failure");
+
+    assert_eq!(code_of(&error), codes::AUTH_REQUIRED);
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(1),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+/// A success body that cannot be read still reports its status and headers to the
+/// observer, with a note in place of the body, as the metadata-only reporting
+/// did, and is still a network error.
+#[tokio::test]
+async fn an_unreadable_success_body_still_reaches_the_observer() {
+    let own_store = "5d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b";
+    ensure_generated_client_transport_observer_registered();
+    let recorder = Arc::new(Recorder::default());
+    set_transport_observer(Some(recorder.clone()));
+    let base_url = serve_truncated(200).await;
+    let client = CatalogClient::new(ReqwestClient::builder(), &base_url, "tok", own_store, "ote")
+        .expect("build client");
+
+    let error = client
+        .list_products(10, None, None)
+        .await
+        .expect_err("a cut-off answer is a failure");
+    set_transport_observer(None);
+
+    assert_eq!(code_of(&error), codes::NETWORK_ERROR);
+    let responses = recorder
+        .responses
+        .lock()
+        .expect("lock is never held across a panic");
+    assert!(
+        responses
+            .iter()
+            .any(|body| body.starts_with(b"<response body could not be read")),
+        "{responses:?}"
+    );
+}
+
 /// The same cut-off body on a success status is a real failure to read the
 /// answer, and is reported as a network problem.
 #[tokio::test]
