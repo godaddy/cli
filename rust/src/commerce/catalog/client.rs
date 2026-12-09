@@ -18,11 +18,14 @@ use reqwest::{Client as HttpClient, ClientBuilder};
 use serde_json::{Value, from_value};
 use uuid::Uuid;
 
+mod prices;
+pub(super) use prices::Price;
+
 use super::operations::{
-    Product, ProductArchive, ProductCreate, ProductList, ProductUpdate, Variant, VariantArchive,
-    VariantCreate, VariantList, VariantUpdate, product, product_archive, product_create,
-    product_list, product_update, variant, variant_archive, variant_create, variant_list,
-    variant_update,
+    PriceClearCompareAt, PriceCreate, PriceFind, PriceRemove, PriceUpdate, Product, ProductArchive,
+    ProductCreate, ProductList, ProductUpdate, Variant, VariantArchive, VariantCreate, VariantList,
+    VariantUpdate, product, product_archive, product_create, product_list, product_update, variant,
+    variant_archive, variant_create, variant_list, variant_update,
 };
 use crate::{
     api::http::encode_path_segment, commerce::client::http_error, environments, error::GddyError,
@@ -230,7 +233,9 @@ impl CatalogClient {
         on_bad_request: fn() -> CliCoreError,
         missing_is_none: bool,
     ) -> std::result::Result<Option<Q::ResponseData>, Failed> {
-        let mut payload = serde_json::to_value(Q::build_query(variables)).map_err(|_| {
+        let body = Q::build_query(variables);
+        let operation = body.operation_name;
+        let mut payload = serde_json::to_value(body).map_err(|_| {
             Failed::refused(
                 GddyError::unexpected("the catalog request could not be built")
                     .with_fix(NOT_FIXABLE_BY_INPUT)
@@ -323,6 +328,7 @@ impl CatalogClient {
             // API makes a request's changes all or none.
             return Err(Failed::refused(graphql_error(
                 &errors,
+                operation,
                 &self.store_id,
                 &self.env,
                 on_bad_request,
@@ -672,6 +678,7 @@ fn omit_unset(variables: &mut Value) {
 /// anything else in the error that is not a plain identifier.
 fn graphql_error(
     errors: &[GraphqlError],
+    operation: &str,
     store_id: &str,
     env: &str,
     on_bad_request: fn() -> CliCoreError,
@@ -684,6 +691,17 @@ fn graphql_error(
     // request that is depends on the operation, so the caller says what it means.
     if has(BAD_REQUEST) {
         return on_bad_request();
+    }
+    if has(CONFLICT) && operation == "PriceCreate" {
+        // A variant has one price, and `set` looks for it first, so this is a price
+        // made in between. Asking for a different code or handle would be no help.
+        return GddyError::validation("this variant already has a price")
+            .with_fix(
+                "A variant has one price. Run the command again to change it, or \
+                use `price remove` first to start over.",
+            )
+            .with_system(SYSTEM)
+            .into_cli_error();
     }
     if has(CONFLICT) {
         return GddyError::validation("that code or handle is already in use")

@@ -106,7 +106,10 @@ where
 /// The variant id in the form the API takes: a UUID, hyphenated. Checked here,
 /// before anything is sent, so a mistyped id is named as one instead of coming
 /// back as a refused request.
-pub(super) fn parse_variant_id(value: &str, store_flag: Option<&str>) -> Result<String> {
+pub(in crate::commerce::catalog::product) fn parse_variant_id(
+    value: &str,
+    store_flag: Option<&str>,
+) -> Result<String> {
     Uuid::parse_str(value.trim())
         .map(|id| id.hyphenated().to_string())
         .map_err(|_| {
@@ -132,7 +135,7 @@ fn list_command(store_flag: Option<&str>) -> String {
 }
 
 /// The error for a variant the store does not have.
-pub(super) fn variant_not_found(
+pub(in crate::commerce::catalog::product) fn variant_not_found(
     variant_id: &str,
     env: &str,
     store_flag: Option<&str>,

@@ -1,0 +1,18 @@
+# The `null` is written here and not passed as a variable: the client leaves out
+# every variable member that is `null`, which would leave the compare-at price as
+# it was.
+mutation PriceClearCompareAt($id: String!, $value: SimpleMoneyInput!) {
+  updateSkuPrice(id: $id, input: { value: $value, compareAtValue: null }) {
+    id
+    value {
+      currencyCode
+      value
+    }
+    compareAtValue {
+      currencyCode
+      value
+    }
+    createdAt
+    updatedAt
+  }
+}

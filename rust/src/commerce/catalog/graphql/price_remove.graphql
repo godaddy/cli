@@ -1,0 +1,5 @@
+mutation PriceRemove($id: String!, $input: MutationRemovePricesFromSkuInput!) {
+  removePricesFromSku(id: $id, input: $input) {
+    id
+  }
+}

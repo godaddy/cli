@@ -6,6 +6,7 @@ mod fields;
 mod get;
 mod list;
 mod output;
+mod price;
 mod result;
 mod update;
 mod variant;
@@ -25,6 +26,7 @@ pub(super) fn group() -> RuntimeGroupSpec {
     .with_command(update::command())
     .with_command(archive::command())
     .with_group(variant::group())
+    .with_group(price::group())
 }
 
 #[cfg(test)]
