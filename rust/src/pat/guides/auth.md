@@ -19,7 +19,7 @@ If a command requires authentication or permissions that you haven't granted yet
 
 After you log in, `gddy` stores an access token in your OS keychain (or a protected file fallback) and reuses it until it expires. If a command needs wider scopes, the CLI may re-prompt through the browser to grant those additional permissions.
 
-To authenticate in advance, run the login command yourself. To ask for specific scopes, repeat the `--scope x` argument for each one. Run `gddy auth scope` to view a list of all available scopes.
+To authenticate in advance, run the login command yourself. To add additional permission scopes, repeat the `--scope x` argument for each one. Most scopes are granted by default. Run `gddy auth scope` to view a list of all available scopes.
 
 - Sign in:
 
