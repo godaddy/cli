@@ -33,6 +33,23 @@ fn price(currency: &str, value: f64, compare_at: Option<f64>) -> Value {
     })
 }
 
+/// A price whose compare-at amount is in another currency than the price, as the
+/// API can leave it after a change of currency.
+fn price_with_stale_compare_at(
+    currency: &str,
+    value: f64,
+    compare_currency: &str,
+    compare: f64,
+) -> Value {
+    json!({
+        "id": PRICE_ID,
+        "value": { "currencyCode": currency, "value": value },
+        "compareAtValue": { "currencyCode": compare_currency, "value": compare },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z"
+    })
+}
+
 fn found(node: Option<Value>) -> Value {
     json!({ "data": { "skuPrices": { "edges": node.map(|n| vec![json!({ "node": n })]).unwrap_or_default() } } })
 }
@@ -201,8 +218,8 @@ async fn another_currency_updates_the_one_price_in_place() {
     assert_eq!(result.data["price"], "25.17");
 }
 
-/// A compare-at price is an amount in the old currency, which the API keeps as it
-/// is, so changing the currency ends the sale, with the compare-at price written
+/// A compare-at price is an amount in the old currency, so changing the currency
+/// ends the sale, with the compare-at price written
 /// as `null` in the query itself, since a `null` variable is left out.
 #[tokio::test]
 async fn changing_the_currency_ends_the_sale() {
@@ -614,4 +631,87 @@ async fn a_price_that_is_not_a_whole_amount_is_not_shown() {
         "{}",
         text_of(&error)
     );
+}
+
+/// A compare-at amount in another currency than the price is never compared with
+/// it: yen 1500 is not below dollars 1999. Setting the price ends it, and is not
+/// refused for a "compare-at below the price" that is a comparison of two
+/// currencies.
+#[tokio::test]
+async fn a_compare_at_price_in_another_currency_is_ended_not_compared() {
+    let server = MockServer::start_async().await;
+    lookup(
+        &server,
+        Some(price_with_stale_compare_at("JPY", 1500.0, "USD", 1999.0)),
+    )
+    .await;
+    let update = server
+        .mock_async(|when, then| {
+            when.method(POST).is_true(|request| {
+                operation(request).as_deref() == Some("PriceClearCompareAt")
+                    && variable(request, "value")
+                        == Some(json!({ "currencyCode": "JPY", "value": 2500.0 }))
+            });
+            then.status(200)
+                .json_body(json!({ "data": { "updateSkuPrice": price("JPY", 2500.0, None) } }));
+        })
+        .await;
+
+    let result = run(&server, &args("2500", "JPY"), false)
+        .await
+        .expect("set");
+
+    update.assert_async().await;
+    assert_eq!(result.data["onSale"], false);
+}
+
+/// A compare-at amount in another currency is shown in its own currency, and is
+/// not a sale beside the price.
+#[tokio::test]
+async fn a_compare_at_price_in_another_currency_is_not_shown_as_the_prices() {
+    let server = MockServer::start_async().await;
+    lookup(
+        &server,
+        Some(price_with_stale_compare_at("JPY", 1500.0, "USD", 1999.0)),
+    )
+    .await;
+
+    let result = run(&server, &args("1500", "JPY"), true)
+        .await
+        .expect("preview");
+
+    assert_eq!(result.data["clearsCompareAt"], true);
+}
+
+/// A lookup that lists an edge without a price in it is not "no price": it would
+/// have `set` add a second one. It is refused as an answer that cannot be used.
+#[tokio::test]
+async fn an_edge_without_a_price_is_not_read_as_no_price() {
+    for edges in [json!([null]), json!([{ "node": null }])] {
+        let server = MockServer::start_async().await;
+        server
+            .mock_async(|when, then| {
+                when.method(POST)
+                    .is_true(|request| operation(request).as_deref() == Some("PriceFind"));
+                then.status(200)
+                    .json_body(json!({ "data": { "skuPrices": { "edges": edges.clone() } } }));
+            })
+            .await;
+        let create = server
+            .mock_async(|when, then| {
+                when.method(POST)
+                    .is_true(|request| operation(request).as_deref() == Some("PriceCreate"));
+                then.status(500);
+            })
+            .await;
+
+        for dry_run in [false, true] {
+            let error = run(&server, &args("19.99", "USD"), dry_run)
+                .await
+                .expect_err("unusable");
+
+            assert_eq!(code_of(&error), codes::UNEXPECTED_ERROR, "{edges}");
+        }
+        assert_eq!(create.calls_async().await, 0, "{edges}");
+    }
 }

@@ -24,11 +24,18 @@ pub(super) struct PriceView {
 
 impl PriceView {
     pub(super) fn new(price: Price, variant_id: &str) -> Self {
-        let show = |amount: i64| format_minor_units(amount, &price.currency);
+        // A compare-at amount is shown in its own currency, and is a sale only
+        // beside a price in the same one: `1999` in another currency is not the
+        // price's `1999`.
+        let compare_at_price = price
+            .compare_at
+            .zip(price.compare_at_currency.as_deref())
+            .map(|(amount, currency)| format_minor_units(amount, currency));
+        let on_sale = price.compare_at_currency.as_deref() == Some(price.currency.as_str());
         Self {
-            price: show(price.amount),
-            compare_at_price: price.compare_at.map(show),
-            on_sale: price.compare_at.is_some(),
+            price: format_minor_units(price.amount, &price.currency),
+            compare_at_price,
+            on_sale,
             id: price.id,
             variant_id: variant_id.to_owned(),
             currency: price.currency,
