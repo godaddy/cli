@@ -27,7 +27,7 @@ To authenticate in advance, run the login command yourself. To add additional pe
   gddy auth login
   ```
 
-Run `gddy auth status` to check your current authentication status.
+Run `gddy auth status` to check your current authentication status and which scopes you've authorized.
 
 ## Personal Access Tokens
 
