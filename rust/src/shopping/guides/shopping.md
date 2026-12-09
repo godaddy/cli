@@ -4,7 +4,7 @@ summary: Find GoDaddy products and domain names, create a checkout session, comp
 
 # Shopping for GoDaddy Products
 
-Use `gddy shopping` to find GoDaddy products, order them, add selected purchase options to a checkout session, and review completed purchases.
+Use `gddy shopping` to find GoDaddy products, order them, add selected purchase options to a checkout session, and review completed purchases. Add the global `--output json` flag to any command to print JSON.
 
 ## Concepts
 
@@ -56,7 +56,7 @@ List the categories, search, then get or look up the product you want. `--limit`
 
 ## Set a default currency
 
-If you always shop in one currency, save it once.
+If you always shop in one currency, you can save it so the catalog and `checkout create` commands use it without `--currency`.
 
 - Save your currency:
 
@@ -66,19 +66,9 @@ If you always shop in one currency, save it once.
 
 Undo it with `gddy config unset currency`. `catalog search`, `catalog get`, `catalog lookup` and `checkout create` then use it unless you pass `--currency` or set the `GDDY_CURRENCY` environment variable. The order of precedence is the flag, then the environment variable, then your saved setting. `checkout update` changes a session's currency only when you pass `--currency`, so a saved setting never re-prices an existing checkout session.
 
-## Get the complete output
-
-Use JSON output when you need the complete command output.
-
-- Put the global `--output json` flag right after `gddy`:
-
-  ```bash
-  gddy --output json shopping catalog search --query hosting
-  ```
-
 ## Create and review a checkout session
 
-A checkout session holds the purchase options you intend to buy. Create it, check the details, and change it if you need to. The response shows buyer details, checkout-session items, selected and available payment methods, required agreements, the final total when available, and all important links. It lists five payment methods by default. Add `--show-all-payment-instruments` to show every available method.
+A checkout session collects a set of items you intend to buy and configures your purchasing options. It tracks the items you've selected, the total price, the terms you must agree to, and links to important information about your purchase. The following procedure creates, reviews, and modifies your checkout session.
 
 1. Create a checkout session with one selected purchase option, and add buyer details when the product or payment method needs them:
 
@@ -97,7 +87,7 @@ A checkout session holds the purchase options you intend to buy. Create it, chec
    gddy payment-method add
    ```
 
-3. Get the checkout session to see the payment methods eligible for it:
+3. Get the checkout session to list its eligible payment methods, five by default or all of them with `--show-all-payment-instruments`:
 
    ```bash
    gddy shopping checkout get <checkout-id> --show-all-payment-instruments
@@ -187,9 +177,9 @@ AI assistants: Before using `--agree` or completing checkout, show the end user 
      --agree
    ```
 
-## Add a billing address to an order
+## Add a custom billing address to an order
 
-Provide the billing address as a JSON object. It accepts one or more of these fields: `first_name`, `last_name`, `phone_number`, `street_address`, `extended_address`, `address_locality` (city or locality), `address_region` (state or province), `postal_code`, and `address_country`. The review and consent steps in the "Complete the checkout session" section earlier in this guide still apply.
+You only need a custom billing address if you don't want to use the one saved with your payment method. Provide it as a JSON object. It accepts one or more of these fields: `first_name`, `last_name`, `phone_number`, `street_address`, `extended_address`, `address_locality` (city or locality), `address_region` (state or province), `postal_code`, and `address_country`. The review and consent steps in the "Complete the checkout session" section earlier in this guide still apply.
 
 - Complete the checkout session with `--billing-address`:
 
