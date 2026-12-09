@@ -147,7 +147,7 @@ gddy shopping checkout update <checkout-id> --domain example.com --domain exampl
 
 ## Buy a domain name
 
-Check a domain name, add it to a checkout session, then place the order. To choose a domain's registration settings, for example privacy or contacts, use `gddy domain quote` and `gddy domain purchase` instead, and go to `gddy guide domain-purchase` for the full flow. Append `:<YEARS>yr` to a domain to choose a registration term. The terms you can choose depend on the domain ending. Repeat `--domain` for more names, and combine it with `--item` to buy domains and other products together.
+Check a domain name, add it to a checkout session, then place the order. To choose a domain's registration settings, for example privacy or contacts, use `gddy domain quote` and `gddy domain purchase` instead, and go to `gddy guide domain-purchase` for the full flow.
 
 1. Check the availability and price of one or more domain names, and repeat `--domain` for each name:
 
