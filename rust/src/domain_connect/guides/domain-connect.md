@@ -159,7 +159,7 @@ AI assistants: submitting publishes the template in a public pull request and cl
 
 ## Embed the template
 
-After it submits a template, `submit` or `create` prints the HTML that lets customers connect a domain from your own site. It has two parts. Add both to a page.
+After it submits a template, `submit` or `create` prints the HTML that lets customers connect a domain from your own site. The HTML has two parts, and the command fills in the component from your template. For example, a template for `acme.com` and `email` that has the variable `%ip%` gives the `<gd-domain-connect>` component. Add both parts to a page.
 
 1. Add the script that defines the component:
 
@@ -178,9 +178,9 @@ After it submits a template, `submit` or `create` prints the HTML that lets cust
    </gd-domain-connect>
    ```
 
-3. Replace each placeholder before a customer opens the page.
+3. Replace the `domain` placeholder, and the value of each variable in `params`, before a customer opens the page.
 
-The command fills in the component from your template. For example, a template for `acme.com` and `email` that has the variable `%ip%` gives the component in step 2. `domain` is the customer's domain name, for example `customer-domain.com`. `params` has one entry for each variable in the template, and each `%name%` value marks where the customer's value goes. A template with no variables has no `params`.
+`domain` is the customer's domain name, for example `customer-domain.com`. `params` has one entry for each variable in the template, and each `%name%` value marks where the customer's value goes. A template with no variables has no `params`.
 
 The component needs `domain`, `provider-id` and `service-id`. The other settings are optional:
 
