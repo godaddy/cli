@@ -115,7 +115,7 @@ In the other record types, a value can hold a variable anywhere, for example `va
 
 ## Check the template
 
-`validate` changes nothing, so run it as often as you like.
+`validate` checks a template file for errors. It doesn't change anything, so you can run it as often as you like.
 
 - Run `validate` with the template file:
 
