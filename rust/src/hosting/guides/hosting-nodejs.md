@@ -151,6 +151,8 @@ Attach the app to that plan, as the "Attach a plan" section earlier in this guid
 
 ## Publish the app
 
+Publishing promotes the tested upload from PREVIEW to PUBLISH, the production environment. A Web Hosting app needs a plan attached before its first publish.
+
 1. Publish the app:
 
    ```sh

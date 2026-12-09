@@ -121,13 +121,13 @@ The command returns after deletion has started. `hosting app get` shows status D
 
 ## Read the PHP and WordPress versions
 
+The runtime shows which WordPress and PHP versions the site runs.
+
 - Get the runtime for the site:
 
   ```sh
   gddy hosting runtime get --app-id <app-id>
   ```
-
-The response lists the site's WordPress and PHP versions.
 
 ## What the CLI doesn't do for WordPress sites
 
