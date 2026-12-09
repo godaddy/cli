@@ -43,11 +43,11 @@ struct SetArgs {
     #[arg(value_name = "AMOUNT", allow_hyphen_values = true)]
     amount: String,
 
-    /// The currency of the price, as an ISO 4217 code such as USD.
+    /// The currency of the price, as an ISO 4217 code, like USD.
     #[arg(long, value_name = "CODE", value_parser = parse_currency)]
     currency: String,
 
-    /// The price before a sale. A variant is on sale while this is above zero.
+    /// The price before a sale. A variant is on sale while this is more than zero.
     /// It has to be at least the price.
     #[arg(long, value_name = "AMOUNT", allow_hyphen_values = true)]
     compare_at: Option<String>,
@@ -70,9 +70,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 this first.\n\
                 \n\
                 To signal that a variant is on sale, use --compare-at to set \
-                the price before the sale. Setting only the price leaves an \
-                existing compare-at price as it is, and it is refused if the new \
-                price is above it. --clear-compare-at ends the sale.\n\
+                the price before the sale. Setting only the price keeps an \
+                existing compare-at price, and it's refused if the new price is \
+                higher than that. --clear-compare-at ends the sale.\n\
                 \n\
                 To find the variant's id to use for setting prices, use \
                 `gddy commerce catalog product variant list <product-id>`.\n\

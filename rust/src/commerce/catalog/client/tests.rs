@@ -535,6 +535,11 @@ async fn error_text_never_contains_data_from_the_response() {
     }
 }
 
+/// Held by each test that installs its own transport observer, which is process-wide:
+/// two such tests running together would replace or clear each other's recorder
+/// while a request is in flight.
+static OBSERVER_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[derive(Default)]
 struct Recorder {
     requests: Mutex<Vec<(String, Vec<u8>)>>,
@@ -570,6 +575,7 @@ impl TransportObserver for Recorder {
 /// this one looks only at its own store id.
 #[tokio::test]
 async fn requests_reach_the_transport_observer_with_their_bodies() {
+    let _guard = OBSERVER_TEST_LOCK.lock().await;
     let own_store = "0c3b1a52-77de-4c0e-8f6b-1d2a9e4f5b60";
     // The shared observer is installed by a `Once` the first time any client in
     // the process is built (`ensure_..._registered`), and it overwrites whatever
@@ -760,6 +766,7 @@ async fn an_error_status_keeps_its_mapping_when_its_body_cannot_be_read() {
 /// body's timeout.
 #[tokio::test]
 async fn a_stalled_error_body_does_not_delay_the_status() {
+    let _guard = OBSERVER_TEST_LOCK.lock().await;
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,
@@ -801,11 +808,55 @@ async fn a_stalled_error_body_does_not_delay_the_status() {
     );
 }
 
+/// An error status reaches the observer with its status and headers even when
+/// nothing is showing bodies, with a placeholder in place of the body, which is not
+/// read.
+#[tokio::test]
+async fn an_error_status_reaches_the_observer_without_its_body_being_read() {
+    let _guard = OBSERVER_TEST_LOCK.lock().await;
+    let own_store = "7d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b";
+    ensure_generated_client_transport_observer_registered();
+    let recorder = Arc::new(Recorder::default());
+    set_transport_observer(Some(recorder.clone()));
+    let server = MockServer::start_async().await;
+    server
+        .mock_async(|when, then| {
+            when.method(POST);
+            then.status(401).body("SECRET-ERROR-BODY");
+        })
+        .await;
+
+    let error = client_for(&server, own_store)
+        .list_products(10, None, None)
+        .await
+        .expect_err("an error status is a failure");
+    set_transport_observer(None);
+
+    assert_eq!(code_of(&error), codes::AUTH_REQUIRED);
+    let responses = recorder
+        .responses
+        .lock()
+        .expect("lock is never held across a panic");
+    assert!(
+        responses
+            .iter()
+            .any(|body| body == b"<error body not read>"),
+        "{responses:?}"
+    );
+    assert!(
+        !responses
+            .iter()
+            .any(|body| String::from_utf8_lossy(body).contains("SECRET-ERROR-BODY")),
+        "the body was read though nothing was showing it"
+    );
+}
+
 /// A success body that cannot be read still reports its status and headers to the
 /// observer, with a note in place of the body, as the metadata-only reporting
 /// did, and is still a network error.
 #[tokio::test]
 async fn an_unreadable_success_body_still_reaches_the_observer() {
+    let _guard = OBSERVER_TEST_LOCK.lock().await;
     let own_store = "5d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b";
     ensure_generated_client_transport_observer_registered();
     let recorder = Arc::new(Recorder::default());

@@ -13,7 +13,7 @@ pub(super) fn group() -> RuntimeGroupSpec {
         GroupSpec::new("price", "Set or remove a variant's price").with_long(
             "A variant has one price, in one currency, and may have a \
             compare-at price beside it: the price before a sale. A variant is \
-            on sale while its compare-at price is above zero. Set the price \
+            on sale while its compare-at price is more than zero. Set the price \
             with `price set` and take it away with `price remove`.",
         ),
     )
