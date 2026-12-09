@@ -596,3 +596,35 @@ async fn every_variant_goes_out_once_in_order_in_requests_of_the_right_size() {
         assert!(batch.failure.is_none(), "{count}");
     }
 }
+
+/// A conflict on a price is not about a code or a handle, so it does not say to
+/// change either. A variant has one price, and this is the API refusing a second.
+#[tokio::test]
+async fn a_conflict_on_a_price_does_not_talk_about_codes_or_handles() {
+    let server = MockServer::start_async().await;
+    server
+        .mock_async(|when, then| {
+            when.method(POST);
+            then.status(200).json_body(json!({
+                "errors": [{
+                    "message": "Price already exists in SKU with ID \"SECRET-ID\"",
+                    "extensions": { "code": "CONFLICT" }
+                }],
+                "data": { "createSkuPrice": null }
+            }));
+        })
+        .await;
+
+    let error = client_for(&server, STORE_ID)
+        .create_price(PRODUCT_ID, "USD", 1000, None)
+        .await
+        .expect_err("refused");
+
+    let text = text_of(&error);
+    assert!(text.contains("already has a price"), "{text}");
+    assert!(
+        !text.contains("--code") && !text.contains("--handle"),
+        "{text}"
+    );
+    assert!(!text.contains("SECRET-ID"), "{text}");
+}

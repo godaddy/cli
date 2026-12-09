@@ -1,0 +1,19 @@
+query PriceFind($skuId: String!) {
+  skuPrices(skuId: { eq: $skuId }, first: 1) {
+    edges {
+      node {
+        id
+        value {
+          currencyCode
+          value
+        }
+        compareAtValue {
+          currencyCode
+          value
+        }
+        createdAt
+        updatedAt
+      }
+    }
+  }
+}

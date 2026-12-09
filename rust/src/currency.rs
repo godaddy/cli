@@ -7,17 +7,6 @@
 //! number of decimal places comes from the `iso_currency` crate's ISO 4217
 //! dataset, not a table of our own.
 
-// Nothing parses an amount yet: the commands that take prices come next. This
-// fails to compile its expectation, and so says to remove it, once they do.
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        unused_imports,
-        reason = "the amount parser is used by the price commands that follow"
-    )
-)]
-
 mod parse;
 
 use thiserror::Error;
