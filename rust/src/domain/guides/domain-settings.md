@@ -60,7 +60,7 @@ AI assistants: Before using `--disable` on transfer lock, confirm the end user i
 
 ## Replace the nameservers
 
-This replaces the full set of nameservers for a domain you own and overwrites the existing nameservers. Changing nameservers doesn't change DNS *records* at GoDaddy. Use `gddy guide dns` for those.
+This replaces the nameservers of your domain. You only need this command if you want to manage your DNS records in a system other than GoDaddy. For instructions on managing your DNS records through GoDaddy, run `gddy guide dns`.
 
 - Run `nameserver set` for the domain, and pass `--nameserver` once per host:
 
