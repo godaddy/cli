@@ -113,7 +113,7 @@ A checkout session holds the purchase options you intend to buy. Create it, chec
 
 You can select only one payment method. Provide its ID when you create or update the checkout session. If the requested method isn't selected after an update, the CLI reports it as ineligible.
 
-## Add more than one item to a checkout session
+## Add items to a checkout session
 
 Repeat `--item` for each purchase option you want in the checkout session.
 
