@@ -89,7 +89,15 @@ The global `--dry-run` flag short-circuits a `mutation` operation the same way i
 
 For example, `edges` might be a `[SomethingEdge]`. Look up `SomethingEdge`, find its `node` field, then look up the type of `node`. Stop when the last segment of your path resolves.
 
-A GraphQL type name is only unique within its own domain's schema. Two domains can each declare an unrelated type sharing a name (for example `ReferenceValueFilter` on both `taxes` and `catalog-products`). When that happens, `api graphql type get <TypeName>` errors out listing every domain that defines it. Add `--domain <domain>` to pick one.
+## Look up a type that more than one domain defines
+
+A GraphQL type name is only unique within its own domain's schema. Two domains can each declare an unrelated type sharing a name, for example `ReferenceValueFilter` on both `taxes` and `catalog-products`. When that happens, `type get` fails with an error that lists every domain that defines the name.
+
+- Pick one of the listed domains with `--domain`:
+
+  ```
+  gddy api graphql type get <TypeName> --domain <domain>
+  ```
 
 ## Get the whole schema at once
 
