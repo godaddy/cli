@@ -29,27 +29,27 @@ A record value can stay the same, for example `mail.acme.com`, or it can be a va
 
 `create` writes the template file, checks it, and submits it. In a terminal, it asks for the provider and service details, then for the records. After the last record, it saves the file and checks the template. Then it asks whether to submit it. Answer no to keep the file and submit it later with `template submit`.
 
-- Run `create`:
+- Run `create`, either in a terminal or in a script:
 
   ```
+  # In a terminal
   gddy domain-connect template create
+
+  # In a script
+  gddy domain-connect template create \
+    --non-interactive \
+    --provider-id acme.com \
+    --provider-name "Acme Corp" \
+    --service-id email \
+    --service-name "Acme Email" \
+    --add-mx "value=mail.acme.com,priority=10" \
+    --add-txt "data=v=spf1 include:_spf.acme.com ~all" \
+    --confirm
   ```
+
+In a script, pass everything as flags and add `--confirm`, because nothing can ask you first.
 
 `create` doesn't submit a template that isn't ready. It lists the issues and exits with an error. The file stays in place, so you can fix it and run `template submit`.
-
-In a script, pass everything as flags and add `--confirm`, because nothing can ask you first:
-
-```
-gddy domain-connect template create \
-  --non-interactive \
-  --provider-id acme.com \
-  --provider-name "Acme Corp" \
-  --service-id email \
-  --service-name "Acme Email" \
-  --add-mx "value=mail.acme.com,priority=10" \
-  --add-txt "data=v=spf1 include:_spf.acme.com ~all" \
-  --confirm
-```
 
 `create` takes the same flags as `init`. Go to the "Create the template" section later in this guide for the list. `create --dry-run` runs the checks without writing the file or submitting anything.
 
@@ -61,24 +61,22 @@ AI assistants: `template create` publishes the template in a public pull request
 
 `init` writes the template file. In a terminal, it asks for the provider and service details and then for the records.
 
-- Run `init`:
+- Run `init`, either in a terminal or in a script:
 
   ```
+  # In a terminal
   gddy domain-connect template init
+
+  # In a script
+  gddy domain-connect template init \
+    --non-interactive \
+    --provider-id acme.com \
+    --provider-name "Acme Corp" \
+    --service-id email \
+    --service-name "Acme Email" \
+    --add-mx "value=mail.acme.com,priority=10" \
+    --add-txt "data=v=spf1 include:_spf.acme.com ~all"
   ```
-
-In a script, pass everything as flags:
-
-```
-gddy domain-connect template init \
-  --non-interactive \
-  --provider-id acme.com \
-  --provider-name "Acme Corp" \
-  --service-id email \
-  --service-name "Acme Email" \
-  --add-mx "value=mail.acme.com,priority=10" \
-  --add-txt "data=v=spf1 include:_spf.acme.com ~all"
-```
 
 The prompts ask for the first record straight away, then offer another after each one. The question for a record's value shows an example of a variable, for example `%ip%`. If you answer yes by mistake, pick `No more records` from the list of record types. The records you already added stay in the template.
 
