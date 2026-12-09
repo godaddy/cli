@@ -208,13 +208,17 @@ Provide the billing address as a JSON object. It accepts one or more of these fi
 
 A newly placed order can take a few seconds to become available.
 
-- Get the order, and use `--wait` to keep checking until it's available:
+1. (_Optional_) If you only have the checkout session ID, get the order ID from the completed checkout session:
 
-  ```bash
-  gddy shopping order get <order-id> --wait --wait-timeout 15
-  ```
+   ```bash
+   gddy shopping checkout get <checkout-id>
+   ```
 
-If you only have the checkout session ID, `shopping checkout get <checkout-id>` shows the order ID after you complete the checkout session.
+2. Get the order, and use `--wait` to keep checking until it's available:
+
+   ```bash
+   gddy shopping order get <order-id> --wait --wait-timeout 15
+   ```
 
 ## Related
 
