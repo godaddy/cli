@@ -127,6 +127,19 @@ pub fn notify_request(request: &reqwest::Request) {
     }
 }
 
+/// Forwards an already-read response to the registered [`TransportObserver`], if
+/// any. For a caller that reads the body itself, so that a body that cannot be
+/// read does not have to fail the request before its status is looked at.
+pub fn notify_response(
+    status: reqwest::StatusCode,
+    headers: &reqwest::header::HeaderMap,
+    body: &[u8],
+) {
+    if let Some(observer) = current_observer() {
+        observer.on_response(status, headers, body);
+    }
+}
+
 /// Reported to the [`TransportObserver`] in place of a request body that
 /// [`notify_request_metadata_only`] withholds.
 pub const WITHHELD_REQUEST_BODY: &[u8] = b"<redacted: request body withheld>";

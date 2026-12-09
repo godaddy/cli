@@ -4,17 +4,14 @@
 //! It adds what the subgraph needs on top of `graphql_client`: the store-scoped
 //! path, the `x-store-id` header, unset variables left out of the request, and
 //! failures mapped to coded `commerce` errors. Requests go through the shared
-//! HTTP client builder and the transport observer, like the other clients, but
-//! the observer is shown only methods, URLs, headers and statuses: the catalog
-//! holds merchant data, so request and response bodies stay out of
-//! `--debug transport` traces.
+//! HTTP client builder and the transport observer, like the other clients, so
+//! `--debug transport` shows each request and response in full.
 
 use std::collections::BTreeSet;
 
 use cli_engine::{CliCoreError, CommandContext, Result};
 use generated_client_support::{
-    build_authenticated_http_client, execute_and_observe_metadata_only,
-    notify_request_metadata_only, validate_base_url,
+    build_authenticated_http_client, notify_request, notify_response, validate_base_url,
 };
 use graphql_client::{Error as GraphqlError, GraphQLQuery, Response};
 use reqwest::{Client as HttpClient, ClientBuilder};
@@ -266,21 +263,30 @@ impl CatalogClient {
                     .into_cli_error(),
                 )
             })?;
-        notify_request_metadata_only(&request);
+        notify_request(&request);
         // A request that fails in flight may or may not have been acted on: a
         // refused connection and a connection lost after the API committed are
         // the same to the caller, so neither is a known refusal.
-        let response = execute_and_observe_metadata_only(&self.http, request)
+        let response = self
+            .http
+            .execute(request)
             .await
             .map_err(|error| Failed::unknown(network_error(error)))?;
 
-        // An error status is mapped by the status alone, so its body is never
-        // read: a body that is cut off or times out must not turn a 404 or 401
-        // into a network error and lose the advice that goes with it.
-        //
+        // The body is shown to `--debug transport` as it arrives. A body that
+        // cannot be read is still reported once the status has been looked at, so
+        // that an error status keeps its own mapping: a body that is cut off or
+        // times out must not turn a 404 or 401 into a network error and lose the
+        // advice that goes with it.
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = response.bytes().await;
+        if let Ok(bytes) = &body {
+            notify_response(status, &headers, bytes);
+        }
+
         // A status below 500 is the API declining the request before it did
         // anything. A 5xx is not: a gateway can fail after the API committed.
-        let status = response.status();
         if !status.is_success() {
             let error = http_error(status.as_u16(), &self.store_id, &self.env);
             return Err(if status.is_server_error() {
@@ -289,10 +295,7 @@ impl CatalogClient {
                 Failed::refused(error)
             });
         }
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|error| Failed::unknown(network_error(error)))?;
+        let bytes = body.map_err(|error| Failed::unknown(network_error(error)))?;
 
         // serde's message can quote the value it choked on, so only the position
         // of a syntax error is reported, and nothing of a shape mismatch.
