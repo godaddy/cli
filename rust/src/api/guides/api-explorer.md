@@ -108,9 +108,29 @@ An `id` is one of two things. It's either a shared component name shown as-is in
 
 ## Make a call
 
-After you know what an operation needs, you can call it. `<path>` is the operation's actual request path, with real values, not the templated `{placeholders}` shown by `operation get`. For example, use `/v1/domains/example.com`, not `/v1/domains/{domain}`. The CLI resolves the required OAuth scopes from the catalog automatically and merges them with any you add with `--scope`.
+After you know what an operation needs, you can call it by its operation ID or by its request path. The CLI resolves the required OAuth scopes from the catalog automatically and merges them with any you add with `--scope`. Add extra headers with `--header 'Key: Value'` (repeatable), and see response headers alongside the body with `--include`.
 
-Before you run anything that changes data, preview it with the global `--dry-run` flag. It short-circuits before sending the request for any method that mutates state. A plain `GET` or `HEAD` still sends the request under `--dry-run`, since there's nothing unsafe to preview there, so skip step 1 for those.
+Before you run anything that changes data, preview it with the global `--dry-run` flag. It short-circuits before sending the request for any method that mutates state. A plain `GET` or `HEAD` still sends the request under `--dry-run`, since there's nothing unsafe to preview there, so skip the preview for those.
+
+### Call an operation by ID
+
+Pass the operation's ID, and supply its path, query, header and body values with `--param name=value` (repeatable). Run `gddy api operation get <operationId>` to see which names the operation requires and which HTTP method to pass with `--method`.
+
+1. Preview the call:
+
+   ```
+   gddy api call <operationId> --method <method> --param <name>=<value> --dry-run
+   ```
+
+2. Make the call:
+
+   ```
+   gddy api call <operationId> --method <method> --param <name>=<value>
+   ```
+
+### Call an operation by path
+
+Pass the operation's actual request path, with real values, not the templated `{placeholders}` shown by `operation get`. For example, use `/v1/domains/example.com`, not `/v1/domains/{domain}`.
 
 1. Preview the call:
 
@@ -123,8 +143,6 @@ Before you run anything that changes data, preview it with the global `--dry-run
    ```
    gddy api call <path> --method <method>
    ```
-
-Add extra headers with `--header 'Key: Value'` (repeatable), and see response headers alongside the body with `--include`.
 
 ## Send a request body
 
@@ -160,7 +178,7 @@ Some GoDaddy APIs use GraphQL instead of OpenAPI specifications. Go to `gddy gui
 | `api parameter list/get --operation <id>` | A REST operation's parameters |
 | `api response list/get --operation <id>` | A REST operation's responses |
 | `api schema get <id>` | Full structure of a schema |
-| `api call <path> --method <method>` | Make an authenticated REST request |
+| `api call <operationId or path> --method <method>` | Make an authenticated REST request |
 
 ## Related
 
