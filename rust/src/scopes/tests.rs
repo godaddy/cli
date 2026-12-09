@@ -67,6 +67,9 @@ fn default_oauth_scopes_are_the_registry_defaults() {
     assert!(DEFAULT_OAUTH_SCOPES.contains(&OFFLINE_ACCESS));
     assert!(!DEFAULT_OAUTH_SCOPES.contains(&DOMAINS_CREATE));
     assert!(!DEFAULT_OAUTH_SCOPES.contains(&SHOPPING_CHECKOUT_EXECUTE));
+    // Reading servers is part of login; starting, stopping and restarting asks later.
+    assert!(DEFAULT_OAUTH_SCOPES.contains(&HOSTING_SERVER_READ));
+    assert!(!DEFAULT_OAUTH_SCOPES.contains(&HOSTING_SERVER_EXECUTE));
 }
 
 /// The step-up-only set is a deliberate policy decision (spends money,
@@ -86,6 +89,7 @@ fn step_up_only_scopes_are_exactly_the_sensitive_ones() {
         DOMAINS_DOMAIN_UPDATE,
         HOSTING_APPLICATION_DELETE,
         HOSTING_DATABASE_TUNNEL_EXECUTE,
+        HOSTING_SERVER_EXECUTE,
         SHOPPING_CHECKOUT_EXECUTE,
         SHOPPING_ORDER_READ,
     ]);

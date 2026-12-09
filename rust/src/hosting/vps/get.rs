@@ -18,14 +18,14 @@ pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<ServerIdArgs, _, _, _>(
         CommandSpec::from_args::<ServerIdArgs>("get", "Show one server in detail")
             .with_long(
-                "Show one server: its ID, name, status, image, plan and \
+                "Show one server: its ID, name, status, plan and \
                  IP address. Only the primary IP address is shown. `status` is the platform's own value, for example ACTIVE \
                  (running) or STOPPED.",
             )
             .with_system("hosting")
             .with_tier(Tier::Read)
             .with_scopes(&[SERVER_READ])
-            .with_default_fields("id,name,status,imageName,plan,primaryIpAddress,createdAt")
+            .with_default_fields("id,name,status,plan,primaryIpAddress,createdAt")
             .with_output_schema::<HostingServer>(),
         |ctx, args: ServerIdArgs| async move {
             let client = make_client(&ctx, &[SERVER_READ]).await?;
@@ -131,7 +131,7 @@ mod tests {
             &["vps", "get", "--help"],
         )
         .await;
-        for field in ["--server-id", "status", "imageName", "plan"] {
+        for field in ["--server-id", "status", "plan"] {
             assert!(help.contains(field), "missing {field}: {help}");
         }
     }
