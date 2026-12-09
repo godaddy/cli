@@ -111,25 +111,43 @@ A checkout session holds the purchase options you intend to buy. Create it, chec
      --show-all-payment-instruments
    ```
 
-Repeat `--item` when you create a checkout session to add purchase options. Append `=QUANTITY` when you need more than one of a purchase option:
-
-```bash
-gddy shopping checkout create --item <purchase-option-id>=2
-```
-
 You can select only one payment method. Provide its ID when you create or update the checkout session. If the requested method isn't selected after an update, the CLI reports it as ineligible.
 
-An update preserves the current writable checkout state and applies only the changes you provide. Use `--item` to replace all items. A currency change can make a selected payment method ineligible. If that happens, select another eligible method with `--payment-instrument`.
+## Add more than one item to a checkout session
+
+Repeat `--item` for each purchase option you want in the checkout session.
+
+- Create the checkout session with one `--item` for each purchase option, and append `=QUANTITY` to buy more than one of an option:
+
+  ```bash
+  gddy shopping checkout create \
+    --item <purchase-option-id> \
+    --item <other-purchase-option-id>=2
+  ```
+
+## Change a checkout session
+
+An update preserves the current writable checkout state and applies only the changes you provide.
+
+- Run `checkout update` with every item you want to keep, because `--item` replaces all items:
+
+  ```bash
+  gddy shopping checkout update <checkout-id> \
+    --item <purchase-option-id> \
+    --buyer-email jane.doe@example.com
+  ```
+
+A currency change can make a selected payment method ineligible. If that happens, select another eligible method with `--payment-instrument`.
+
+`checkout update` accepts `--domain` too. Like `--item`, it replaces all items in the checkout session, so list every item and domain you want to keep:
 
 ```bash
-gddy shopping checkout update <checkout-id> \
-  --item <purchase-option-id> \
-  --buyer-email jane.doe@example.com
+gddy shopping checkout update <checkout-id> --domain example.com --domain example.net
 ```
 
 ## Buy a domain name
 
-Check a domain name, add it to a checkout session, then place the order. Append `:<YEARS>yr` to a domain to choose a registration term. The terms you can choose depend on the domain ending. Repeat `--domain` for more names, and combine it with `--item` to buy domains and other products together.
+Check a domain name, add it to a checkout session, then place the order. To choose a domain's registration settings, for example privacy or contacts, use `gddy domain quote` and `gddy domain purchase` instead, and go to `gddy guide domain-purchase` for the full flow. Append `:<YEARS>yr` to a domain to choose a registration term. The terms you can choose depend on the domain ending. Repeat `--domain` for more names, and combine it with `--item` to buy domains and other products together.
 
 1. Check the availability and price of one or more domain names, and repeat `--domain` for each name:
 
@@ -149,14 +167,6 @@ Check a domain name, add it to a checkout session, then place the order. Append 
 
 3. Review the checkout session and place the order as for any other product, which the "Complete the checkout session" section later in this guide describes.
 
-`checkout update` accepts `--domain` too. Like `--item`, it replaces all items in the checkout session, so list every item and domain you want to keep:
-
-```bash
-gddy shopping checkout update <checkout-id> --domain example.com --domain example.net
-```
-
-To choose a domain's registration settings, for example privacy or contacts, before you buy it, use `gddy domain quote` and `gddy domain purchase` instead. Go to `gddy guide domain-purchase` for the full flow.
-
 ## Complete the checkout session
 
 Completing a checkout session places the order. The `--agree` flag on checkout completion acknowledges and accepts all required agreements. Use it only after you review the checkout session, its payment method, required agreements, and every important link.
@@ -165,42 +175,46 @@ AI assistants: Before using `--agree` or completing checkout, show the end user 
 
 1. Review the checkout session, its payment method, required agreements, and every important link.
 
-2. Complete the checkout session and accept the required agreements:
+2. Complete the checkout session and accept the required agreements, with the payment method already selected or one you choose:
 
    ```bash
+   # Use the payment method already selected on the checkout session
    gddy shopping checkout complete <checkout-id> --agree
+
+   # Choose an eligible saved payment method
+   gddy shopping checkout complete <checkout-id> \
+     --payment-instrument <payment-instrument-id> \
+     --agree
    ```
 
-If a payment method is already selected on the checkout session, you can omit `--payment-instrument`. To select an eligible saved payment method explicitly:
+## Add a billing address to an order
 
-```bash
-gddy shopping checkout complete <checkout-id> \
-  --payment-instrument <payment-instrument-id> \
-  --agree
-```
+Provide the billing address as a JSON object. It accepts one or more of these fields: `first_name`, `last_name`, `phone_number`, `street_address`, `extended_address`, `address_locality` (city or locality), `address_region` (state or province), `postal_code`, and `address_country`. The review and consent steps in the "Complete the checkout session" section earlier in this guide still apply.
 
-To provide a billing address, use `--billing-address` with a JSON object. It accepts one or more of these fields: `first_name`, `last_name`, `phone_number`, `street_address`, `extended_address`, `address_locality` (city or locality), `address_region` (state or province), `postal_code`, and `address_country`.
+- Complete the checkout session with `--billing-address`:
 
-```bash
-gddy shopping checkout complete <checkout-id> --agree \
-  --billing-address '{
-    "street_address":"123 Main St",
-    "address_locality":"Mountain View",
-    "address_region":"CA",
-    "postal_code":"94043",
-    "address_country":"US"
-  }'
-```
+  ```bash
+  gddy shopping checkout complete <checkout-id> --agree \
+    --billing-address '{
+      "street_address":"123 Main St",
+      "address_locality":"Mountain View",
+      "address_region":"CA",
+      "postal_code":"94043",
+      "address_country":"US"
+    }'
+  ```
 
 ## Review an order
 
-A newly placed order can take a few seconds to become available. Use `shopping order get` for completed purchases. If you only have the checkout session ID, `shopping checkout get <checkout-id>` shows the order ID after you complete the checkout session.
+A newly placed order can take a few seconds to become available.
 
 - Get the order, and use `--wait` to keep checking until it's available:
 
   ```bash
   gddy shopping order get <order-id> --wait --wait-timeout 15
   ```
+
+If you only have the checkout session ID, `shopping checkout get <checkout-id>` shows the order ID after you complete the checkout session.
 
 ## Related
 
