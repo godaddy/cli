@@ -288,6 +288,8 @@ impl CatalogClient {
         let status = response.status();
         let headers = response.headers().clone();
         if !status.is_success() {
+            // Observers always see the status and headers. The body is read for them
+            // only when the trace is on, and otherwise a placeholder stands for it.
             if trace::listening() {
                 let body = trace::diagnostic_body(
                     response,
@@ -296,6 +298,8 @@ impl CatalogClient {
                 )
                 .await;
                 notify_response(status, &headers, &body);
+            } else {
+                notify_response(status, &headers, trace::WITHHELD_ERROR_BODY);
             }
             let error = http_error(status.as_u16(), &self.store_id, &self.env);
             return Err(if status.is_server_error() {

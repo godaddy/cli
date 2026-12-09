@@ -16,6 +16,9 @@ use reqwest::Response;
 pub(super) const DIAGNOSTIC_BODY_LIMIT: usize = 64 * 1024;
 /// The longest an error body is waited for.
 pub(super) const DIAGNOSTIC_BODY_TIMEOUT: Duration = Duration::from_secs(2);
+/// Shown in place of an error body that is not read, because nothing is showing
+/// bodies.
+pub(super) const WITHHELD_ERROR_BODY: &[u8] = b"<error body not read>";
 /// Shown in place of a body that could not be read.
 pub(super) const UNREADABLE_BODY: &[u8] = b"<response body could not be read>";
 
