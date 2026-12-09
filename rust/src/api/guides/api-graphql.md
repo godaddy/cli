@@ -101,9 +101,9 @@ A GraphQL type name is only unique within its own domain's schema. Two domains c
 
 ## Get the whole schema at once
 
-If you want the full GraphQL specification instead of exploring each type one at a time, use the domain's wrapper operation ID (`postTaxGraphql`, `postCatalogGraphql`). Don't pass an individual query or mutation ID.
+If you want the full GraphQL specification instead of exploring each type one at a time, use the domain's wrapper operation ID (`postTaxGraphql`, `postCatalogGraphql`). Don't pass an individual query or mutation ID. `sdl get` prints the SDL as plain text, so you can save it to a file.
 
-- Get the schema as `.graphql` source text, saved to a file, or as a structured JSON dump:
+- Print the schema source, or save it to a file:
 
   ```
   # Print the schema source
@@ -111,16 +111,33 @@ If you want the full GraphQL specification instead of exploring each type one at
 
   # Save the schema source to a file
   gddy api graphql sdl get postTaxGraphql > schema.graphql
+  ```
 
-  # Get a JSON dump of every operation and type
+## Get the schema as JSON
+
+The JSON dump includes every operation and every type, with full field detail, argument detail, and descriptions. The result's `graphql` field has it all: `operations` and `types`. It's the same data `api graphql get` and `api graphql type get` read from, all at once instead of one hop at a time. Use it if you want to script against the JSON shape rather than parse SDL yourself.
+
+- Get the dump:
+
+  ```
   gddy api operation get postTaxGraphql --output json
   ```
 
-Unlike every other command here, `sdl get` prints the SDL as plain text, so you can save it to a file.
+## Call a wrapper operation with your own query
 
-The JSON dump includes every operation and every type, with full field detail, argument detail, and descriptions. The result's `graphql` field has it all: `operations` and `types`. This is the same data `api graphql get` and `api graphql type get` read from, just all at once instead of one hop at a time. It's useful if you want to script against the JSON shape rather than parse GraphQL SDL yourself.
+The wrapper operation itself (`postTaxGraphql`, `postCatalogGraphql`) keeps working exactly as before under the regular REST commands, if you'd rather hand-write the GraphQL query text yourself. `api call` takes a concrete path, not an operation ID. The GraphQL commands in this guide don't change it.
 
-The wrapper operation itself (`postTaxGraphql`, `postCatalogGraphql`) keeps working exactly as before under the regular REST commands, if you'd rather hand-write the GraphQL query text yourself. `api call` takes a concrete path, not an operation ID. Grab the path from `fullPath` in the output of `api operation get postTaxGraphql`. The call then looks like `gddy api call /v2/commerce/stores/<storeId>/tax-subgraph --body '{"query": "...", "variables": {...}}'`. The GraphQL commands in this guide don't change it.
+1. Get the path from `fullPath` in the output of the wrapper operation:
+
+   ```
+   gddy api operation get postTaxGraphql
+   ```
+
+2. Call that path with your query as the body:
+
+   ```
+   gddy api call /v2/commerce/stores/<storeId>/tax-subgraph --body '{"query": "...", "variables": {...}}'
+   ```
 
 ## Command reference
 
