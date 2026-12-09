@@ -19,7 +19,10 @@ To buy a domain, run up to four commands in order. The first two are optional. Q
 1. (_Optional_) Get name suggestions, from a seed word or phrase or with no phrase:
 
    ```
+   # Suggest names from a seed phrase
    gddy domain suggest "avocado jewelry"
+
+   # Suggest names with no phrase
    gddy domain suggest
    ```
 

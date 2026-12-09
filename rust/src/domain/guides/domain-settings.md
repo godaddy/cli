@@ -35,7 +35,10 @@ When auto-renew is on, the domain renews automatically before it expires using t
 - Run `auto-renew set` for a domain you own, with exactly one of `--enable` or `--disable`:
 
   ```
+  # Turn auto-renew on
   gddy domain auto-renew set example.com --enable
+
+  # Turn auto-renew off
   gddy domain auto-renew set example.com --disable
   ```
 
@@ -46,7 +49,10 @@ Transfer lock (registrar lock) blocks outbound transfers to another registrar wh
 - Run `transfer-lock set` for a domain you own, with exactly one of `--enable` or `--disable`:
 
   ```
+  # Lock the domain
   gddy domain transfer-lock set example.com --enable
+
+  # Unlock the domain
   gddy domain transfer-lock set example.com --disable
   ```
 
