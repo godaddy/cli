@@ -276,8 +276,18 @@ fn is_safe_to_print_https_url(url: &str) -> bool {
         && url::Url::parse(url).is_ok_and(|parsed| parsed.host_str().is_some())
 }
 
+/// Shown in place of an HTML error page, which comes from the network edge
+/// rather than the API and reads as noise in a terminal.
+const NOT_AN_API_RESPONSE: &str = "the request was rejected before it reached the API (the response was a web page, not an API error)";
+
 fn format_api_error_body(body: &str) -> String {
     let Ok(parsed) = serde_json::from_str::<ApiErrorBody>(body) else {
+        let start = body.trim_start().get(..9).unwrap_or_default();
+        if start.eq_ignore_ascii_case("<!doctype")
+            || start[..start.len().min(5)].eq_ignore_ascii_case("<html")
+        {
+            return NOT_AN_API_RESPONSE.to_owned();
+        }
         return body.to_owned();
     };
     let message = parsed.message.unwrap_or_else(|| body.to_owned());
@@ -688,6 +698,16 @@ mod tests {
     fn format_api_error_body_falls_back_to_description_without_issue() {
         let body = r#"{"message": "bad request", "details": [{"description": "missing field"}]}"#;
         assert_eq!(format_api_error_body(body), "bad request (missing field)");
+    }
+
+    #[test]
+    fn format_api_error_body_replaces_an_html_error_page() {
+        let page = "<HTML><HEAD>\n<TITLE>Bad Request</TITLE>\n</HEAD><BODY>\n<H1>Bad Request</H1></BODY></HTML>";
+        assert_eq!(format_api_error_body(page), NOT_AN_API_RESPONSE);
+        assert_eq!(
+            format_api_error_body("  <!DOCTYPE html><html></html>"),
+            NOT_AN_API_RESPONSE
+        );
     }
 
     #[test]

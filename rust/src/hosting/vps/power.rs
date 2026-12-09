@@ -169,7 +169,7 @@ fn outcome(server_id: &str, operation: Value) -> CommandResult {
     let actions = if is_finished(&operation) {
         vec![
             next_action("hosting vps get --server-id <server-id>", "Show the server")
-                .with_param("server-id", NextActionParam::required()),
+                .with_param("server-id", NextActionParam::value(server_id)),
         ]
     } else {
         vec![
@@ -319,13 +319,16 @@ mod tests {
     }
 
     #[test]
-    fn a_finished_operation_suggests_get_with_a_server_id_placeholder() {
+    fn a_finished_operation_suggests_get_for_the_same_server() {
         let result = outcome(
             "VPS-phx3-a",
             json!({ "operationId": "9", "status": "COMPLETED" }),
         );
         let action = &result.metadata.next_actions[0];
         assert!(action.command.contains("vps get"));
-        assert_eq!(action.params["server-id"].value, None);
+        assert_eq!(
+            action.params["server-id"].value.as_deref(),
+            Some("VPS-phx3-a")
+        );
     }
 }
