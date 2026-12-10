@@ -248,10 +248,13 @@ pub(super) fn get_command() -> RuntimeCommandSpec {
                 format!("{path_prefix}{}", ep.path)
             };
 
-            let mut next_actions = vec![next_action(
-                format!("api call {} --method {}", ep.path, ep.method),
-                "Make an authenticated call to this endpoint",
-            )];
+            let mut next_actions = vec![
+                next_action(
+                    "api call <operation>",
+                    "Make an authenticated call to this operation",
+                )
+                .with_param("operation", required_value(ep.operation_id.clone())),
+            ];
             next_actions.extend(
                 param_summary.next_action_if_truncated(
                     next_action(

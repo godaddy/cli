@@ -114,23 +114,23 @@ Before you run anything that changes data, preview it with the global `--dry-run
 
 ### Call an operation by ID
 
-Pass the operation's ID, and supply its path, query, header and body values with `--param name=value` (repeatable). Run `gddy api operation get <operationId>` to see which names the operation requires and which HTTP method to pass with `--method`.
+Pass the operation's ID, and supply its path, query, header and body values with `--param name=value` (repeatable). Run `gddy api operation get <operationId>` to see which names the operation requires.
 
 1. Preview the call:
 
    ```
-   gddy api call <operationId> --method <method> --param <name>=<value> --dry-run
+   gddy api call <operationId> --param <name>=<value> --dry-run
    ```
 
 2. Make the call:
 
    ```
-   gddy api call <operationId> --method <method> --param <name>=<value>
+   gddy api call <operationId> --param <name>=<value>
    ```
 
 ### Call an operation by path
 
-Pass the operation's actual request path, with real values, not the templated `{placeholders}` shown by `operation get`. For example, use `/v1/domains/example.com`, not `/v1/domains/{domain}`.
+Pass the operation's actual request path, with real values, not the templated `{placeholders}` shown by `operation get`. For example, use `/v1/domains/example.com`, not `/v1/domains/{domain}`. Several HTTP methods can use the same path, so add `--method` (it defaults to `GET`).
 
 1. Preview the call:
 
@@ -178,7 +178,7 @@ Some GoDaddy APIs use GraphQL instead of OpenAPI specifications. Go to `gddy gui
 | `api parameter list/get --operation <id>` | A REST operation's parameters |
 | `api response list/get --operation <id>` | A REST operation's responses |
 | `api schema get <id>` | Full structure of a schema |
-| `api call <operationId or path> --method <method>` | Make an authenticated REST request |
+| `api call <operationId>` or `api call <path> --method <method>` | Make an authenticated REST request |
 
 ## Related
 

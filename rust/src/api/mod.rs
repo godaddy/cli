@@ -4,6 +4,7 @@ use cli_engine::{GroupSpec, Module, RuntimeGroupSpec};
 
 mod call;
 mod call_body;
+mod call_params;
 mod catalog;
 mod domain;
 mod graphql;
