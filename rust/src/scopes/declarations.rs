@@ -79,6 +79,9 @@ declare_scopes! {
 
             /// Browse and resolve Shopping catalog products
             SHOPPING_CATALOG_READ => "shopping.catalog:read",
+
+            /// Create sandbox test stores
+            COMMERCE_ONBOARDING_APPLICATION_WRITE => "commerce.onboarding-application:write",
         }
         step_up {
             // Spends money.
