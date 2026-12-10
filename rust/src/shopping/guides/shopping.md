@@ -89,7 +89,7 @@ A checkout session collects a set of items you intend to buy and configures your
    gddy payment-method add
    ```
 
-3. Get the checkout session to list its eligible payment methods, five by default or all of them with `--show-all-payment-instruments`:
+3. Get the checkout session to list its eligible payment methods, five by default or all with `--show-all-payment-instruments`:
 
    ```bash
    gddy shopping checkout get <checkout-id> --show-all-payment-instruments
