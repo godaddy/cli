@@ -22,11 +22,6 @@ pub fn module() -> Module {
                 "Publish a Domain Connect template, so customers can connect a domain to \
                  your service in one step.\n\
                  \n\
-                 • template init: create a template file\n\
-                 • template validate: check the file; changes nothing\n\
-                 • template submit: publish the template for review\n\
-                 • template create: do all three in one command\n\
-                 \n\
                  Run `gddy guide domain-connect` for the full walkthrough.\n\
                  \n\
                  AI assistants: read \"Help a user create a template\" in that guide before \
