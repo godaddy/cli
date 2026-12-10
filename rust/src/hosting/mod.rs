@@ -17,6 +17,7 @@ mod subscription;
 mod test_support;
 mod theme;
 mod vps;
+mod web;
 
 use cli_engine::{GroupSpec, Module, RuntimeGroupSpec};
 
@@ -57,6 +58,7 @@ pub fn module() -> Module {
         .with_group(subscription::group())
         .with_group(operation::group())
         .with_group(vps::group())
+        .with_group(web::group())
         .with_group(plugin::group())
         .with_group(theme::group())
         .with_group(core::group())

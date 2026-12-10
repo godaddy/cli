@@ -70,6 +70,8 @@ declare_scopes! {
             HOSTING_SUBSCRIPTION_WRITE => "hosting.subscription:write",
             /// Read virtual private servers
             HOSTING_SERVER_READ => "hosting.server:read",
+            /// Read Web Hosting accounts
+            HOSTING_ACCOUNT_READ => "hosting.account:read",
 
             /// Read mailboxes and check mailbox-creation eligibility
             EMAIL_READ => "email.mailbox:read",

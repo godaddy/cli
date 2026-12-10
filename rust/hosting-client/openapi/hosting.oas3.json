@@ -38,6 +38,14 @@
       }
     },
     "parameters": {
+      "accountId": {
+        "in": "path",
+        "name": "accountId",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
       "appId": {
         "in": "path",
         "name": "appId",
@@ -1001,6 +1009,38 @@
         "title": "GitHubSource",
         "type": "object"
       },
+      "HostingAccount": {
+        "$id": "https://godaddy.com/schemas/hosting/models/hosting-account.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "accountId": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/date-time",
+            "readOnly": true
+          },
+          "ipAddress": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "primaryDomain": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "region": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "status": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "title": "HostingAccount",
+        "type": "object"
+      },
       "HostingProduct": {
         "$id": "https://godaddy.com/schemas/hosting/enums/hosting-product.v1",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1786,6 +1826,7 @@
           "authorizationCode": {
             "authorizationUrl": "https://api.godaddy.com/v2/oauth2/authorize",
             "scopes": {
+              "hosting.account:read": "Read Web Hosting accounts",
               "hosting.application:create": "Create new applications",
               "hosting.application:delete": "Delete applications",
               "hosting.application:read": "Read application details",
@@ -1822,6 +1863,55 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/v1/hosting/accounts/{accountId}": {
+      "get": {
+        "operationId": "getHostingAccount",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostingAccount"
+                }
+              }
+            },
+            "description": "Response",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "hosting.account:read"
+            ]
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "in": "header",
+          "name": "traceparent",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "accountId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
     "/v1/hosting/app-operations/{operationId}": {
       "get": {
         "operationId": "getAppOperation",
