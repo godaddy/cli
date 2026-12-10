@@ -2,6 +2,12 @@
 # Checks the structure rules for guides that Vale can't see. The rules come from
 # docs/command-authoring.md, section "Guides":
 #   - A heading that holds sub-headings has a sentence before its first sub-heading.
+#   - A procedure has a lead-in sentence before its first step. A heading is a procedure when its
+#     first content is a numbered list that starts at 1, or a bulleted list with exactly one item
+#     (the single-step form). Anything else is not checked, so reference lists, definition lists
+#     and multi-item bullet lists do not trigger, nor does a list after a prose line (such as one
+#     that ends in a colon). The "Concepts" and "Related" sections are skipped. Code between the
+#     heading and the list does not count as a lead-in.
 #   - Prose uses soft line breaks: one paragraph is one line. Hard breaks belong in shell examples.
 #   - "Related" is the last section, and the guide has at most one "Concepts" section.
 #
@@ -28,6 +34,13 @@ for file in "${files[@]}"; do
   out="$(tr -d '\r' <"$file" | awk -v file="$file" '
     function report(line, msg) { printf "%s:%d: %s\n", file, line, msg; found = 1 }
     function level(s,   m) { match(s, /^#+/); return RLENGTH }
+    # Reports the pending procedure candidate, if it qualifies, and clears it.
+    function finish_cand() {
+      if (cand_line && (cand_num || cand_count == 1)) {
+        report(cand_line, "procedure has no lead-in sentence before its first step, add one sentence that introduces the steps")
+      }
+      cand_line = 0
+    }
     BEGIN { in_code = 0; prev_kind = "blank"; prev_any = "blank"; prev_heading_level = 0; prev_heading_line = 0 }
     {
       line = $0
@@ -51,6 +64,23 @@ for file in "${files[@]}"; do
       else if (line ~ /^[[:space:]]*>/) kind = "quote"
       else if (line ~ /^[[:space:]]+/) kind = "indented"
 
+      # Track the list that directly follows a heading, to check it for a lead-in.
+      if (cand_line) {
+        if (kind == "list") {
+          match(line, /^[[:space:]]*/)
+          if (RLENGTH == cand_indent) cand_count++
+        } else if (kind == "heading" || kind == "prose" || kind == "table" || kind == "quote") {
+          finish_cand()
+        }
+      }
+      if (kind == "list" && prev_kind == "heading" && !cand_line && !skip_cand) {
+        match(line, /^[[:space:]]*/)
+        cand_indent = RLENGTH
+        cand_line = prev_heading_line
+        cand_count = 1
+        cand_num = (line ~ /^[[:space:]]*1[.)][[:space:]]/)
+      }
+
       if (kind == "heading") {
         lvl = level(line)
         # A heading that comes straight after a shallower heading has no lead-in.
@@ -65,6 +95,7 @@ for file in "${files[@]}"; do
         if (line ~ /^##[[:space:]]+Related[[:space:]]*$/) seen_related = 1
         prev_heading_level = lvl
         prev_heading_line = NR
+        skip_cand = (line ~ /^#+[[:space:]]+(Concepts|Related)[[:space:]]*$/)
       }
 
       # Two prose lines in a row at the left margin are a hard break inside a paragraph.
@@ -79,7 +110,10 @@ for file in "${files[@]}"; do
       prev_any = kind
       if (kind != "blank") prev_kind = kind
     }
-    END { exit found ? 1 : 0 }
+    END {
+      finish_cand()
+      exit found ? 1 : 0
+    }
   ')" || rc=$?
   # awk exits 1 when it found something. Any other code is a broken script, so stop.
   if [ "$rc" -gt 1 ]; then
