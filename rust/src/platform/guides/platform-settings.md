@@ -29,14 +29,14 @@ To add a settings form to an application, add the placement, add the form, relea
 3. Release the application:
 
    ```sh
-   gddy platform app release --application-id <id> --version <version>
+   gddy platform app release --application-id <application-id> --version <version>
    ```
 
 4. Enable the application for a store, then confirm it with `enablement`:
 
    ```sh
-   gddy platform app enable <name> --store-id <storeId>
-   gddy platform app enablement --store-id <storeId>
+   gddy platform app enable <name> --store-id <store-id>
+   gddy platform app enablement --store-id <store-id>
    ```
 
 ### Placement options

@@ -1,0 +1,7 @@
+extends: existence
+message: "Write the placeholder '%s' in kebab-case, for example <store-id>."
+level: error
+scope: raw
+nonword: true
+tokens:
+  - '<[a-z]+[A-Z][A-Za-z0-9]*>'

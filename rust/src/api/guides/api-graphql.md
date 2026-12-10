@@ -78,13 +78,13 @@ The global `--dry-run` flag short-circuits a `mutation` operation the same way i
 1. Look up the type, which shows the same kind of field list, or the allowed values for an enum:
 
    ```
-   gddy api graphql type get <TypeName>
+   gddy api graphql type get <type-name>
    ```
 
 2. (_Optional_) Repeat with whatever type name shows up next until you've finished identifying which paths to include in your `--select` argument.
 
    ```
-   gddy api graphql type get <NextTypeName>
+   gddy api graphql type get <next-type-name>
    ```
 
 For example, `edges` might be a `[SomethingEdge]`. Look up `SomethingEdge`, find its `node` field, then look up the type of `node`. Stop when the last segment of your path resolves.
@@ -96,7 +96,7 @@ A GraphQL type name is only unique within its own domain's schema. Two domains c
 - Pick one of the listed domains with `--domain`:
 
   ```
-  gddy api graphql type get <TypeName> --domain <domain>
+  gddy api graphql type get <type-name> --domain <domain>
   ```
 
 ## Get the whole schema at once
@@ -136,7 +136,7 @@ The wrapper operation itself (`postTaxGraphql`, `postCatalogGraphql`) keeps work
 2. Call that path with your query as the body:
 
    ```
-   gddy api call /v2/commerce/stores/<storeId>/tax-subgraph --body '{"query": "...", "variables": {...}}'
+   gddy api call /v2/commerce/stores/<store-id>/tax-subgraph --body '{"query": "...", "variables": {...}}'
    ```
 
 ## Command reference
@@ -145,8 +145,8 @@ The wrapper operation itself (`postTaxGraphql`, `postCatalogGraphql`) keeps work
 | --- | --- |
 | `api graphql get <id>` | Full detail for one GraphQL operation |
 | `api graphql call <id> --arg name=value` | Call a GraphQL operation |
-| `api graphql type get <TypeName>` | Fields or values of a named GraphQL type |
-| `api graphql sdl get <wrapperOperationId>` | The actual GraphQL schema (SDL) text, verbatim |
+| `api graphql type get <type-name>` | Fields or values of a named GraphQL type |
+| `api graphql sdl get <operation-id>` | The actual GraphQL schema (SDL) text, verbatim |
 
 ## Related
 
