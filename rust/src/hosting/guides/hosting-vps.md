@@ -18,7 +18,7 @@ The following terms and concepts are relevant to working with servers:
 
 ## List your servers
 
-The command returns every provisioned server with its `id`, `name` and `os`. `name` is empty when the list doesn't carry it. The list doesn't show a server's status, plan, or IP address. Use `get` for those.
+The command returns every provisioned server with its `id`, `name` and `os`. The list doesn't show a server's status, plan, or IP address. Use `get` for those.
 
 - List the servers:
 
