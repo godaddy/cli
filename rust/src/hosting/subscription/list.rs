@@ -91,16 +91,16 @@ pub(super) fn command() -> RuntimeCommandSpec {
 }
 
 /// The error of `subscription list`. A `501` for `MANAGED_WORDPRESS` is not a
-/// fault: a WordPress site is billed by an Airo App Builder plan and has no
-/// hosting plan, so the fix says that and points at the WordPress guide.
+/// fault: a WordPress site is billed by a GoDaddy Hosting plan and has no
+/// Web Hosting plan, so the fix says that and points at the WordPress guide.
 fn list_err(e: ClientError, hosting_product: HostingProduct) -> CliCoreError {
     if hosting_product == HostingProduct::ManagedWordpress
         && matches!(e, ClientError::Http { status: 501, .. })
     {
         return client_err_with_fix(
             e,
-            "A WordPress site is billed by your Airo App Builder subscription, so it has no \
-             hosting plan to list or attach. For the WordPress steps, run: \
+            "A WordPress site is billed by your GoDaddy Hosting plan, so it has no \
+             Web Hosting plan to list or attach. For the WordPress steps, run: \
              gddy guide hosting-wordpress",
         );
     }
@@ -193,8 +193,8 @@ mod tests {
         let (generic, generic_exit) = shown(client_err(http_err(501)));
         let fix = envelope.fix.as_deref().unwrap_or_default();
         assert!(
-            fix.starts_with("A WordPress site is billed by your Airo App Builder subscription")
-                && fix.contains("no hosting plan to list or attach")
+            fix.starts_with("A WordPress site is billed by your GoDaddy Hosting plan")
+                && fix.contains("no Web Hosting plan to list or attach")
                 && fix.ends_with("gddy guide hosting-wordpress"),
             "{fix}"
         );
