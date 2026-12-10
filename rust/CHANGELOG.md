@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.3.5](https://github.com/godaddy/cli/compare/v0.3.4...v0.3.5) (2026-12-09)
+
+
+### Features
+
+* **domain-connect:** add template create and guide users through a template's records ([#473](https://github.com/godaddy/cli/issues/473)) ([c117ea0](https://github.com/godaddy/cli/commit/c117ea01a2e8af76a2deb9108c88dafdce74684f))
+
+
+### Bug Fixes
+
+* **hosting:** send a body with VPS power actions, ask for write scope later ([#493](https://github.com/godaddy/cli/issues/493)) ([3eeabd1](https://github.com/godaddy/cli/commit/3eeabd1369bef7b3a476e915531f605d1a0fb43f))
+
+
+### Documentation
+
+* add Related sections to the purchase, settings and shopping guides ([#483](https://github.com/godaddy/cli/issues/483)) ([3f25d2d](https://github.com/godaddy/cli/commit/3f25d2d0842be93739663bf4fc2974cfd0de5347))
+* add the list pattern and a rule against spaced dashes ([#482](https://github.com/godaddy/cli/issues/482)) ([a978dcd](https://github.com/godaddy/cli/commit/a978dcd234ef33f16106750bf7af34d238e1d352))
+* **api:** fix style findings in the API and platform help text ([#476](https://github.com/godaddy/cli/issues/476)) ([fdbdaa0](https://github.com/godaddy/cli/commit/fdbdaa0b459e4052256c4d41ae58a9b36536157b))
+* **db:** fix style findings in the help text ([#479](https://github.com/godaddy/cli/issues/479)) ([43b0881](https://github.com/godaddy/cli/commit/43b08813b8c70c1d43164c100971da0a33333bc0))
+* **dns:** write the DNS guide tasks as procedures ([#485](https://github.com/godaddy/cli/issues/485)) ([2c9be81](https://github.com/godaddy/cli/commit/2c9be81b6221724475944624396e8da0b7776306))
+* **domain-connect:** fix style findings in the help text ([#472](https://github.com/godaddy/cli/issues/472)) ([01851ce](https://github.com/godaddy/cli/commit/01851cedc660d85fbfe2153df94e3bc42f653f0c))
+* **domain:** fix style findings in the domain and DNS help text ([#475](https://github.com/godaddy/cli/issues/475)) ([d25f4be](https://github.com/godaddy/cli/commit/d25f4beb66fdcefeefc04c989771b04f84a6ee13))
+* **email:** fix style findings in the help text ([#478](https://github.com/godaddy/cli/issues/478)) ([0e286f1](https://github.com/godaddy/cli/commit/0e286f165aee7c22ee2e73b376bbd794bb347f61))
+* fix style findings in the shared and remaining help text ([#480](https://github.com/godaddy/cli/issues/480)) ([db378b5](https://github.com/godaddy/cli/commit/db378b5dc4b615d82841a9077f0c18381ccbf9d8))
+* **hosting:** fix style findings in the help text ([#474](https://github.com/godaddy/cli/issues/474)) ([8ec9b57](https://github.com/godaddy/cli/commit/8ec9b574284e53d6793295d13bebb5718b0bffd1))
+* **platform:** write the platform guide tasks as procedures ([#488](https://github.com/godaddy/cli/issues/488)) ([dcc60ec](https://github.com/godaddy/cli/commit/dcc60ec2faaea69ae80a10789d6778f683ebfedb))
+* **shopping:** fix style findings in the help text ([#477](https://github.com/godaddy/cli/issues/477)) ([4d02e02](https://github.com/godaddy/cli/commit/4d02e02319590da65e2c0ad6afdc316525232263))
+
+
+### Miscellaneous
+
+* **api-catalog:** read the App Registry schema from the published platform spec ([#454](https://github.com/godaddy/cli/issues/454)) ([a62e860](https://github.com/godaddy/cli/commit/a62e860607cb3c30a3f26ffae8507011b487d8bd))
+
 ## [0.3.4](https://github.com/godaddy/cli/compare/v0.3.3...v0.3.4) (2026-12-07)
 
 

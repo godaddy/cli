@@ -8,11 +8,13 @@ summary: How to build, configure, and ship a GoDaddy Platform Application (GPA) 
 
 ## Create the application
 
-```sh
-gddy platform app init --name my-app --url https://example.com --proxy-url https://example.com/proxy --scopes commerce.order:read,commerce.order:update
-```
+`init` creates the application, then writes `godaddy.toml` (and a per-env secrets file) to the current directory. `url` and `proxy-url` must be publicly resolvable HTTP or HTTPS (you can't use localhost, loopback, or private IPs). Re-run with `--config <path>` to seed flags from an existing manifest instead of retyping them. Covered by the default login. A PAT needs the `apps.app-registry:read` and `apps.app-registry:write` scopes.
 
-This calls the app-registry API to create the application, then writes `godaddy.toml` (and a per-env secrets file) to the current directory. `url` and `proxy-url` must be publicly resolvable HTTP or HTTPS (you can't use localhost, loopback, or private IPs). Re-run with `--config <path>` to seed flags from an existing manifest instead of retyping them. Covered by the default login. A PAT needs the `apps.app-registry:read` and `apps.app-registry:write` scopes.
+- Run `init` with the application name, URLs and scopes:
+
+  ```sh
+  gddy platform app init --name my-app --url https://example.com --proxy-url https://example.com/proxy --scopes commerce.order:read,commerce.order:update
+  ```
 
 To allow additional OAuth callbacks, add `redirect_uris` to the manifest passed with `--config`:
 
@@ -41,29 +43,40 @@ Run `gddy platform app config validate` any time to check the manifest without a
 
 ## Release the application
 
-```sh
-gddy platform app release --application-id <id> --version 1.2.3
-```
+`release` resends every action, subscription, UI extension, and settings entry in `godaddy.toml` as one versioned release. Omitting an entry from the manifest doesn't archive it globally, but a store enabled against a *newer* release won't have it. A settings entry with no `[settings.presentation]` block fails the release with a `VALIDATION_ERROR`. A manifest that fails to parse or validate also fails the release outright. Only a genuinely missing manifest falls back to an empty release. The version must be semver.
 
-This resends every action, subscription, UI extension, and settings entry in `godaddy.toml` as one versioned release. Omitting an entry from the manifest doesn't archive it globally, but a store enabled against a *newer* release won't have it. A settings entry with no `[settings.presentation]` block fails the release with a `VALIDATION_ERROR`. A manifest that fails to parse or validate also fails the release outright. Only a genuinely missing manifest falls back to an empty release. The version must be semver.
+- Run `release` with the application ID and a version:
+
+  ```sh
+  gddy platform app release --application-id <id> --version 1.2.3
+  ```
 
 ## Deploy the extensions
 
-```sh
-gddy platform app deploy
-```
+`deploy` bundles, security-scans, and uploads the extensions declared in `godaddy.toml`, streaming progress as JSON events.
 
-Bundles, security-scans, and uploads the extensions declared in `godaddy.toml`, streaming progress as JSON events.
+- Run `deploy` from the folder that holds `godaddy.toml`:
 
-## Enable or disable per store
+  ```sh
+  gddy platform app deploy
+  ```
 
-```sh
-gddy platform app enable <name> --store-id <storeId>
-gddy platform app disable <name> --store-id <storeId>
-gddy platform app enablement --store-id <storeId>
-```
+## Enable or disable an application per store
 
 `enable` and `disable` make the application available on one store, or remove it from that store. That includes everything in its latest release: actions, subscriptions, extensions, and settings. Settings have no inheritance across releases. A store already enabled against an older release doesn't pick up settings added by a newer one until you re-run `enable` for that store.
+
+1. Enable or disable the application on a store:
+
+   ```sh
+   gddy platform app enable <name> --store-id <storeId>
+   gddy platform app disable <name> --store-id <storeId>
+   ```
+
+2. Check which applications the store has enabled:
+
+   ```sh
+   gddy platform app enablement --store-id <storeId>
+   ```
 
 `enablement` is the read counterpart: it lists the applications the store has enabled (an empty list if none). Use it to verify an `enable` or audit what's bound to a store. Default output fields are `name`, `status`, and `releaseVersion` (the enabled release’s version string, not the full release object). Pass `--fields id,label` or `--fields all` to include the application id, the label, or both. App listing (`list` and `info`) is separate. Those commands show developer apps in App Registry, not per-store enablements.
 

@@ -18,7 +18,7 @@ The following terms and concepts are relevant to working with servers:
 
 ## List your servers
 
-The command returns every provisioned server with its `id`, `name` and `os`. `name` is empty when the list doesn't carry it. The list doesn't show a server's status, image, plan, or IP address. Use `get` for those.
+The command returns every provisioned server with its `id`, `name` and `os`. `name` is empty when the list doesn't carry it. The list doesn't show a server's status, plan, or IP address. Use `get` for those.
 
 - List the servers:
 
@@ -30,7 +30,7 @@ Add `--limit <n>` to cap how many come back, and `--output json` for the same fi
 
 ## Show one server
 
-The command shows the ID, name, status, image, plan, and primary IP address. `status` is the platform's own value, for example `ACTIVE` (running) or `STOPPED`.
+The command shows the ID, name, status, plan, and primary IP address. `status` is the platform's own value, for example `ACTIVE` (running) or `STOPPED`.
 
 - Get the server with its ID from `hosting vps list`:
 
