@@ -68,8 +68,6 @@ declare_scopes! {
             HOSTING_SUBSCRIPTION_WRITE => "hosting.subscription:write",
             /// Read virtual private servers
             HOSTING_SERVER_READ => "hosting.server:read",
-            /// Start, stop, and restart virtual private servers
-            HOSTING_SERVER_EXECUTE => "hosting.server:execute",
 
             /// Read mailboxes and check mailbox-creation eligibility
             EMAIL_READ => "email.mailbox:read",
@@ -97,6 +95,9 @@ declare_scopes! {
             /// Update domain settings (auto-renew, transfer lock)
             DOMAINS_DOMAIN_UPDATE => "domains.domain:update",
 
+            // Can take a server, and the sites on it, offline.
+            /// Start, stop, and restart virtual private servers
+            HOSTING_SERVER_EXECUTE => "hosting.server:execute",
             // Deletes a whole billable resource.
             /// Delete a hosting application
             HOSTING_APPLICATION_DELETE => "hosting.application:delete",
