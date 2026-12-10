@@ -287,6 +287,18 @@ fn find_endpoint_exact<'a>(
         .collect()
 }
 
+/// Whether `operation_id` names exactly one endpoint in the catalog. Operation
+/// IDs aren't globally unique (two domain specs can declare the same one), so
+/// `api call <operationId>` only works for the IDs where this holds.
+pub(super) fn operation_id_is_unique(catalog: &[Domain], operation_id: &str) -> bool {
+    catalog
+        .iter()
+        .flat_map(|domain| &domain.endpoints)
+        .filter(|ep| ep.operation_id.eq_ignore_ascii_case(operation_id))
+        .count()
+        == 1
+}
+
 /// Builds an "ambiguous match" error for `resolve_operation`'s two >1-hit
 /// branches — an exact path shared by several HTTP methods, or a fuzzy
 /// query hitting several unrelated endpoints. Every candidate is formatted
