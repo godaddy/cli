@@ -105,11 +105,11 @@ A checkout session collects a set of items you intend to buy and configures your
 
 You can select only one payment method. Provide its ID when you create or update the checkout session. If the requested method isn't selected after an update, the CLI reports it as ineligible.
 
-## Add items to a checkout session
+## Buy more than one item in a checkout session
 
-Repeat `--item` for each purchase option you want in the checkout session.
+To buy more than one product, or more than one of an option, list every purchase option when you create the checkout session.
 
-- Create the checkout session with one `--item` for each purchase option, and append `=QUANTITY` to buy more than one of an option:
+- Repeat `--item` for each purchase option, and append `=QUANTITY` to buy more than one of an option:
 
   ```bash
   gddy shopping checkout create \
@@ -119,7 +119,7 @@ Repeat `--item` for each purchase option you want in the checkout session.
 
 ## Change a checkout session
 
-An update preserves the current writable checkout state and applies only the changes you provide.
+To add, remove or change items, or to change other details, update the checkout session.
 
 - Run `checkout update` with every item you want to keep, because `--item` replaces all items:
 
@@ -129,7 +129,7 @@ An update preserves the current writable checkout state and applies only the cha
     --buyer-email jane.doe@example.com
   ```
 
-A currency change can make a selected payment method ineligible. If that happens, select another eligible method with `--payment-instrument`.
+An update preserves the current writable checkout state and applies only the changes you provide. A currency change can make a selected payment method ineligible. If that happens, select another eligible method with `--payment-instrument`.
 
 `checkout update` accepts `--domain` too. Like `--item`, it replaces all items in the checkout session, so list every item and domain you want to keep:
 
