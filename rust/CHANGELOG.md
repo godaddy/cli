@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.6](https://github.com/godaddy/cli/compare/v0.3.5...v0.3.6) (2026-12-10)
+
+
+### Bug Fixes
+
+* **hosting:** explain the 501 from subscription list for WordPress ([#497](https://github.com/godaddy/cli/issues/497)) ([7a868aa](https://github.com/godaddy/cli/commit/7a868aa61f7aa5488eaa1cbda7019d31612348c4))
+
+
+### Documentation
+
+* **api:** write the API guide tasks as procedures ([#489](https://github.com/godaddy/cli/issues/489)) ([fdfa84f](https://github.com/godaddy/cli/commit/fdfa84f1d781247fe53ef39c7dc24ac233c3fa01))
+* **auth:** write the auth guide tasks as procedures ([#486](https://github.com/godaddy/cli/issues/486)) ([fe26622](https://github.com/godaddy/cli/commit/fe266226ad9699d3e1e19856d4b4b5fc4d52fe4d))
+* **domain:** write the domain guide tasks as procedures ([#490](https://github.com/godaddy/cli/issues/490)) ([dc592b9](https://github.com/godaddy/cli/commit/dc592b90578d070150e069cb4d557a8aaa8e4480))
+
 ## [0.3.5](https://github.com/godaddy/cli/compare/v0.3.4...v0.3.5) (2026-12-09)
 
 
