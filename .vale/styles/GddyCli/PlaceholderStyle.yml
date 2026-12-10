@@ -4,4 +4,4 @@ level: error
 scope: raw
 nonword: true
 tokens:
-  - '<[a-z]+[A-Z][A-Za-z0-9]*>'
+  - '<[a-z]+[A-Z][^<>\n]*>'

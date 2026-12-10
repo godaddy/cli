@@ -178,7 +178,7 @@ Some GoDaddy APIs use GraphQL instead of OpenAPI specifications. Go to `gddy gui
 | `api parameter list/get --operation <operation-id>` | A REST operation's parameters |
 | `api response list/get --operation <operation-id>` | A REST operation's responses |
 | `api schema get <schema-id>` | Full structure of a schema |
-| `api call <operationId or path> --method <method>` | Make an authenticated REST request |
+| `api call <operation-id-or-path> --method <method>` | Make an authenticated REST request |
 
 ## Related
 
