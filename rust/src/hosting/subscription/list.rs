@@ -1,11 +1,13 @@
 use cli_engine::{
-    Alignment, CommandResult, CommandSpec, NextAction, NextActionParam, RuntimeCommandSpec,
-    TableColumn, Tier,
+    Alignment, CliCoreError, CommandResult, CommandSpec, NextAction, NextActionParam,
+    RuntimeCommandSpec, TableColumn, Tier,
 };
 use serde_json::{Value, json};
 
+use crate::hosting::client::ClientError;
 use crate::hosting::common::{
-    HostingProduct, HostingSubscriptionList, client_err, make_client, next_page_token,
+    HostingProduct, HostingSubscriptionList, client_err, client_err_with_fix, make_client,
+    next_page_token,
 };
 use crate::next_action::next_action;
 use crate::scopes::HOSTING_SUBSCRIPTION_READ as SUB_READ;
@@ -54,7 +56,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
         .with_view(view_columns()),
         |ctx, args: SubscriptionListArgs| async move {
             let limit = args.limit;
-            let hosting_product = args.hosting_product.as_str();
+            let hosting_product = args.hosting_product;
             let client = make_client(&ctx, &[SUB_READ]).await?;
 
             let mut all_items: Vec<Value> = Vec::new();
@@ -65,9 +67,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
                     limit.map(|cap| cap.saturating_sub(all_items.len() as u32).min(100));
 
                 let response = client
-                    .list_subscriptions(page_token.as_deref(), page_limit, hosting_product)
+                    .list_subscriptions(page_token.as_deref(), page_limit, hosting_product.as_str())
                     .await
-                    .map_err(client_err)?;
+                    .map_err(|e| list_err(e, hosting_product))?;
 
                 if let Some(items) = response.get("items").and_then(|v| v.as_array()) {
                     all_items.extend(items.iter().cloned());
@@ -86,6 +88,23 @@ pub(super) fn command() -> RuntimeCommandSpec {
             Ok(list_result(all_items, limit))
         },
     )
+}
+
+/// The error of `subscription list`. A `501` for `MANAGED_WORDPRESS` is not a
+/// fault: a WordPress site is billed by an Airo App Builder plan and has no
+/// hosting plan, so the fix says that and points at the WordPress guide.
+fn list_err(e: ClientError, hosting_product: HostingProduct) -> CliCoreError {
+    if hosting_product == HostingProduct::ManagedWordpress
+        && matches!(e, ClientError::Http { status: 501, .. })
+    {
+        return client_err_with_fix(
+            e,
+            "A WordPress site is billed by your Airo App Builder subscription, so it has no \
+             hosting plan to list or attach. For the WordPress steps, run: \
+             gddy guide hosting-wordpress",
+        );
+    }
+    client_err(e)
 }
 
 /// Slot totals and next actions come from every plan fetched, so `--limit`
@@ -150,6 +169,65 @@ fn list_next_actions(items: &[Value]) -> Vec<NextAction> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn http_err(status: u16) -> ClientError {
+        ClientError::Http {
+            status,
+            body: r#"{"message":"m","details":[{"issue":"NOT_APPLICABLE"}]}"#.to_owned(),
+            retry_after: None,
+        }
+    }
+
+    /// What a caller sees of an error by default: the envelope without its
+    /// metadata (which holds a timestamp) and the exit code.
+    fn shown(e: CliCoreError) -> (cli_engine::Envelope, i32) {
+        (
+            cli_engine::build_error_envelope(&e, "hosting").prepare_for_render(""),
+            cli_engine::exit_code_for_error(&e),
+        )
+    }
+
+    #[test]
+    fn a_501_for_wordpress_says_there_is_no_plan_to_list() {
+        let (envelope, exit) = shown(list_err(http_err(501), HostingProduct::ManagedWordpress));
+        let (generic, generic_exit) = shown(client_err(http_err(501)));
+        let fix = envelope.fix.as_deref().unwrap_or_default();
+        assert!(
+            fix.starts_with("A WordPress site is billed by your Airo App Builder subscription")
+                && fix.contains("no hosting plan to list or attach")
+                && fix.ends_with("gddy guide hosting-wordpress"),
+            "{fix}"
+        );
+        assert_eq!(envelope.error, generic.error);
+        assert_eq!(exit, generic_exit);
+    }
+
+    #[test]
+    fn a_501_for_web_hosting_keeps_the_generic_fix() {
+        assert_eq!(
+            shown(list_err(http_err(501), HostingProduct::WebHosting)),
+            shown(client_err(http_err(501)))
+        );
+    }
+
+    #[test]
+    fn other_errors_are_unchanged() {
+        for product in [HostingProduct::WebHosting, HostingProduct::ManagedWordpress] {
+            for status in [400, 403, 404, 500, 503] {
+                assert_eq!(
+                    shown(list_err(http_err(status), product)),
+                    shown(client_err(http_err(status))),
+                    "{status} {product:?}"
+                );
+            }
+            let network = || ClientError::Network("down".to_owned());
+            assert_eq!(
+                shown(list_err(network(), product)),
+                shown(client_err(network())),
+                "{product:?}"
+            );
+        }
+    }
 
     #[test]
     fn limit_shortens_the_list_but_not_the_slot_total_or_next_actions() {
