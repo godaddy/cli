@@ -47,7 +47,7 @@ pub fn module() -> Module {
                     .with_long(
                         "Browse the operations within a single API domain. \
                      Use `api domain list` first to find available domain names, \
-                     then `api operation get <operationId>` to inspect full parameter \
+                     then `api operation get <operation-id>` to inspect full parameter \
                      and schema details for an individual operation.",
                     ),
             )

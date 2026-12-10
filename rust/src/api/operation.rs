@@ -62,7 +62,7 @@ pub(super) fn list_command() -> RuntimeCommandSpec {
         CommandSpec::from_args::<OperationListArgs>("list", "List operations within an API domain")
             .with_long(
                 "Lists operations in one API domain. Use `api domain list` to \
-                find available domain names, `api operation get <operationId>` \
+                find available domain names, `api operation get <operation-id>` \
                 to view full details, and `api call` with an operation ID or a path to \
                 execute a request.",
             )
@@ -249,14 +249,16 @@ pub(super) fn get_command() -> RuntimeCommandSpec {
                 format!("{path_prefix}{}", ep.path)
             };
 
-            // The operation ID resolves to exactly one endpoint, so it needs no
-            // `--method`, and `api call` fills path placeholders from `--param`.
+            // `api call` resolves an operation ID to one endpoint but sends the
+            // request with `--method` (default GET), so the suggestion carries
+            // the endpoint's own method.
             let mut next_actions = vec![
                 next_action(
-                    "api call <operation>",
+                    "api call <endpoint> --method <method>",
                     "Make an authenticated call to this endpoint",
                 )
-                .with_param("operation", required_value(ep.operation_id.clone())),
+                .with_param("endpoint", required_value(ep.operation_id.clone()))
+                .with_param("method", required_value(ep.method.clone())),
             ];
             next_actions.extend(
                 param_summary.next_action_if_truncated(
@@ -741,9 +743,10 @@ mod tests {
         );
         let next_actions = rendered["next_actions"].as_array().expect("next_actions");
         assert!(
-            next_actions
-                .iter()
-                .any(|a| a["command"].as_str().unwrap_or("").contains("api call")),
+            next_actions.iter().any(|a| a["command"]
+                .as_str()
+                .unwrap_or("")
+                .contains("api call <endpoint> --method <method>")),
             "{}",
             output.rendered
         );
