@@ -22,7 +22,7 @@ The following terms and concepts are relevant to deploying a Node.js application
 
 ## Create the app
 
-App creation is asynchronous. The create command returns an operation ID immediately. The `--hosting-product` flag works with `--app-type NODEJS` only.
+The `create` command starts the asynchronous app creation process.
 
 1. Create the app, either letting GoDaddy choose the hosting product for your account or choosing it yourself with `--hosting-product WEB_HOSTING` or `--hosting-product AIRO`:
 
@@ -34,13 +34,13 @@ App creation is asynchronous. The create command returns an operation ID immedia
    gddy hosting app create --app-type NODEJS --name my-app --hosting-product AIRO
    ```
 
-2. Poll until the operation shows COMPLETED, then note the `app.id` in the response:
+2. Poll until the operation shows COMPLETED using the operation ID output by the create command:
 
    ```sh
    gddy hosting operation get --operation-id <operation-id>
    ```
 
-If create fails because Airo App Builder isn't available for your account, check that your Airo App Builder plan is active. Or run the command again with `--hosting-product WEB_HOSTING` to host the app on a Web Hosting plan.
+If create fails because Airo App Builder isn't available for your account, check that your GoDaddy Hosting plan is active. Or run the command again with `--hosting-product WEB_HOSTING` to host the app on a Web Hosting plan.
 
 ## Check where the app runs
 
@@ -52,7 +52,7 @@ Both products take the same steps up to the preview. The steps after that differ
   gddy hosting app get --app-id <app-id>
   ```
 
-The field is `WEB_HOSTING` or `AIRO`. Go to the "Attach a plan" section later in this guide only if it's `WEB_HOSTING`. An app on `AIRO` has no plan to attach, so skip that section and the "Buy a plan" section.
+The field value is `WEB_HOSTING` or `AIRO`. Go to the "Attach a plan" section later in this guide only if it's `WEB_HOSTING`. An app on `AIRO` has no plan to attach, so skip that section and the "Buy a plan" section.
 
 ## Prepare the source
 
@@ -127,7 +127,7 @@ If the app is already on a subscription, skip steps 2 and 3. If several plans ha
 
 ## Buy a plan
 
-To publish an app on a Web Hosting plan to a live URL, you must attach the app to a plan you own. An app on Airo App Builder uses your Airo App Builder plan instead, so don't buy a Web Hosting plan for it. Buy a plan if none has an open slot, or if you want a separate one.
+To publish an app on a Web Hosting plan to a live URL, you must attach the app to a plan you own. An app on Airo App Builder uses your GoDaddy Hosting plan instead, so don't buy a Web Hosting plan for it. Buy a plan if none has an open slot, or if you want a separate one.
 
 1. Find a plan in the catalog:
 
@@ -173,7 +173,7 @@ For an app on Airo App Builder, publish can return these errors:
 
 ## Attach a custom domain
 
-Attach a `CUSTOM` domain after you publish the app. Read it back with all fields, because `domainType` isn't in the default output of `domain get` or `domain list`.
+Attach a `CUSTOM` domain after you publish the app.
 
 1. Attach the domain:
 

@@ -58,7 +58,7 @@ Going live needs a plan with a free published-site slot. The command returns an 
 
 ## Take the site offline
 
-Unpublishing changes nothing inside the site: the content stays in place and visitors see the placeholder page again. The command returns an operation ID to poll.
+Unpublishing shows visitors to your site a placeholder page. Your site's content remains in place for you to edit and re-publish later. The command returns an operation ID to poll if you want to wait for the unpublish to complete.
 
 1. Unpublish the site:
 
