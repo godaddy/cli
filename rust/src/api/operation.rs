@@ -63,7 +63,8 @@ pub(super) fn list_command() -> RuntimeCommandSpec {
             .with_long(
                 "Lists operations in one API domain. Use `api domain list` to \
                 find available domain names, `api operation get <operationId>` \
-                to view full details, and `api call <path>` to execute a request.",
+                to view full details, and `api call` with an operation ID or a path to \
+                execute a request.",
             )
             .with_system("api")
             .with_tier(Tier::Read)
@@ -248,10 +249,15 @@ pub(super) fn get_command() -> RuntimeCommandSpec {
                 format!("{path_prefix}{}", ep.path)
             };
 
-            let mut next_actions = vec![next_action(
-                format!("api call {} --method {}", ep.path, ep.method),
-                "Make an authenticated call to this endpoint",
-            )];
+            // The operation ID resolves to exactly one endpoint, so it needs no
+            // `--method`, and `api call` fills path placeholders from `--param`.
+            let mut next_actions = vec![
+                next_action(
+                    "api call <operation>",
+                    "Make an authenticated call to this endpoint",
+                )
+                .with_param("operation", required_value(ep.operation_id.clone())),
+            ];
             next_actions.extend(
                 param_summary.next_action_if_truncated(
                     next_action(
