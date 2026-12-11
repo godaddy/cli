@@ -66,3 +66,21 @@ pub(super) struct ProductUpdate;
     variables_derives = "Debug, Clone, Default"
 )]
 pub(super) struct ProductArchive;
+
+/// One variant (`sku`), by id.
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "schemas/graphql/catalog-products.graphql",
+    query_path = "src/commerce/catalog/graphql/variant.graphql",
+    response_derives = "Debug, Clone"
+)]
+pub(super) struct Variant;
+
+/// One page of a product's variants (`skuGroup { skus }`).
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "schemas/graphql/catalog-products.graphql",
+    query_path = "src/commerce/catalog/graphql/variant_list.graphql",
+    response_derives = "Debug, Clone"
+)]
+pub(super) struct VariantList;
