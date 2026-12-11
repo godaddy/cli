@@ -101,14 +101,18 @@ aliases, as on the other hosting groups.
      way, the CLI prints the execution id with `hosting execution get --wait` as
      the next action, and exits with the "still running" code. The execution
      keeps going on the server.
-7. **Print output.** If `outputAvailable` is `true`, the CLI reads `STDOUT` and
-   `STDERR` and writes each to the matching local stream. If it's `false` (for
-   example, a command that printed nothing) or the read answers
-   `OUTPUT_NOT_AVAILABLE` or `OUTPUT_EXPIRED`, the CLI warns that there's no
-   output and keeps the verdict. `truncated: true` adds a warning that the
-   output was cut off, so `--format=json` output may not parse. With
-   `--output json`, the CLI prints one object instead: the execution, plus
-   `stdout` and `stderr` strings, or `null` when there is no output.
+7. **Print output.** If `outputAvailable` is `true`, the CLI attempts to read
+   both `STDOUT` and `STDERR` and writes each retrieved stream to the matching
+   local stream. If `outputAvailable` is `false` or a read returns
+   `OUTPUT_NOT_AVAILABLE` or `OUTPUT_EXPIRED`, report that the output is
+   unavailable. For an unexpected read failure, including a timeout or `503`,
+   warn with the stream and failure reason. If the read can be retried, suggest
+   `hosting execution output` with the same execution ID and stream. In every
+   case keep the execution result and its exit category. `truncated: true`
+   adds a warning that `--format=json` output may not parse. With
+   `--output json`, return the execution, `stdout` and `stderr` as strings for
+   streams read successfully or `null` for unavailable streams, and any
+   warnings in the standard `warnings` field.
 8. **Exit.** See "Exit codes".
 
 `--no-wait` stops after step 5. It prints the execution id and a
@@ -141,6 +145,8 @@ Two errors are reported as their own cases, not as "not found":
 - `OUTPUT_NOT_AVAILABLE`: the execution hasn't finished, or never ran.
 - `OUTPUT_EXPIRED`: the output was kept until `outputExpiresAt` and is gone.
 
+A failed read by `hosting execution output` returns an error and exits 1.
+
 ### `hosting runner list`
 
 `GET /apps/{appId}/execution-runners`. For each runner it shows `runner`,
@@ -164,15 +170,16 @@ The second matters most. A script that retries "still running" can run
 | `403 POLICY_REJECTED` at submit, or `FAILED` with `POLICY_REJECTED` | proposed 11 | error or result |
 | `FAILED` with any other issue (`TIMEOUT`, `TRANSPORT_FAILURE`, `EXPIRED`, `INTERNAL_ERROR`, or a code the CLI doesn't know) | proposed 12 | result |
 | No verdict yet (`--wait-timeout` reached, or interrupted) | proposed 13 | result with the execution id |
-| Any other CLI or API error | the usual non-zero exit (1) | error |
+| Any other CLI or API error before a verdict, or a failed standalone read | the usual non-zero exit (1) | error |
 
-A `FAILED` execution prints the normal result. The CLI did its job, and the
-command's verdict is in the payload, with the exit code saying which kind of
-failure it was. Only problems before there's a verdict use the error envelope.
+A terminal execution prints the normal result with its execution ID and
+verdict. For example, a `COMPLETED` run whose `STDOUT` read times out exits 0
+and warns about the failed read. A `FAILED` run retains its proposed exit code
+of 10, 11, or 12 even if output retrieval fails.
 
-Only a `403` that carries `POLICY_REJECTED` maps to 11. Any other `403`, such
-as a token without the scope (its body may be empty), gets the usual
-`FORBIDDEN` fix.
+A submit-time `403` carrying `POLICY_REJECTED` maps to 11. Other submit-time
+`403` responses, including an empty response for a token without the scope,
+get the usual `FORBIDDEN` fix.
 
 ## Retries and idempotency
 
@@ -343,9 +350,12 @@ the discovery metadata is updated to match.
   - wait honors `Retry-After` and handles a bodyless `429` with
     `RateLimit-Reset`, treats unknown statuses as not finished, and stops at
     `--wait-timeout`;
-  - output gated on `outputAvailable`, `OUTPUT_NOT_AVAILABLE` and
-    `OUTPUT_EXPIRED` keep the verdict, stdout and stderr are routed, the
-    `truncated` warning;
+  - output gated on `outputAvailable`, unavailable or expired output keeps
+    the verdict, stdout and stderr are routed, the `truncated` warning;
+  - after `COMPLETED` or `FAILED`, a timeout or `503` fetching one stream
+    preserves the verdict, exit category, and other stream. JSON includes the
+    warning and `null` for the failed stream. A failed standalone output read
+    returns exit 1;
   - terminal escaping;
   - each exit code;
   - list dedupes by `executionId`.
