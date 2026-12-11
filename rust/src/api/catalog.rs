@@ -562,7 +562,7 @@ pub(super) fn find_graphql_types<'a>(
 pub(super) fn graphql_type_not_found_error(name: &str) -> CliCoreError {
     crate::error::GddyError::not_found(format!("no GraphQL type found named '{name}'"))
         .with_fix(
-            "Run: gddy api graphql get <operationId> and check a field's Type column for the \
+            "Run: gddy api graphql get <operation-id> and check a field's Type column for the \
              exact name to look up",
         )
         .into_cli_error()
