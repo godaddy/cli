@@ -18,3 +18,19 @@ gddy site reset
 ```
 
 1. Confirm.
+
+## Archive the site
+
+- Run the command:
+
+  ```sh
+  gddy site archive
+  ```
+
+1. Confirm.
+
+## Restore the site
+
+    gddy site restore
+
+1. Confirm.

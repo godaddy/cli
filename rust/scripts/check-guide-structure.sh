@@ -36,7 +36,7 @@ for file in "${files[@]}"; do
     function level(s,   m) { match(s, /^#+/); return RLENGTH }
     # Reports the pending procedure candidate, if it qualifies, and clears it.
     function finish_cand() {
-      if (cand_line && (cand_num || cand_count == 1)) {
+      if (cand_line && ((cand_ordered && cand_num) || (!cand_ordered && cand_count == 1))) {
         report(cand_line, "procedure has no lead-in sentence before its first step, add one sentence that introduces the steps")
       }
       cand_line = 0
@@ -65,11 +65,19 @@ for file in "${files[@]}"; do
       else if (line ~ /^[[:space:]]+/) kind = "indented"
 
       # Track the list that directly follows a heading, to check it for a lead-in.
+      # Only a list of one type at the candidate indent counts: a sibling list of the other type
+      # ends it, and a quote or table nested inside an item does not.
       if (cand_line) {
+        match(line, /^[[:space:]]*/)
+        line_indent = RLENGTH
         if (kind == "list") {
-          match(line, /^[[:space:]]*/)
-          if (RLENGTH == cand_indent) cand_count++
-        } else if (kind == "heading" || kind == "prose" || kind == "table" || kind == "quote") {
+          if (line_indent == cand_indent) {
+            if ((line ~ /^[[:space:]]*[0-9]/) == cand_ordered) cand_count++
+            else finish_cand()
+          }
+        } else if (kind == "heading" || kind == "prose") {
+          finish_cand()
+        } else if ((kind == "table" || kind == "quote") && line_indent <= cand_indent) {
           finish_cand()
         }
       }
@@ -78,6 +86,7 @@ for file in "${files[@]}"; do
         cand_indent = RLENGTH
         cand_line = prev_heading_line
         cand_count = 1
+        cand_ordered = (line ~ /^[[:space:]]*[0-9]/)
         cand_num = (line ~ /^[[:space:]]*1[.)][[:space:]]/)
       }
 
@@ -107,8 +116,9 @@ for file in "${files[@]}"; do
       }
 
       # Blank lines do not reset a heading that is still waiting for its lead-in.
+      # Indented code right after a heading is code, not a lead-in, like a fenced block.
       prev_any = kind
-      if (kind != "blank") prev_kind = kind
+      if (kind != "blank" && !(kind == "indented" && prev_kind == "heading")) prev_kind = kind
     }
     END {
       finish_cand()
