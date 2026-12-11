@@ -28,7 +28,8 @@ same as `hosting operation get` and `hosting deployment get`.
 gddy hosting execution run    --app-id <id> [--action <key>] [--runner <runner>] [--dry-run]
                               [--no-wait] [--wait-timeout <seconds>] -- <command>...
 gddy hosting execution list   --app-id <id> [--limit <n>]
-gddy hosting execution get    --app-id <id> --execution-id <id> [--wait [--wait-timeout <seconds>]]
+gddy hosting execution get    --app-id <id> --execution-id <id>
+                              [--wait [--wait-timeout <seconds>] [--show-output]]
 gddy hosting execution output --app-id <id> --execution-id <id> [--stream STDOUT|STDERR]
 gddy hosting runner list      --app-id <id>
 ```
@@ -40,7 +41,7 @@ gddy hosting runner list --app-id MHWP-a1b2c3d4e5
 gddy hosting execution run --app-id MHWP-a1b2c3d4e5 -- plugin list --format=json
 gddy hosting execution run --app-id MHWP-a1b2c3d4e5 --dry-run -- plugin update akismet
 gddy hosting execution run --app-id MHWP-a1b2c3d4e5 --no-wait -- plugin update akismet
-gddy hosting execution get --app-id MHWP-a1b2c3d4e5 --execution-id k3x9m2q7ab --wait
+gddy hosting execution get --app-id MHWP-a1b2c3d4e5 --execution-id k3x9m2q7ab --wait --show-output
 gddy hosting execution output --app-id MHWP-a1b2c3d4e5 --execution-id k3x9m2q7ab --stream STDERR
 ```
 
@@ -72,10 +73,13 @@ aliases, as on the other hosting groups.
      `--path`, `--require`, `--exec`, `--ssh`, `--http`, `--config`, `--user`,
      a leading `@alias`, or a second `--`. Catching these locally gives a clear
      message instead of a remote policy refusal.
-2. **Read the runners.** Request `hosting.execution:read` and call
-   `GET /apps/{appId}/execution-runners` even with `--action`. Verify that the
-   runner exists and accepts `command`. `WP_CLI` requires a non-empty command
-   and does not accept `inputs`.
+2. **Read the runners.** Request `hosting.execution:read`. For a live run
+   with a matching recovery record, use its execution ID if acceptance is
+   known. For an unresolved submit within the recovery window, restore the
+   original runner and action and go to step 4. For a new submit or dry run,
+   call `GET /apps/{appId}/execution-runners` even with `--action`. Verify that
+   the runner exists and accepts `command`. `WP_CLI` requires a non-empty
+   command and does not accept `inputs`.
 3. **Resolve the action.** With `--action`, the key is used as given and must
    be in the runner's `actions`. Without it, the CLI joins the **first two words
    that don't start with `-`** with a dot, so `plugin list --status=active`
@@ -85,13 +89,19 @@ aliases, as on the other hosting groups.
    available keys and shows the `--action <key>` form. At run time, the API
    reports a command that does not match the action as `FAILED` with
    `POLICY_REJECTED`.
-4. **Dry run.** `--dry-run` stops here and submits nothing. See "Dry run".
+4. **Prepare the request.** Validate the UTF-8 byte length of the actual JSON
+   body used for submit, including JSON escaping. The maximum is 16 KiB
+   (16,384 bytes). A larger body returns `VALIDATION_ERROR` with a fix to
+   shorten the command. `--dry-run` returns the preview after this check.
 5. **Submit.** For a live run, request `hosting.execution:execute` immediately
    before `POST /apps/{appId}/executions`. Send `runner`, `action` and `command`
-   with an `Idempotency-Key` (UUID v4) made once per invocation. See "Retries
-   and idempotency".
-6. **Wait** (the default). Check the `202` body first because a replay can be
-   terminal. Otherwise poll the execution's `links[rel=self]`
+   with the saved `Idempotency-Key` for a matching pending request, or save a
+   new UUID v4 before the first POST. Save the execution ID from a usable
+   `202` before polling. See "Retries and idempotency".
+6. **Wait** (the default). Flush a diagnostic to stderr with the accepted
+   execution ID and the `hosting execution get --wait --show-output` command
+   for that site and ID. If the accepted response already has a verdict,
+   proceed to output. Otherwise poll the execution's `links[rel=self]`
    (`GET /apps/{appId}/executions/{executionId}`) until `status` is `COMPLETED`
    or `FAILED`.
    - **Timing.** Honor the optional `202` `Retry-After` before the first poll.
@@ -99,26 +109,24 @@ aliases, as on the other hosting groups.
      server delay. On `429`, honor `Retry-After` or `RateLimit-Reset`, even if
      the response has no body. On `503`, honor `Retry-After` when present.
    - **Unknown statuses** count as not finished.
-   - **Stopping early.** Polling stops at `--wait-timeout`, or on Ctrl-C. Either
-     way, the CLI prints the execution id with `hosting execution get --wait` as
-     the next action, and exits with the "still running" code. The execution
-     keeps going on the server.
+   - **Stopping early.** On the wait deadline, return the ID and resume action
+     with the proposed exit 13. If polling fails, return the read error with
+     the accepted ID and the command to resume. On Ctrl-C, keep the engine's
+     exit 130. The engine can drop the handler, so the saved ID and flushed
+     diagnostic must be available before polling starts.
 7. **Print output.** If `outputAvailable` is `true`, the CLI attempts to read
-   both `STDOUT` and `STDERR` and writes each retrieved stream to the matching
-   local stream. If `outputAvailable` is `false` or a read returns
+   both `STDOUT` and `STDERR`. If `outputAvailable` is `false` or a read returns
    `OUTPUT_NOT_AVAILABLE` or `OUTPUT_EXPIRED`, report that the output is
    unavailable. For an unexpected read failure, including a timeout or `503`,
    warn with the stream and failure reason. If the read can be retried, suggest
    `hosting execution output` with the same execution ID and stream. In every
    case keep the execution result and its exit category. `truncated: true`
-   adds a warning that `--format=json` output may not parse. With
-   `--output json`, return the execution, `stdout` and `stderr` as strings for
-   streams read successfully or `null` for unavailable streams, and any
-   warnings in the standard `warnings` field.
-8. **Exit.** See "Exit codes".
+   adds a warning that `--format=json` output may not parse. See "Output
+   formats and exit codes" for stream routing.
+8. **Exit.** Use the execution verdict to choose the process exit code.
 
-`--no-wait` stops after step 5. It prints the execution id and a
-`hosting execution get --wait` next action, and exits 0.
+`--no-wait` prints the accepted execution ID and a
+`hosting execution get --wait --show-output` next action, and exits 0.
 
 ### `hosting execution list`
 
@@ -133,9 +141,12 @@ application. Commands the platform runs internally never appear.
 
 ### `hosting execution get`
 
-`GET /apps/{appId}/executions/{executionId}`. `--wait` polls as `run` does,
-which resumes a timed-out or interrupted `run`. The next action is
-`hosting execution output` only when `outputAvailable` is `true`.
+`GET /apps/{appId}/executions/{executionId}`. `--wait` polls as `run` does.
+`--show-output` requires `--wait` and fetches both streams after the execution
+reaches a verdict. It uses the same output and verdict exit codes as `run`.
+This resumes an accepted run with only `hosting.execution:read`. A status-only
+read shows the execution details and suggests `hosting execution output` when
+`outputAvailable` is `true`.
 
 ### `hosting execution output`
 
@@ -155,15 +166,20 @@ A failed read by `hosting execution output` returns an error and exits 1.
 `commandRequired`, `maxConcurrentPerApp`, and each action's `key` plus any
 fields the API adds to actions later.
 
-## Exit codes
+## Output formats and exit codes
 
 There is no exit-code table in `gddy` today, and no command passes a remote
 exit status through. Scripts need to tell these cases apart:
 - whether the command failed or the CLI failed;
 - whether a failure is final or the command is still running.
 
-The second matters most. A script that retries "still running" can run
-`plugin.update` twice.
+For `run` and `get --wait --show-output`, plain output sends captured stdout
+and stderr to their matching streams. CLI diagnostics go to stderr. With
+`--output json`, stdout carries one complete result for a terminal execution,
+including on a nonzero exit. It contains the execution, `stdout` and `stderr`
+strings for retrieved streams or `null` for unavailable streams, and any
+warnings in the standard `warnings` field. Scripts can parse the result and
+check the process exit code independently.
 
 | Case | Exit | Output |
 |---|---|---|
@@ -171,7 +187,9 @@ The second matters most. A script that retries "still running" can run
 | `FAILED` with `COMMAND_NON_ZERO_EXIT` | proposed 10 | result; the remote code is in `exitCode` |
 | `403 POLICY_REJECTED` at submit, or `FAILED` with `POLICY_REJECTED` | proposed 11 | error or result |
 | `FAILED` with any other issue (`TIMEOUT`, `TRANSPORT_FAILURE`, `EXPIRED`, `INTERNAL_ERROR`, or a code the CLI doesn't know) | proposed 12 | result |
-| No verdict yet (`--wait-timeout` reached, or interrupted) | proposed 13 | result with the execution id |
+| No verdict at `--wait-timeout` | proposed 13 | result with the execution ID and resume action |
+| Interrupted with Ctrl-C | 130 | accepted ID and resume command in the earlier diagnostic, when available |
+| Polling fails after acceptance | 1 | read error with the accepted ID and resume command |
 | Any other CLI or API error before a verdict, or a failed standalone read | the usual non-zero exit (1) | error |
 
 A terminal execution prints the normal result with its execution ID and
@@ -185,45 +203,69 @@ get the usual `FORBIDDEN` fix.
 
 ## Retries and idempotency
 
-The CLI makes one `Idempotency-Key` per invocation and sends it with the same
-body on every submit retry. While the key is retained, the API answers a replay
-with `202` and the current state of the same execution. The contract specifies
-24 hours of retention after the operation completes.
+Save the pending key and first-attempt time in private local storage before
+the first submit. Match it on restart by API environment, authenticated
+customer, app and a keyed fingerprint of the request. Claim it atomically so
+concurrent identical attempts share one key. Keep the resolved runner and
+action so a matching restart can reconstruct the same body even if runner
+discovery has changed. Keep raw command arguments in memory and have the user
+supply them again on restart. Use the save-before-send pattern from
+[`hosting app create`](../../rust/src/hosting/app/create_keys.rs).
 
-- **Retried with the same key:** request timeouts, dropped connections, `502`,
-  `503` and `504`, which may all mean the API accepted the request. Also `429`,
-  using the same rate-limit delays as polling. `409 IDEMPOTENCY_IN_PROGRESS`
-  is retried after a short delay. Retries stop after 3 attempts or when
-  `--wait-timeout` runs out.
-- **Not retried:** `409 EXECUTION_CONCURRENCY_LIMIT` (another execution is
-  running on the site). The CLI says so and suggests `hosting execution list`.
-  On a *retry* this may be our own lost submit. The API doesn't say whether the
-  idempotency check runs before the concurrency check, so the message points to
-  the list in both cases.
-- **`422 IDEMPOTENCY_KEY_MISMATCH`** can't happen in normal use, because the key
-  never leaves the invocation. It is reported as an unexpected error.
-- **After a crash or Ctrl-C during submit,** the key is lost. A rerun is a new
-  execution. The network-error `fix` says to check `hosting execution list`
-  before running again. Persisting the key, as `hosting app create` does in
-  `create_keys.rs`, is open question 5.
+Retry the public POST as the same authenticated customer, for the same app,
+with the same `Idempotency-Key` and identical body. A successful replay while
+the key is retained returns `202` with the original execution ID and its
+current state, which may already be terminal. Keep the pending record while
+acceptance is uncertain. When a usable `202` arrives, save the ID in the
+record before reporting it. If `gddy` stops before the acceptance notice or
+result is written, a matching restart uses that ID and read access to resume.
+Retire the pending record after reporting the ID.
 
-None of this exists in the hosting client yet. It has no generic retry, and
-`hosting app create` maps `429` to a "wait and rerun" fix. This is new
-behaviour for these commands only.
+- A timeout, dropped connection or ambiguous `500`, `502`, `503` or `504`
+  can follow acceptance. Retry with the same key. Honor the rate-limit delay
+  on `429` and use bounded backoff for `409 IDEMPOTENCY_IN_PROGRESS`, which can
+  persist during the two-minute submit lease. When the current invocation's
+  time budget runs out, show how to retry the same request after restart.
+- A confirmed replay reads the accepted execution by ID, including after a
+  submit policy change. An unresolved replay may still receive
+  `403 POLICY_REJECTED` if the policy changed. Report that the earlier outcome
+  is unknown and keep the pending key.
+- `409 EXECUTION_CONCURRENCY_LIMIT` pauses recovery. Suggest checking the
+  site's executions and keep the same key if the earlier submit is still
+  uncertain. The list omits arguments and cannot identify the invocation on
+  its own. Surface `422 IDEMPOTENCY_KEY_MISMATCH` and keep the request from
+  automatically falling back to a fresh key.
+
+Allow automatic recovery when less than 24 hours have passed since the first
+submit attempt and enough time remains for the request to reach the API. When
+the retry window closes, stop submitting and direct the user to verify the
+original execution before explicitly starting a new one. The server retains
+a key for 24 hours from ordinary completion. Output expiry leaves that cutoff
+unchanged. The late-retirement handling uses the applicable payload deadline
+once that change is deployed. At the server cutoff, the same key and body can
+start a new execution. See open question 5 for the recovery UX after the
+retry window closes.
 
 ## Dry run
 
 `run` declares `.with_tier(Tier::Mutate).mutates(true).handles_dry_run(true)`.
 
-- The dry run validates the inputs, reads the runners and resolves the action
-  in steps 1–3. It returns with read access before requesting execute access
-  or submitting.
-- It returns the same fields as a real submit request, marked through
-  `with_dry_run()`. For example:
-  `{"runner": "WP_CLI", "action": "plugin.update", "command": ["plugin", "update", "akismet"], "changesSite": true}`.
-- `changesSite` is a CLI-side hint. Actions whose key ends in `.list` count as
-  read-only, and everything else counts as changing the site. The API doesn't
-  report it. Open question 4.
+- The dry run validates the inputs, reads the runners, resolves the action
+  and checks the serialized submit size in steps 1–4. It returns with read
+  access before requesting execute access or submitting.
+- The `with_dry_run()` result shows the target application ID, labels it as
+  the live site and shows the resolved runner, action and command. A preview
+  can look like this.
+
+  ```json
+  {
+    "appId": "MHWP-a1b2c3d4e5",
+    "site": "live",
+    "runner": "WP_CLI",
+    "action": "plugin.update",
+    "command": ["plugin", "update", "akismet"]
+  }
+  ```
 - There is no confirmation prompt, the same as other mutating `gddy` commands.
   The help text carries an `AI assistants:` note: confirm with the user before
   running an action that changes a live site.
@@ -256,11 +298,14 @@ PAT for this step-up command is open question 6.
 ## Output safety
 
 Output can contain site data, and the API serves it with
-`Cache-Control: private, no-store`. The CLI treats it the same way:
+`Cache-Control: private, no-store`. Both the named Hosting commands and
+`gddy api call` must protect it.
 
-- Keep the generated Hosting client's metadata-only response traces for output.
-  Redact submit bodies from `--debug transport` as well, since the `command`
-  arguments may contain site data.
+- Use metadata-only `--debug transport` traces for execution routes on both
+  paths. Keep request and response bodies out of the trace, including error
+  responses. Record the HTTP status and request ID. Match the HTTP method
+  and resolved API path so `gddy api call` applies the policy to operation
+  IDs and literal paths alike.
 - Large `stdout` must not spill into the engine's agent-output truncation files
   under `$TMPDIR/godaddy-cli/`. The output payload is excluded from that path.
 - When writing to a terminal, ANSI and other control sequences are escaped, so
@@ -296,10 +341,14 @@ the discovery metadata is updated to match.
 1. **Trailing `--` arguments.** No command takes them today. Global flags
    (`--output`, `--dry-run`, `--env`) must be parsed before `--`, and
    everything after it passed through untouched.
-2. **Writing raw remote output to stdout and stderr.** `println!` is denied.
-   Output would go through the engine's stream events, as `db tunnel` does, or
-   through a new engine helper.
-3. **A command choosing its process exit code.** See "Exit codes".
+2. **Writing raw remote output to stdout and stderr.** The engine's
+   `StreamSender` emits NDJSON on stdout. Use an opt-in engine output path
+   for raw streams in plain mode and a single rendered result in JSON mode.
+   It also needs to emit and flush the stderr diagnostic before polling.
+3. **A command choosing its process exit code.** The engine currently routes
+   rendered output according to the exit status. The opt-in path must let
+   these commands return the selected status and write the JSON result on
+   stdout independently. See "Output formats and exit codes".
 
 ## Open questions for the CLI team
 
@@ -314,11 +363,11 @@ the discovery metadata is updated to match.
    CLI needs its own default and maximum. Proposed: 120 seconds by default and
    600 at most. `shopping order get --wait` uses 15 and 60, but WP-CLI commands
    such as `plugin update` can take longer.
-4. **`changesSite` in the dry run.** Is a CLI-side hint acceptable, or should
-   the dry run only say "would run"?
-5. **Persisting the idempotency key.** Should `run` keep its key on disk until
-   it gets a response, as `hosting app create` does, so a rerun after a crash
-   reuses it?
+4. **Dry-run display.** Does showing the live-site target, runner, action and
+   command give users enough context before they submit?
+5. **Recovery after the replay window.** How should `gddy` help the user
+   verify the original execution and explicitly start a new one when the
+   pending key can no longer be used safely?
 6. **PATs and step-up.** Should `run` accept a PAT carrying both required
    scopes, or require OAuth step-up even when the PAT has
    `hosting.execution:execute`?
@@ -335,10 +384,8 @@ the discovery metadata is updated to match.
   the authorization service, the consent screen and the developer portal's PAT
   catalog. It also covers registering them on this CLI's OAuth client, through
   #cli-dev.
-- **BACK-4258, backend.** The public `/v1/hosting` execution routes for
-  Managed WordPress.
-- **BACK-4259, gateway routes.** The production gateway must route the
-  execution paths to the backend before the pilot.
+- **BACK-4258, backend, and BACK-4259, gateway routes.** Deploy the public
+  execution endpoints and gateway routes in the order in "Production pilot".
 
 ## Testing
 
@@ -351,9 +398,16 @@ the discovery metadata is updated to match.
   - dry run succeeds with a read-only credential, with no execute scope
     request or submit. A real run requests execute scope after discovery and
     before submit, and sends no submit if execute authentication fails;
-  - submit sends a fixed `Idempotency-Key`, and every retry case reuses it;
+  - dry run and submit accept a serialized body of exactly 16 KiB and reject
+    a larger one. Cover multi-byte characters and JSON escaping;
+  - submit saves the `Idempotency-Key` before POST. Retries for the same
+    customer, app, environment and fingerprint reuse it. Concurrent identical
+    requests share that key, and the file contains only recovery metadata;
   - `409` concurrency is not retried;
-  - a replayed `202` that is already terminal;
+  - ambiguous `500`, connection loss, in-progress lease and policy refusal
+    on an unresolved replay preserve the pending key;
+  - a replayed `202` that is already terminal, and recovery just before,
+    at and after the local deadline using a controlled clock;
   - wait honors `Retry-After` and handles a bodyless `429` with
     `RateLimit-Reset`, treats unknown statuses as not finished, and stops at
     `--wait-timeout`;
@@ -367,18 +421,86 @@ the discovery metadata is updated to match.
   - each exit code;
   - list dedupes by `executionId`.
 - **Command-tree tests** through `hosting::test_support`, including the
-  feature-flag gating test.
-- **End to end in the production pilot.** Once the backend and production
-  gateway routes are live, use the designated pilot accounts with executions
-  enabled and test against `https://api.godaddy.com`.
-  1. List runners for a pilot WordPress site and verify that `WP_CLI`
-     advertises `plugin.list`.
-  2. Submit `plugin list --format=json` with `execution run --no-wait` and
-     capture the execution ID.
-  3. Poll that ID with `execution get --wait` and verify `COMPLETED`.
-  4. Fetch `STDOUT` with `execution output` and verify the printed plugin list.
-  5. Try an action absent from the runner's advertised list and verify a clear
-     refusal.
+  feature-flag gating test and the `--show-output` requirement for `--wait`.
+- **Restart recovery test.** Drop the `202` after the server has accepted the
+  request. Restart `gddy` with the same inputs and verify that it recovers the
+  original execution ID with only one workflow started. Also interrupt after
+  saving the ID but before reporting it and verify that a restart resumes by
+  ID without submitting again.
+- **Subprocess tests.** After a usable `202`, interrupt polling and check for
+  exit 130, the accepted ID and the resume command. Exercise a polling error
+  and the wait deadline separately. For `run` and `get --wait --show-output`,
+  verify a terminal success and failure each write one parseable JSON result
+  to stdout with the expected exit code. In plain mode, check that captured
+  stdout and stderr reach their matching streams. The resume path uses read
+  scope and issues only GET requests.
+- **Transport trace tests.** Use distinct markers for arguments and captured
+  output. Check both success and error traces for the named commands and for
+  `gddy api call` by operation ID and literal path. Each trace keeps status and
+  request ID and omits both markers.
+
+## Production pilot
+
+1. Verify the production backend baselines and required database migrations.
+   Before opening the production gateway routes, deploy the shared per-app
+   limiter fix, verify that the Node.js responses are deployed and require a
+   passing production gateway config check. Keep the execution flag off by
+   default.
+2. Before enabling accounts, deploy the Hosting origin isolation change and
+   verify its migration and authenticated upstream caller. Then deploy Airo Go
+   with origin isolation and confirmed replay.
+3. Verify that the gateway routes are live in every production region. Enable
+   executions and the portal PAT scope picker for the designated pilot accounts
+   and verify their effective rules. Register both scopes on the CLI OAuth
+   client before the CLI smoke test.
+
+Validate the public API at `https://api.godaddy.com` with the approved pilot
+accounts and an owned site with executions disabled. Record HTTP status,
+issue code when present, request ID and execution ID.
+
+- **Replay.** List runners, submit `plugin list`, poll and fetch output. Repeat
+  the identical body with the same retained key after confirmation. Expect
+  `202` with the same ID and its current state, and zero additional Hosting
+  submits. A changed body with the same retained key returns
+  `422 IDEMPOTENCY_KEY_MISMATCH`. Test the retention boundary with a controlled
+  clock.
+- **Supported actions.** Verify the seven shopper actions and refusal of
+  service-only actions.
+- **Origin and ownership.** Verify that public lists, including later pages,
+  show only public runs. Console live, console staging and service run IDs
+  return `404 EXECUTION_NOT_FOUND` on detail and output. A second approved
+  customer gets `404 APP_NOT_FOUND` on the first customer's site and
+  `404 EXECUTION_NOT_FOUND` when using the first customer's execution ID on
+  the second customer's own site.
+- **Flag off.** All five operations on the owned flag-off site return
+  `403 EXECUTIONS_NOT_ENABLED` with valid scopes. Verify that these requests
+  leave the shared console rate-limit budget intact.
+- **Scopes.** Run the matrix with valid OAuth tokens and again with PATs.
+  A pass means the request clears the scope check. The four GETs list runners,
+  list executions, read details and read output.
+
+  | Token scopes | Submit | Four GETs |
+  |---|---|---|
+  | Neither | `403` | `403` |
+  | Read only | `403` | Pass |
+  | Execute only | Pass | `403` |
+  | Both | Pass | Pass |
+
+- **Node.js.** All five public API operations return `501 NOT_APPLICABLE`
+  with valid inputs and the required scope, for OAuth and PAT. Missing scopes
+  follow the same denial matrix.
+
+The transport trace tests must pass before the CLI pilot. Use the same enabled
+cohort to list runners and verify `WP_CLI` advertises `plugin.list`. Exercise
+both one-command flows with `plugin list --format=json`.
+
+1. Use `execution run` and verify it submits, waits and prints the plugin list.
+2. Use `execution run --no-wait`, capture its ID and run
+   `execution get --wait --show-output` for that ID. Verify it prints the same
+   run's output using read access.
+
+Try an action absent from the runner's advertised list and verify a clear
+refusal.
 
 ## Non-goals
 
