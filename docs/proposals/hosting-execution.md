@@ -1,4 +1,4 @@
-# Proposal: `gddy hosting execution` — run WP-CLI commands on Managed WordPress sites
+# Proposal for Managed WordPress commands in `gddy hosting`
 
 This draft seeks CLI-team agreement on the open questions below. Implementation
 starts after proposal approval. The executions contract merged in
@@ -10,99 +10,79 @@ Customers on Managed WordPress keep running the same few WP-CLI commands, such
 as listing or updating plugins. Today they need SSH and a shell on the site to
 do it.
 
-The Unified Hosting API is adding an **executions** resource for this. A client
-submits an allowlisted command, polls until it finishes, and reads the captured
-output. This proposal covers how `gddy` exposes it.
-
-Commands run against the site's live (published) copy. Only allowlisted actions
-run, for example `plugin.list` and `plugin.update`. The full set comes from the
-API and can differ per account, so the CLI reads it from `hosting runner list`
-and never hard-codes it.
+Users can run these tasks on the site's live copy with commands such as
+`gddy hosting plugin list`. Each command builds a request for the Hosting
+executions API, waits for the verdict, and prints the captured output. If a
+task is unavailable for the user's account, the command reports an error.
 
 ## Proposed command tree
 
-This follows the existing `hosting` layout of noun groups with verb leaves, the
-same as `hosting operation get` and `hosting deployment get`.
+Each of the seven commands maps to one `WP_CLI` action and takes `--app-id`,
+which comes from `gddy hosting app list --app-type MHWP`. The plugin change
+commands require one `--plugin <slug>` for submit.
 
-```
-gddy hosting execution run    --app-id <id> [--action <key>] [--runner <runner>] [--dry-run]
-                              [--no-wait] [--wait-timeout <seconds>] -- <command>...
-gddy hosting execution list   --app-id <id> [--limit <n>]
-gddy hosting execution get    --app-id <id> --execution-id <id>
-                              [--wait [--wait-timeout <seconds>] [--show-output]]
-gddy hosting execution output --app-id <id> --execution-id <id> [--stream STDOUT|STDERR]
-gddy hosting runner list      --app-id <id>
-```
+| Command under `gddy hosting` | Action | Additional submit argument |
+|---|---|---|
+| `plugin list` | `plugin.list` | |
+| `plugin update` | `plugin.update` | `--plugin <slug>` |
+| `plugin activate` | `plugin.activate` | `--plugin <slug>` |
+| `plugin deactivate` | `plugin.deactivate` | `--plugin <slug>` |
+| `theme list` | `theme.list` | |
+| `core version` | `core.version` | |
+| `cache flush` | `cache.flush` | |
 
-Examples:
+New submissions wait by default. `--no-wait` returns the accepted execution
+ID and a resume command. `--wait-timeout <seconds>` bounds polling for a
+new or resumed run. `--resume <execution-id>` takes the place of the submit
+arguments and conflicts with `--plugin`, `--dry-run` and `--no-wait`.
+`--dry-run` previews the resolved request. The global `--output` flag
+controls how `gddy` displays results.
+
+List plugins, preview an update, or start an update and resume it by ID.
 
 ```bash
-gddy hosting runner list --app-id MHWP-a1b2c3d4e5
-gddy hosting execution run --app-id MHWP-a1b2c3d4e5 -- plugin list --format=json
-gddy hosting execution run --app-id MHWP-a1b2c3d4e5 --dry-run -- plugin update akismet
-gddy hosting execution run --app-id MHWP-a1b2c3d4e5 --no-wait -- plugin update akismet
-gddy hosting execution get --app-id MHWP-a1b2c3d4e5 --execution-id k3x9m2q7ab --wait --show-output
-gddy hosting execution output --app-id MHWP-a1b2c3d4e5 --execution-id k3x9m2q7ab --stream STDERR
+gddy hosting plugin list --app-id MHWP-a1b2c3d4e5
+gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --plugin akismet --dry-run
+gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --plugin akismet --no-wait
+gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --resume k3x9m2q7ab
 ```
 
-The `--` separator is mandatory (clap `last = true`). Everything after it is
-the WP-CLI command without the leading `wp`, sent as one array element per word,
-never joined into a shell string. A `--dry-run` after `--` belongs to WP-CLI,
-and one before it belongs to `gddy`.
+Put command definitions under `rust/src/hosting/{plugin,theme,core,cache}/`
+and share the execution client workflow under `rust/src/hosting/execution/`.
 
-`--runner` defaults to the application's only runner when there is just one
-(today, WP-CLI), so most users never type it.
+## Shared command behavior
 
-Layout: `rust/src/hosting/execution/{mod,common,run,list,get,output}.rs` and
-`rust/src/hosting/runner/{mod,list}.rs`, with `executions` and `runners` as
-aliases, as on the other hosting groups.
-
-## Per-command spec
-
-### `hosting execution run`
-
-1. **Validate locally.** Each failure is a `VALIDATION_ERROR` with a `fix`:
-   - `--app-id` must be a Managed WordPress site ID with an `MHWP-` prefix
-     followed by 10 lowercase letters or digits. Reuse `is_wordpress_site_id`,
-     which accepts the prefix case-insensitively, and send `MHWP-` to the API.
-     For a Node.js app ID, show "executions are only available for WordPress
-     sites".
-   - The command must have 1 to 64 words. Each word must be 1 to 1024
-     characters, with no NUL, carriage return or line feed.
-   - The command must not use a WP-CLI global option the API refuses at submit:
-     `--path`, `--require`, `--exec`, `--ssh`, `--http`, `--config`, `--user`,
-     a leading `@alias`, or a second `--`. Catching these locally gives a clear
-     message instead of a remote policy refusal.
-2. **Read the runners.** Request `hosting.execution:read`. For a live run
-   with a matching recovery record, use its execution ID if acceptance is
-   known. For an unresolved submit within the recovery window, restore the
-   original runner and action and go to step 4. For a new submit or dry run,
-   call `GET /apps/{appId}/execution-runners` even with `--action`. Verify that
-   the runner exists and accepts `command`. `WP_CLI` requires a non-empty
-   command and does not accept `inputs`.
-3. **Resolve the action.** With `--action`, the key is used as given and must
-   be in the runner's `actions`. Without it, the CLI joins the **first two words
-   that don't start with `-`** with a dot, so `plugin list --status=active`
-   becomes `plugin.list`. This is a heuristic based on how action keys are
-   conventionally named; the API calls keys opaque. If there are fewer than two
-   such words, or the result isn't listed, the CLI stops. The `fix` lists the
-   available keys and shows the `--action <key>` form. At run time, the API
-   reports a command that does not match the action as `FAILED` with
-   `POLICY_REJECTED`.
-4. **Prepare the request.** Validate the UTF-8 byte length of the actual JSON
-   body used for submit, including JSON escaping. The maximum is 16 KiB
-   (16,384 bytes). A larger body returns `VALIDATION_ERROR` with a fix to
-   shorten the command. `--dry-run` returns the preview after this check.
-5. **Submit.** For a live run, request `hosting.execution:execute` immediately
+1. **Validate locally.** Reuse `is_wordpress_site_id` to validate `--app-id`
+   and send the canonical `MHWP-` prefix to the API. For a Node.js app ID,
+   direct the user to a Managed WordPress site ID. Parse `--plugin` as one
+   slug of up to 1,024 characters, starting with an ASCII letter or digit.
+   Allow ASCII letters, digits, hyphens and underscores. Return
+   `VALIDATION_ERROR` with a `fix` for invalid inputs or flag combinations.
+2. **Prepare the request.** An explicit `--resume` goes straight to "Resume
+   an accepted run". Otherwise map the command to `runner`, `action` and a
+   `command` array in code. An update of Akismet maps to `WP_CLI`,
+   `plugin.update` and `["plugin", "update", "akismet"]`. Validate the actual
+   serialized UTF-8 JSON body, including escaping, against the 16 KiB
+   (16,384-byte) limit. A larger body returns `VALIDATION_ERROR` with a fix
+   to shorten the input.
+3. **Check availability or recover.** Request `hosting.execution:read`.
+   A live submit checks for a recovery record matching the prepared request
+   and resumes by ID if known. For a matching unresolved submit, apply the
+   recovery window and reuse the original key and body. For a new submit or
+   dry run, call `GET /apps/{appId}/execution-runners` to confirm `WP_CLI`
+   accepts a command and advertises the action for this site. If the action
+   is absent or the API says executions are disabled, report that this
+   command is unavailable for the site. `--dry-run` returns the preview here.
+4. **Submit.** For a live run, request `hosting.execution:execute` immediately
    before `POST /apps/{appId}/executions`. Send `runner`, `action` and `command`
    with the saved `Idempotency-Key` for a matching pending request, or save a
    new UUID v4 before the first POST. Save the execution ID from a usable
-   `202` before polling. See "Retries and idempotency".
-6. **Wait** (the default). Flush a diagnostic to stderr with the accepted
-   execution ID and the `hosting execution get --wait --show-output` command
-   for that site and ID. If the accepted response already has a verdict,
-   proceed to output. Otherwise poll the execution's `links[rel=self]`
-   (`GET /apps/{appId}/executions/{executionId}`) until `status` is `COMPLETED`
+   `202` before polling. With `--no-wait`, show the ID and resume command and
+   exit 0. See "Retries and idempotency".
+5. **Wait** (the default). Flush a diagnostic to stderr with the accepted ID
+   and a resume command for the same site and action. If the current response
+   already has a verdict, proceed to output. Otherwise poll
+   `GET /apps/{appId}/executions/{executionId}` until `status` is `COMPLETED`
    or `FAILED`.
    - **Timing.** Honor the optional `202` `Retry-After` before the first poll.
      Use bounded backoff like `shopping order get --wait` when there is no
@@ -114,57 +94,24 @@ aliases, as on the other hosting groups.
      the accepted ID and the command to resume. On Ctrl-C, keep the engine's
      exit 130. The engine can drop the handler, so the saved ID and flushed
      diagnostic must be available before polling starts.
-7. **Print output.** If `outputAvailable` is `true`, the CLI attempts to read
+6. **Print output.** If `outputAvailable` is `true`, the CLI attempts to read
    both `STDOUT` and `STDERR`. If `outputAvailable` is `false` or a read returns
    `OUTPUT_NOT_AVAILABLE` or `OUTPUT_EXPIRED`, report that the output is
    unavailable. For an unexpected read failure, including a timeout or `503`,
-   warn with the stream and failure reason. If the read can be retried, suggest
-   `hosting execution output` with the same execution ID and stream. In every
-   case keep the execution result and its exit category. `truncated: true`
-   adds a warning that `--format=json` output may not parse. See "Output
-   formats and exit codes" for stream routing.
-8. **Exit.** Use the execution verdict to choose the process exit code.
+   warn with the stream and failure reason and offer `--resume` when the read
+   can be retried. Keep the verdict and its exit category. `truncated: true`
+   warns that captured output is incomplete.
 
-`--no-wait` prints the accepted execution ID and a
-`hosting execution get --wait --show-output` next action, and exits 0.
+### Resume an accepted run
 
-### `hosting execution list`
-
-`GET /apps/{appId}/executions`, newest first, following `links[rel=next]` up to
-`--limit`, the same as `hosting log list`. Items are deduplicated by
-`executionId`, because the API warns that an execution submitted while paging
-can repeat an item. The default fields are `executionId`, `action`, `status`,
-`exitCode` and `createdAt`.
-
-The list shows only executions submitted through this API for this
-application. Commands the platform runs internally never appear.
-
-### `hosting execution get`
-
-`GET /apps/{appId}/executions/{executionId}`. `--wait` polls as `run` does.
-`--show-output` requires `--wait` and fetches both streams after the execution
-reaches a verdict. It uses the same output and verdict exit codes as `run`.
-This resumes an accepted run with only `hosting.execution:read`. A status-only
-read shows the execution details and suggests `hosting execution output` when
-`outputAvailable` is `true`.
-
-### `hosting execution output`
-
-`GET .../output?stream=STDOUT|STDERR`, with `STDOUT` as the default. The
-response's `content` string goes to the matching local stream, or into JSON
-with `--output json`. `truncated` describes captured output for the whole
-execution.
-Two errors are reported as their own cases, not as "not found":
-- `OUTPUT_NOT_AVAILABLE`: the execution hasn't finished, or never ran.
-- `OUTPUT_EXPIRED`: the output was kept until `outputExpiresAt` and is gone.
-
-A failed read by `hosting execution output` returns an error and exits 1.
-
-### `hosting runner list`
-
-`GET /apps/{appId}/execution-runners`. For each runner it shows `runner`,
-`commandRequired`, `maxConcurrentPerApp`, and each action's `key` plus any
-fields the API adds to actions later.
+Use the original command with `--app-id` and `--resume <execution-id>`.
+Read the execution for that app, verify that its `action` matches the named
+command, then wait and fetch both streams as usual. If the action differs,
+return a validation error. Resume uses only `hosting.execution:read` and
+issues GET requests for the existing execution and its output. Build the
+resume action from the named command template with the app and execution IDs
+as structured parameters. When local recovery already has the accepted ID,
+`--no-wait` returns that ID and its resume command.
 
 ## Output formats and exit codes
 
@@ -173,13 +120,13 @@ exit status through. Scripts need to tell these cases apart:
 - whether the command failed or the CLI failed;
 - whether a failure is final or the command is still running.
 
-For `run` and `get --wait --show-output`, plain output sends captured stdout
-and stderr to their matching streams. CLI diagnostics go to stderr. With
-`--output json`, stdout carries one complete result for a terminal execution,
-including on a nonzero exit. It contains the execution, `stdout` and `stderr`
-strings for retrieved streams or `null` for unavailable streams, and any
-warnings in the standard `warnings` field. Scripts can parse the result and
-check the process exit code independently.
+Plain output sends captured stdout and stderr to their matching streams. CLI
+diagnostics go to stderr. With `--output json`, stdout carries one complete
+result for a terminal execution, including on a nonzero exit. It contains
+the execution, `stdout` and `stderr` strings for retrieved streams or `null`
+for unavailable streams, and any warnings in the standard `warnings` field.
+At the wait deadline, stdout carries one JSON result with the accepted ID,
+last known status and resume action.
 
 | Case | Exit | Output |
 |---|---|---|
@@ -187,10 +134,10 @@ check the process exit code independently.
 | `FAILED` with `COMMAND_NON_ZERO_EXIT` | proposed 10 | result; the remote code is in `exitCode` |
 | `403 POLICY_REJECTED` at submit, or `FAILED` with `POLICY_REJECTED` | proposed 11 | error or result |
 | `FAILED` with any other issue (`TIMEOUT`, `TRANSPORT_FAILURE`, `EXPIRED`, `INTERNAL_ERROR`, or a code the CLI doesn't know) | proposed 12 | result |
-| No verdict at `--wait-timeout` | proposed 13 | result with the execution ID and resume action |
+| No verdict at `--wait-timeout` | proposed 13 | result with the execution ID, last known status and resume action |
 | Interrupted with Ctrl-C | 130 | accepted ID and resume command in the earlier diagnostic, when available |
 | Polling fails after acceptance | 1 | read error with the accepted ID and resume command |
-| Any other CLI or API error before a verdict, or a failed standalone read | the usual non-zero exit (1) | error |
+| Other CLI or API errors before a verdict | the usual non-zero exit (1) | error |
 
 A terminal execution prints the normal result with its execution ID and
 verdict. For example, a `COMPLETED` run whose `STDOUT` read times out exits 0
@@ -206,10 +153,10 @@ get the usual `FORBIDDEN` fix.
 Save the pending key and first-attempt time in private local storage before
 the first submit. Match it on restart by API environment, authenticated
 customer, app and a keyed fingerprint of the request. Claim it atomically so
-concurrent identical attempts share one key. Keep the resolved runner and
-action so a matching restart can reconstruct the same body even if runner
-discovery has changed. Keep raw command arguments in memory and have the user
-supply them again on restart. Use the save-before-send pattern from
+concurrent identical attempts share one key. Bind the fingerprint to the
+request built from the named command and typed submit arguments. Keep the
+arguments in memory and have the user supply them again on restart. Use the
+save-before-send pattern from
 [`hosting app create`](../../rust/src/hosting/app/create_keys.rs).
 
 Retry the public POST as the same authenticated customer, for the same app,
@@ -230,10 +177,11 @@ Retire the pending record after reporting the ID.
   submit policy change. An unresolved replay may still receive
   `403 POLICY_REJECTED` if the policy changed. Report that the earlier outcome
   is unknown and keep the pending key.
-- `409 EXECUTION_CONCURRENCY_LIMIT` pauses recovery. Suggest checking the
-  site's executions and keep the same key if the earlier submit is still
-  uncertain. The list omits arguments and cannot identify the invocation on
-  its own. Surface `422 IDEMPOTENCY_KEY_MISMATCH` and keep the request from
+- `409 EXECUTION_CONCURRENCY_LIMIT` means a run is already queued or running
+  on the site. Keep the same key if an earlier submit is still uncertain.
+  When the CLI has the accepted ID, offer its resume command. Otherwise
+  explain the uncertainty and provide the request ID when available.
+  Surface `422 IDEMPOTENCY_KEY_MISMATCH` and keep the request from
   automatically falling back to a fresh key.
 
 Allow automatic recovery when less than 24 hours have passed since the first
@@ -248,14 +196,15 @@ retry window closes.
 
 ## Dry run
 
-`run` declares `.with_tier(Tier::Mutate).mutates(true).handles_dry_run(true)`.
+Commands handle `--dry-run` with `.handles_dry_run(true)`. Plugin changes
+and cache flush declare `.mutates(true)` for the live-site change.
 
-- The dry run validates the inputs, reads the runners, resolves the action
-  and checks the serialized submit size in steps 1–4. It returns with read
-  access before requesting execute access or submitting.
-- The `with_dry_run()` result shows the target application ID, labels it as
-  the live site and shows the resolved runner, action and command. A preview
-  can look like this.
+- The dry run validates inputs, checks action availability and validates the
+  serialized submit body in steps 1–3. It returns with read access before
+  requesting execute access, saving a new key or submitting.
+- The `with_dry_run()` preview shows the target application ID, labels it as
+  the live site and displays the resolved command. JSON includes the runner
+  and action. A preview can look like this.
 
   ```json
   {
@@ -276,13 +225,13 @@ Two new scopes, declared in `rust/src/scopes/declarations.rs`:
 
 | Scope | Commands | Section |
 |---|---|---|
-| `hosting.execution:read` | `execution list/get/output`, `runner list`, and runner discovery, polling and output in `run`. | `default` |
-| `hosting.execution:execute` | Submit in a live `execution run`. | `step_up` |
+| `hosting.execution:read` | Account availability, preview, resume, polling and output. | `default` |
+| `hosting.execution:execute` | Submit a new request or replay a pending submit. | `step_up` |
 
-Set `.auth_optional()` on `run` so its handler controls when to resolve
-credentials. In the handler, use `credential_with_scopes` through Hosting's
-`make_client` helper. Resolve a read credential for discovery, polling and
-output, and resolve an execute credential only at submit. This follows the
+Set `.auth_optional()` so each handler controls when to resolve credentials.
+Use `credential_with_scopes` through Hosting's `make_client` helper. Resolve
+an execute credential only on the submit path, including for `plugin list`,
+`theme list` and `core version`. This follows the
 deferred authentication pattern in [the `api call` handler](../../rust/src/api/call.rs).
 
 `:execute` qualifies for `step_up` under "can take a live site offline", one of
@@ -292,8 +241,8 @@ the four reasons in `declarations.rs`. For example, `plugin.deactivate` or a bad
 
 Both scopes must be registered on the CLI's OAuth client in each environment
 through #cli-dev before they can be granted. Help text never names scopes.
-The gateway accepts PATs with the required scopes. How `gddy` should handle a
-PAT for this step-up command is open question 6.
+The gateway accepts PATs with the required scopes. Whether submits via `gddy`
+should accept those PATs is open question 6.
 
 ## Output safety
 
@@ -327,34 +276,28 @@ Both are new work in the hosting client:
 
 ## Feature gating
 
-Both groups, `execution` and `runner`, ship at `Experimental` behind the
-`hosting-execution` feature flag, set on each group. A test checks the groups
-are hidden until revealed, like
+The `plugin`, `theme`, `core` and `cache` groups ship at `Experimental`
+behind the `hosting-execution` feature flag. A test checks the groups are
+hidden until revealed, like
 `db_tunnel_is_gated_and_exposes_its_flags_when_revealed`.
 
 The WordPress guide, `rust/src/hosting/guides/hosting-wordpress.md`, gets an
-executions section. It defines "runner" and "action" once, in plain words, and
-the discovery metadata is updated to match.
+example for listing plugins, previewing an update and resuming an accepted
+update. Register the named commands in discovery when the flag exposes them.
 
-## Things with no precedent in `gddy`
+## CLI engine output
 
-1. **Trailing `--` arguments.** No command takes them today. Global flags
-   (`--output`, `--dry-run`, `--env`) must be parsed before `--`, and
-   everything after it passed through untouched.
-2. **Writing raw remote output to stdout and stderr.** The engine's
-   `StreamSender` emits NDJSON on stdout. Use an opt-in engine output path
-   for raw streams in plain mode and a single rendered result in JSON mode.
-   It also needs to emit and flush the stderr diagnostic before polling.
-3. **A command choosing its process exit code.** The engine currently routes
-   rendered output according to the exit status. The opt-in path must let
-   these commands return the selected status and write the JSON result on
-   stdout independently. See "Output formats and exit codes".
+The engine's `StreamSender` emits NDJSON on stdout, and the renderer
+currently routes completed results based on exit status. Use an opt-in
+output path for these commands that writes raw streams in plain mode and one
+rendered result to stdout in JSON mode, independently of the selected exit
+code. It also needs to flush the acceptance diagnostic to stderr before
+polling. See "Output formats and exit codes".
 
 ## Open questions for the CLI team
 
-1. **Shorter alias.** Should `gddy hosting exec -- <command>` (or `gddy wp`) be
-   a shortcut for `hosting execution run`? This proposal leads with the noun-verb
-   form used across `hosting`.
+1. **Resume.** Does `--resume <execution-id>` on the original named command
+   give users a clear way to continue after `--no-wait` or an interruption?
 2. **Exit codes.** Are the categories right, and are 10–13 acceptable? How
    should a command set its exit code through the engine? An alternative is to
    pass the remote exit code through as is. That reads more naturally in
@@ -363,16 +306,17 @@ the discovery metadata is updated to match.
    CLI needs its own default and maximum. Proposed: 120 seconds by default and
    600 at most. `shopping order get --wait` uses 15 and 60, but WP-CLI commands
    such as `plugin update` can take longer.
-4. **Dry-run display.** Does showing the live-site target, runner, action and
+4. **Dry-run display.** Does showing the live-site target and resolved
    command give users enough context before they submit?
 5. **Recovery after the replay window.** How should `gddy` help the user
    verify the original execution and explicitly start a new one when the
    pending key can no longer be used safely?
-6. **PATs and step-up.** Should `run` accept a PAT carrying both required
-   scopes, or require OAuth step-up even when the PAT has
+6. **PATs and step-up.** Should a named command accept a PAT carrying both
+   required scopes at submit, or require OAuth step-up even when the PAT has
    `hosting.execution:execute`?
-7. **`Tier::Mutate` or `Tier::Destructive`.** Some actions can take a site down.
-   `app delete` uses `Destructive`. Should `run`?
+7. **Command tiers.** The proposal uses `Read` for list and version, and
+   `Mutate` for plugin changes and cache flush. Should any plugin change
+   use `Destructive` because it can take the site offline?
 
 ## Cross-team dependencies
 
@@ -390,16 +334,16 @@ the discovery metadata is updated to match.
 ## Testing
 
 - **Unit tests with `httpmock`:**
-  - local validation: Node.js app id, control characters, word limits, refused
-    global options;
-  - action inference, including global flags before the subcommand, and its
-    refusal;
-  - runners read even with `--action`;
-  - dry run succeeds with a read-only credential, with no execute scope
-    request or submit. A real run requests execute scope after discovery and
-    before submit, and sends no submit if execute authentication fails;
-  - dry run and submit accept a serialized body of exactly 16 KiB and reject
-    a larger one. Cover multi-byte characters and JSON escaping;
+  - reject invalid site IDs, plugin slugs and flag combinations;
+  - all seven commands map to their expected action and argument array. Wait
+    and display options leave the submit body identical;
+  - when an action is unavailable, report an error on the named command
+    before requesting execute access or submitting;
+  - dry run succeeds with a read-only credential, without storing a key or
+    submitting. Live calls request execute scope after discovery and before
+    submit, and send no submit if execute authentication fails;
+  - the shared body-size check accepts exactly 16 KiB and rejects a larger
+    body, including the byte cost of multi-byte characters and JSON escaping;
   - submit saves the `Idempotency-Key` before POST. Retries for the same
     customer, app, environment and fingerprint reuse it. Concurrent identical
     requests share that key, and the file contains only recovery metadata;
@@ -412,16 +356,17 @@ the discovery metadata is updated to match.
     `RateLimit-Reset`, treats unknown statuses as not finished, and stops at
     `--wait-timeout`;
   - output gated on `outputAvailable`, unavailable or expired output keeps
-    the verdict, stdout and stderr are routed, the `truncated` warning;
+    the verdict, and `truncated` produces a warning;
   - after `COMPLETED` or `FAILED`, a timeout or `503` fetching one stream
     preserves the verdict, exit category, and other stream. JSON includes the
-    warning and `null` for the failed stream. A failed standalone output read
-    returns exit 1;
+    warning and `null` for the failed stream;
   - terminal escaping;
-  - each exit code;
-  - list dedupes by `executionId`.
+  - each exit code. Resume checks the execution's action and can read output
+    even when that action is no longer available for new requests.
 - **Command-tree tests** through `hosting::test_support`, including the
-  feature-flag gating test and the `--show-output` requirement for `--wait`.
+  feature flag for the seven leaves and the `--resume` flag conflicts. Plugin
+  changes require `--plugin` on submit and accept a resume ID by itself with
+  `--app-id`.
 - **Restart recovery test.** Drop the `202` after the server has accepted the
   request. Restart `gddy` with the same inputs and verify that it recovers the
   original execution ID with only one workflow started. Also interrupt after
@@ -429,11 +374,11 @@ the discovery metadata is updated to match.
   ID without submitting again.
 - **Subprocess tests.** After a usable `202`, interrupt polling and check for
   exit 130, the accepted ID and the resume command. Exercise a polling error
-  and the wait deadline separately. For `run` and `get --wait --show-output`,
-  verify a terminal success and failure each write one parseable JSON result
-  to stdout with the expected exit code. In plain mode, check that captured
-  stdout and stderr reach their matching streams. The resume path uses read
-  scope and issues only GET requests.
+  and the wait deadline separately. For submit and resume, verify that
+  terminal success, terminal failure and wait expiry each write one parseable
+  JSON result to stdout with the expected exit code. In plain mode, check
+  that captured stdout and stderr reach their matching streams. The resume
+  path uses read scope and issues only GET requests.
 - **Transport trace tests.** Use distinct markers for arguments and captured
   output. Check both success and error traces for the named commands and for
   `gddy api call` by operation ID and literal path. Each trace keeps status and
@@ -490,17 +435,16 @@ issue code when present, request ID and execution ID.
   with valid inputs and the required scope, for OAuth and PAT. Missing scopes
   follow the same denial matrix.
 
-The transport trace tests must pass before the CLI pilot. Use the same enabled
-cohort to list runners and verify `WP_CLI` advertises `plugin.list`. Exercise
-both one-command flows with `plugin list --format=json`.
+The transport trace tests must pass before the CLI pilot. Exercise both
+flows on a site in the same enabled cohort.
 
-1. Use `execution run` and verify it submits, waits and prints the plugin list.
-2. Use `execution run --no-wait`, capture its ID and run
-   `execution get --wait --show-output` for that ID. Verify it prints the same
-   run's output using read access.
+1. Run `gddy hosting plugin list --app-id <id>` and verify it submits, waits
+   and prints the plugin list.
+2. Run the same command with `--no-wait`, then use the returned `--resume`
+   command. Verify it prints output for the same ID using read access.
 
-Try an action absent from the runner's advertised list and verify a clear
-refusal.
+On the flag-off control site, verify that `hosting plugin list` returns a
+clear unavailable-command error.
 
 ## Non-goals
 
