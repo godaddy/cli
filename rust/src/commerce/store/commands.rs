@@ -205,17 +205,13 @@ fn use_command() -> RuntimeCommandSpec {
             .with_long(
                 "Checks that the store exists and that you can read it, then \
                 remembers it so other commerce commands need no store id.\n\
-                 \n\
-                 There is no way to list your stores from the command line. Your \
-                 store id is on the \"Your stores\" page of the GoDaddy \
-                 developer portal.\n\
-                 \n\
-                 With --dry-run, the store is still checked and nothing is saved. \
-                 The saved choice is checked too, but whether this machine can \
-                 write the change is not.\n\
-                 \n\
-                 Examples:\n  \
-                 gddy commerce store use 6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b",
+                \n\
+                There is no way to list your stores from the command line. Your \
+                store id is on the \"Your stores\" page of the GoDaddy \
+                developer portal.\n\
+                \n\
+                Examples:\n  \
+                gddy commerce store use 6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b",
             )
             .with_system(SYSTEM)
             .with_tier(Tier::Mutate)
@@ -236,7 +232,7 @@ fn current_command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<NoArgs, _, _, _>(
         CommandSpec::from_args::<NoArgs>("current", "Show the store the commerce commands use")
             .with_long(
-                "Shows the currently selected store for commerce commands. \
+                "Shows the store you selected for commerce commands. \
                 Choose one with `gddy commerce store use`.",
             )
             .with_system(SYSTEM)
@@ -271,7 +267,7 @@ fn clear_command() -> RuntimeCommandSpec {
                 "Removes the store chosen with `gddy commerce store use`.\n\
                  \n\
                  With --dry-run, nothing is removed. The saved choice is still \
-                 checked, but whether this machine can write the change is not.",
+                 checked, but whether this machine can write the change isn't.",
             )
             .with_system(SYSTEM)
             .with_tier(Tier::Mutate)

@@ -14,12 +14,9 @@ pub(crate) fn module() -> Module {
         RuntimeGroupSpec::new(
             GroupSpec::new("commerce", "Manage your GoDaddy Commerce store").with_long(
                 "Work with your GoDaddy Commerce store.\n\
-             \n\
-             \u{2022} store  \u{2014} choose the store the other commands work \
-             on, and see its details\n\
-             \n\
-             Start with `gddy commerce store use <store-id>`. Your store id is \
-             on the \"Your stores\" page of the GoDaddy developer portal.",
+                \n\
+                Start with `gddy commerce store use <store-id>`. Your store id is \
+                on the \"Your stores\" page of the GoDaddy developer portal.",
             ),
         )
         .with_group(store::group())
