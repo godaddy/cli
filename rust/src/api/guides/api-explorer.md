@@ -57,7 +57,7 @@ After you have an operation in mind, you can get its full detail. You can pass t
 - Run `operation get` with the operation:
 
   ```
-  gddy api operation get <operationId>
+  gddy api operation get <operation-id>
   ```
 
 The output shows the HTTP method, path, and summary. It also shows every parameter, every possible response, and the OAuth scopes the operation requires. A request body, if there is one, shows as a parameter named `body`.
@@ -81,15 +81,15 @@ Use these commands to see every parameter or response on an operation directly, 
 1. List every parameter or response for the operation:
 
    ```
-   gddy api parameter list --operation <operationId>
-   gddy api response list --operation <operationId>
+   gddy api parameter list --operation <operation-id>
+   gddy api response list --operation <operation-id>
    ```
 
 2. Get one parameter or response's full detail on its own:
 
    ```
-   gddy api parameter get <name> --operation <operationId>
-   gddy api response get <status> --operation <operationId>
+   gddy api parameter get <name> --operation <operation-id>
+   gddy api response get <status> --operation <operation-id>
    ```
 
 A parameter named `body` always refers to the operation's request body, if it has one.
@@ -101,7 +101,7 @@ Schemas (the shape of a request body, a parameter's value, or a response) can co
 - Run `schema get` with the schema's ID to see it in full:
 
   ```
-  gddy api schema get <id>
+  gddy api schema get <schema-id>
   ```
 
 An `id` is one of two things. It's either a shared component name shown as-is in a Schema ID column (for example `Business`), or a longer, dotted id scoped to one operation (for example `createOrder.responses.200.schema`). The dotted form is for a schema that isn't a reusable named component. Either way, copy the id straight from wherever you saw it: a Schema ID column, or a parameter or response's own detail view. You never need to construct one by hand. `schema get` always shows the complete structure. It's the last stop in this drill-down chain.
@@ -114,18 +114,18 @@ Before you run anything that changes data, preview it with the global `--dry-run
 
 ### Call an operation by ID
 
-Pass the operation's ID, and supply its path, query, header and body values with `--param name=value` (repeatable). Run `gddy api operation get <operationId>` to see which names the operation requires and which HTTP method to pass with `--method`.
+Pass the operation's ID, and supply its path, query, header and body values with `--param name=value` (repeatable). Run `gddy api operation get <operation-id>` to see which names the operation requires and which HTTP method to pass with `--method`.
 
 1. Preview the call:
 
    ```
-   gddy api call <operationId> --method <method> --param <name>=<value> --dry-run
+   gddy api call <operation-id> --method <method> --param <name>=<value> --dry-run
    ```
 
 2. Make the call:
 
    ```
-   gddy api call <operationId> --method <method> --param <name>=<value>
+   gddy api call <operation-id> --method <method> --param <name>=<value>
    ```
 
 ### Call an operation by path
@@ -174,11 +174,11 @@ Some GoDaddy APIs use GraphQL instead of OpenAPI specifications. Go to `gddy gui
 | `api domain list` | List every API domain |
 | `api operation list --domain <domain>` | List operations in a domain |
 | `api search <query>` | Full-text search across every domain |
-| `api operation get <operationId>` | Full detail for one REST operation |
-| `api parameter list/get --operation <id>` | A REST operation's parameters |
-| `api response list/get --operation <id>` | A REST operation's responses |
-| `api schema get <id>` | Full structure of a schema |
-| `api call <operationId or path> --method <method>` | Make an authenticated REST request |
+| `api operation get <operation-id>` | Full detail for one REST operation |
+| `api parameter list/get --operation <operation-id>` | A REST operation's parameters |
+| `api response list/get --operation <operation-id>` | A REST operation's responses |
+| `api schema get <schema-id>` | Full structure of a schema |
+| `api call <operation-id-or-path> --method <method>` | Make an authenticated REST request |
 
 ## Related
 

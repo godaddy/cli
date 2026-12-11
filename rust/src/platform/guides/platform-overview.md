@@ -37,7 +37,7 @@ Most `gddy platform app add <subcommand>` commands only append to `godaddy.toml`
 - `add action --name <name> --url <url>`: an HTTP endpoint the platform calls on the app's behalf.
 - `add subscription --name <name> --url <url> --events <event...>`: a webhook route for platform events. Run `gddy platform webhook event` to see valid event types.
 - `add extension <embed|checkout|blocks> ...`: a UI extension bundle (run that subcommand with `--help` for details).
-- `add settings --group <group> --slug <slug> --entry-path <path> ...`: placement metadata for a merchant-facing settings form or link. This only writes placement fields (group, slug, entryPath, order, capabilities, and icon). The presentation itself (`[settings.presentation]`) has to be hand-authored in `godaddy.toml` afterward. Go to the `platform-settings` guide (`gddy guide platform-settings`) for the full presentation shape.
+- `add settings --group <group> --slug <slug> --entry-path <entry-path> ...`: placement metadata for a merchant-facing settings form or link. This only writes placement fields (group, slug, entryPath, order, capabilities, and icon). The presentation itself (`[settings.presentation]`) has to be hand-authored in `godaddy.toml` afterward. Go to the `platform-settings` guide (`gddy guide platform-settings`) for the full presentation shape.
 
 Run `gddy platform app config validate` any time to check the manifest without a network call. It checks every rule the API would otherwise enforce (required fields, URL, UUID, and semver shapes, and settings placement rules). It reports every violation it finds.
 
@@ -48,7 +48,7 @@ Run `gddy platform app config validate` any time to check the manifest without a
 - Run `release` with the application ID and a version:
 
   ```sh
-  gddy platform app release --application-id <id> --version 1.2.3
+  gddy platform app release --application-id <application-id> --version 1.2.3
   ```
 
 ## Deploy the extensions
@@ -68,14 +68,14 @@ Run `gddy platform app config validate` any time to check the manifest without a
 1. Enable or disable the application on a store:
 
    ```sh
-   gddy platform app enable <name> --store-id <storeId>
-   gddy platform app disable <name> --store-id <storeId>
+   gddy platform app enable <name> --store-id <store-id>
+   gddy platform app disable <name> --store-id <store-id>
    ```
 
 2. Check which applications the store has enabled:
 
    ```sh
-   gddy platform app enablement --store-id <storeId>
+   gddy platform app enablement --store-id <store-id>
    ```
 
 `enablement` is the read counterpart: it lists the applications the store has enabled (an empty list if none). Use it to verify an `enable` or audit what's bound to a store. Default output fields are `name`, `status`, and `releaseVersion` (the enabled release’s version string, not the full release object). Pass `--fields id,label` or `--fields all` to include the application id, the label, or both. App listing (`list` and `info`) is separate. Those commands show developer apps in App Registry, not per-store enablements.
@@ -84,7 +84,7 @@ Run `gddy platform app config validate` any time to check the manifest without a
 
 - `gddy platform app validate <name>`: check *remote* application state (`url` and `proxy-url` set, not INACTIVE), as opposed to `config validate`'s local manifest check.
 - `gddy platform app info --name <name>` or `list`: inspect a single app or list them all (developer catalog, not store enablements).
-- `gddy platform app enablement --store-id <storeId>`: list apps enabled on a store (defaults: name, status, releaseVersion).
+- `gddy platform app enablement --store-id <store-id>`: list apps enabled on a store (defaults: name, status, releaseVersion).
 - `gddy platform app archive <name>`: irreversible. Confirm the name with `list` first.
 - `gddy platform action` and `gddy platform webhook`: browse the platform's action and webhook-event catalogs (used when choosing values for `add action` and `add subscription`).
 

@@ -21,20 +21,22 @@ To create a mailbox, run three commands in order. After the steps, a section for
 1. Check eligibility to verify the address, find which account to use, and see which consents you need to give:
 
    ```
-   gddy email check-eligibility --email <emailAddress>
+   gddy email check-eligibility --email <email-address>
    ```
 
 2. Create the mailbox to submit the provisioning request, which returns a mailbox ID right away:
 
    ```
-   gddy email create --email <emailAddress>
+   gddy email create --email <email-address>
    ```
 
 3. Poll the mailbox until `status` is `COMPLETED`:
 
    ```
-   gddy email get <mailboxId>
+   gddy email get <mailbox-id>
    ```
+
+   The `<mailbox-id>` placeholder is the mailbox ID that `create` returns.
 
 ### Check eligibility
 
@@ -202,17 +204,17 @@ Every `gddy email` command reports a failed request as an error with `error.code
 | 401 | `AUTH_REQUIRED` | Access token is missing, expired, or invalid. | Run `gddy auth login`. |
 | 403 | `NETWORK_ERROR` | Token is valid but doesn't have permission for this resource. | Confirm scopes with `gddy auth scope`, or sign in again with `gddy auth login`. |
 | 404 | `NOT_FOUND` | The requested mailbox doesn't exist or belongs to a different account. | Run `gddy email list`. |
-| 400 or 422 from `create` | `NETWORK_ERROR` | A business-rule failure, for example a missing agreement or no eligible account. The reasons are in the failure reason tables. | Run `gddy email check-eligibility --email <email>`. The two plan reasons have their own hints. |
+| 400 or 422 from `create` | `NETWORK_ERROR` | A business-rule failure, for example a missing agreement or no eligible account. The reasons are in the failure reason tables. | Run `gddy email check-eligibility --email <email-address>`. The two plan reasons have their own hints. |
 | Other 4xx, including 409 and 429 | `NETWORK_ERROR` | The API rejected the request. A 409 means a mailbox with the requested address already exists. A 429 means you exceeded the rate limit, so wait and retry. | A general hint to check the request. |
 | 5xx | `NETWORK_ERROR` | The API is failing on its side. | Retry, or check service health. |
 | No response | `NETWORK_ERROR` | The CLI couldn't reach the API. | Verify connectivity with `gddy env get`. |
 
 ## Command reference
 
-- `gddy email check-eligibility --email <email>`: see which accounts (if any) can receive a new mailbox for this address, and what consent is outstanding.
-- `gddy email create --email <email> [--account-id <id>] [--first-name <name>] [--last-name <name>] [--consent <requirement-type>]...`: submit a provisioning request. Returns right away with the mailbox at `status: EXECUTING`; poll with `gddy email get <mailbox-id>` until `COMPLETED` or `FAILED`.
+- `gddy email check-eligibility --email <email-address>`: see which accounts (if any) can receive a new mailbox for this address, and what consent is outstanding.
+- `gddy email create --email <email-address> [--account-id <account-id>] [--first-name <first-name>] [--last-name <last-name>] [--consent <requirement-type>]...`: submit a provisioning request. Returns right away with the mailbox at `status: EXECUTING`; poll with `gddy email get <mailbox-id>` until `COMPLETED` or `FAILED`.
 - `gddy email get <mailbox-id>`: look up one mailbox by ID. Use to poll provisioning status.
-- `gddy email list [--status <status>] [--field <fields>] [--page <n>] [--page-size <n>] [--total-required]`: list your mailboxes.
+- `gddy email list [--status <status>] [--field <fields>] [--page <page>] [--page-size <page-size>] [--total-required]`: list your mailboxes.
   - `--status`: filter by lifecycle status (`COMPLETED`, `EXECUTING`, `FAILED`).
   - `--field`: comma-separated list of fields to include (sparse fieldset).
   - `--page`: page number, 1-based (default `1`).
