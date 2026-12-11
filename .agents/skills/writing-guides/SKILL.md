@@ -20,7 +20,7 @@ The writing rules live in two places. Read them there, and don't copy them into 
 - [`docs/command-authoring.md`](../../../docs/command-authoring.md), sections "Write for the customer" and "Guides".
 - [`AGENTS.md`](../../../AGENTS.md), sections "User-Facing Text" and "Code File Structure".
 
-Vale checks the mechanical rules (for example, contractions, headings, sentence length and em dashes). The rules are in `.vale/styles/GddyCli`, and `.vale.ini` switches them on for guides only. A rule that has a folder under `.vale/tests` has fixtures that show what it flags and allows. After you change such a rule, run `./rust/scripts/test-vale-rules.sh`, and add a case for what you changed.
+Vale checks the mechanical rules (for example, contractions, headings, sentence length and em dashes). The rules are in `.vale/styles/GddyCli`, and `.vale.ini` switches them on for guides only. A rule that has a folder under `.vale/tests` has fixtures that show what it flags and allows. After you change such a rule, run `./.github/scripts/test-vale-rules.sh`, and add a case for what you changed.
 
 ## Check a guide before you open a pull request
 
@@ -33,7 +33,7 @@ vale sync
 vale --glob='**/guides/*.md' rust/src
 ```
 
-`vale sync` downloads the Microsoft package that `.vale.ini` lists. Run it once, and again when `.vale.ini` changes. The second command lints every guide. To lint one guide, pass its path: `vale rust/src/dns/guides/dns.md`. Vale exits with a nonzero code when it finds something. Then run `./rust/scripts/check-guide-structure.sh` for the structure rules Vale can't see: lead-ins (before sub-headings and before the first step of a procedure), soft line breaks, at most one "Concepts" section and "Related" last.
+`vale sync` downloads the Microsoft package that `.vale.ini` lists. Run it once, and again when `.vale.ini` changes. The second command lints every guide. To lint one guide, pass its path: `vale rust/src/dns/guides/dns.md`. Vale exits with a nonzero code when it finds something. Then run `./.github/scripts/check-guide-structure.sh` for the structure rules Vale can't see.
 
 Vale skips prose that follows a code block inside a list item. To catch it, also lint a copy of the guide with the list indentation removed. Copy `.vale` and `.vale.ini` into a temporary folder, because the settings in `.vale.ini` match on the path `rust/src/*/guides/`:
 
@@ -73,7 +73,7 @@ Go to the [extension's README](https://github.com/ChrisChinchilla/vale-vscode#re
 - **"Go to", not "See".** Write "Go to X for Y". End the guide with a "Related" section, not "See also".
 - **Concepts format.** Put a "Concepts" section first, and give each term one line: `**Term**: definition.` Explain what the thing is there. Put behavior (what a command does, how long it takes) in the how-to section for that command.
 - **Verb-first headings.** Use "Create the site", not "Creating a site" or "Site creation". No numbered headings.
-- **Lead-ins.** Put a sentence between a heading and its first sub-heading, and between a procedure heading and its first step.
+- **Lead-ins.** Go to the [writing guide](../../../docs/writing-guide.md#lead-ins) for what a lead-in should say.
 - **Soft line breaks.** One paragraph is one line. Hard breaks belong only in shell examples.
 - **`AI assistants:` notes carry consent guidance.** Vale skips them, so don't reword them to fix style findings. The same text sits in Rust constants and next-action descriptions, and tests assert parts of that Rust text. If command behavior changes, update the guide note and the Rust text together, keep the consent meaning, and run the related tests.
 - **Rust tests pin other guide strings.** Before you change a sentence or a heading, search `rust/` for it (for example `rg -F "What the CLI doesn't do" rust`). A test that pins the old wording fails in CI.

@@ -34,7 +34,7 @@ jobs:
         run: |
           files="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" \
             --jq '.[] | .filename, (.previous_filename // empty)')"
-          if grep -Eq '^(rust/src/(.*/)?guides/[^/]+\.md|\.vale\.ini|\.vale/.*|rust/scripts/fixtures/guide-structure/.*|rust/scripts/(check-guide-structure|test-check-guide-structure|test-vale-rules)\.sh|\.github/workflows/guides-lint\.yml)$' <<<"$files"; then
+          if grep -Eq '^(rust/src/(.*/)?guides/[^/]+\.md|\.vale\.ini|\.vale/.*|\.github/scripts/fixtures/guide-structure/.*|\.github/scripts/(check-guide-structure|test-check-guide-structure|test-vale-rules)\.sh|\.github/workflows/guides-lint\.yml)$' <<<"$files"; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "No guide, Vale config, or workflow changes; nothing to lint."
@@ -63,8 +63,8 @@ jobs:
       - name: Check guide structure
         if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
         run: |
-          ./rust/scripts/test-check-guide-structure.sh
-          ./rust/scripts/check-guide-structure.sh
+          ./.github/scripts/test-check-guide-structure.sh
+          ./.github/scripts/check-guide-structure.sh
 
       # Checks the local Vale rules against the fixtures in .vale/tests, so a change to a rule that
       # stops it from flagging a case, or makes it flag a case it should allow, fails here. The Vale
@@ -73,4 +73,4 @@ jobs:
         if: ${{ !cancelled() && steps.changes.outputs.relevant == 'true' }}
         run: |
           VALE="$(find "${RUNNER_TOOL_CACHE:-/opt/hostedtoolcache}/vale" -type f -name vale | head -n 1)"
-          VALE="$VALE" ./rust/scripts/test-vale-rules.sh
+          VALE="$VALE" ./.github/scripts/test-vale-rules.sh
