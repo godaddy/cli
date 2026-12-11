@@ -72,9 +72,10 @@ aliases, as on the other hosting groups.
      `--path`, `--require`, `--exec`, `--ssh`, `--http`, `--config`, `--user`,
      a leading `@alias`, or a second `--`. Catching these locally gives a clear
      message instead of a remote policy refusal.
-2. **Read the runners.** Call `GET /apps/{appId}/execution-runners` even with
-   `--action`. Verify that the runner exists and accepts `command`. `WP_CLI`
-   requires a non-empty command and does not accept `inputs`.
+2. **Read the runners.** Request `hosting.execution:read` and call
+   `GET /apps/{appId}/execution-runners` even with `--action`. Verify that the
+   runner exists and accepts `command`. `WP_CLI` requires a non-empty command
+   and does not accept `inputs`.
 3. **Resolve the action.** With `--action`, the key is used as given and must
    be in the runner's `actions`. Without it, the CLI joins the **first two words
    that don't start with `-`** with a dot, so `plugin list --status=active`
@@ -85,9 +86,10 @@ aliases, as on the other hosting groups.
    reports a command that does not match the action as `FAILED` with
    `POLICY_REJECTED`.
 4. **Dry run.** `--dry-run` stops here and submits nothing. See "Dry run".
-5. **Submit.** `POST /apps/{appId}/executions` with `runner`, `action` and
-   `command`, and an `Idempotency-Key` (UUID v4) made once per invocation. See
-   "Retries and idempotency".
+5. **Submit.** For a live run, request `hosting.execution:execute` immediately
+   before `POST /apps/{appId}/executions`. Send `runner`, `action` and `command`
+   with an `Idempotency-Key` (UUID v4) made once per invocation. See "Retries
+   and idempotency".
 6. **Wait** (the default). Check the `202` body first because a replay can be
    terminal. Otherwise poll the execution's `links[rel=self]`
    (`GET /apps/{appId}/executions/{executionId}`) until `status` is `COMPLETED`
@@ -212,13 +214,10 @@ behaviour for these commands only.
 ## Dry run
 
 `run` declares `.with_tier(Tier::Mutate).mutates(true).handles_dry_run(true)`.
-Unlike `api call`, which still runs GETs under `--dry-run`, this command never
-submits under `--dry-run`, for any action.
 
-- The dry run does steps 1–3. It validates, reads the runners and resolves the
-  action, so it fails for the same reasons a real run would.
-- It needs only `hosting.execution:read`. It must not trigger step-up consent
-  for `:execute`.
+- The dry run validates the inputs, reads the runners and resolves the action
+  in steps 1–3. It returns with read access before requesting execute access
+  or submitting.
 - It returns the same fields as a real submit request, marked through
   `with_dry_run()`. For example:
   `{"runner": "WP_CLI", "action": "plugin.update", "command": ["plugin", "update", "akismet"], "changesSite": true}`.
@@ -235,8 +234,14 @@ Two new scopes, declared in `rust/src/scopes/declarations.rs`:
 
 | Scope | Commands | Section |
 |---|---|---|
-| `hosting.execution:read` | `execution list/get/output`, `runner list`, and the reads and polling in `run`. It covers both status and output. | `default` |
-| `hosting.execution:execute` | `execution run`, which declares both scopes | `step_up` |
+| `hosting.execution:read` | `execution list/get/output`, `runner list`, and runner discovery, polling and output in `run`. | `default` |
+| `hosting.execution:execute` | Submit in a live `execution run`. | `step_up` |
+
+Set `.auth_optional()` on `run` so its handler controls when to resolve
+credentials. In the handler, use `credential_with_scopes` through Hosting's
+`make_client` helper. Resolve a read credential for discovery, polling and
+output, and resolve an execute credential only at submit. This follows the
+deferred authentication pattern in [the `api call` handler](../../rust/src/api/call.rs).
 
 `:execute` qualifies for `step_up` under "can take a live site offline", one of
 the four reasons in `declarations.rs`. For example, `plugin.deactivate` or a bad
@@ -343,7 +348,9 @@ the discovery metadata is updated to match.
   - action inference, including global flags before the subcommand, and its
     refusal;
   - runners read even with `--action`;
-  - dry run submits nothing and asks only for the read scope;
+  - dry run succeeds with a read-only credential, with no execute scope
+    request or submit. A real run requests execute scope after discovery and
+    before submit, and sends no submit if execute authentication fails;
   - submit sends a fixed `Idempotency-Key`, and every retry case reuses it;
   - `409` concurrency is not retried;
   - a replayed `202` that is already terminal;
