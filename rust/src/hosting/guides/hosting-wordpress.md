@@ -20,28 +20,59 @@ The following terms and concepts are relevant to managed WordPress sites:
 
 ## Create the site
 
-```sh
-gddy hosting app create --app-type MHWP --name my-site
-gddy hosting operation get --operation-id <operation-id>
-```
+1. Create the site:
 
-Creation is asynchronous but usually finishes in seconds. Poll until COMPLETED, then take `app.id` from the response and read the site's URL:
+   ```sh
+   gddy hosting app create --app-type MHWP --name my-site
+   ```
 
-```sh
-gddy hosting app get --app-id <app-id>
-```
+2. Poll until the operation shows COMPLETED (usually a few seconds), then take `app.id` from the response:
 
-## Take it live, or back behind the placeholder
+   ```sh
+   gddy hosting operation get --operation-id <operation-id>
+   ```
 
-```sh
-gddy hosting app publish --app-id <app-id>
-gddy hosting app unpublish --app-id <app-id>
-gddy hosting operation get --operation-id <operation-id>
-```
+3. Read the site's URL:
 
-Both return an operation ID to poll. Unpublishing changes nothing inside the site: the content stays in place and visitors see the placeholder page again.
+   ```sh
+   gddy hosting app get --app-id <app-id>
+   ```
 
-Going live needs a plan with a free published-site slot. If publishing fails because no slots are available, upgrade the plan in Airo App Builder or unpublish another site first. `hosting deployment publish` doesn't apply to WordPress sites.
+## Take the site live
+
+Going live needs a plan with a free published-site slot. The command returns an operation ID to poll. `hosting deployment publish` doesn't apply to WordPress sites. If publishing fails, go to the "Fix publishing errors" section later in this guide.
+
+1. Publish the site:
+
+   ```sh
+   gddy hosting app publish --app-id <app-id>
+   ```
+
+2. Poll until the operation shows COMPLETED:
+
+   ```sh
+   gddy hosting operation get --operation-id <operation-id>
+   ```
+
+## Take the site offline
+
+Unpublishing shows visitors to your site a placeholder page. Your site's content remains in place for you to edit and re-publish later. The command returns an operation ID to poll if you want to wait for the unpublish to complete.
+
+1. Unpublish the site:
+
+   ```sh
+   gddy hosting app unpublish --app-id <app-id>
+   ```
+
+2. Poll until the operation shows COMPLETED:
+
+   ```sh
+   gddy hosting operation get --operation-id <operation-id>
+   ```
+
+## Fix publishing errors
+
+If publishing fails because no slots are available, upgrade the plan in Airo App Builder or unpublish another site first. These errors can happen:
 
 | Error | Meaning | Next step |
 |---|---|---|
@@ -52,9 +83,13 @@ Going live needs a plan with a free published-site slot. If publishing fails bec
 
 ## Rename the site
 
-```sh
-gddy hosting app update --app-id <app-id> --name my-site
-```
+The new name labels the site in the CLI and in Airo App Builder. It isn't the WordPress site title.
+
+- Update the site's name:
+
+  ```sh
+  gddy hosting app update --app-id <app-id> --name my-site
+  ```
 
 The command has these options:
 
@@ -66,20 +101,31 @@ The command has these options:
 
 ## Delete the site
 
-```sh
-gddy hosting app delete --app-id <app-id>
-gddy hosting app get --app-id <app-id>
-```
+Deletion removes the site and its content. It can't be undone.
 
-Deletion removes the site and its content. It can't be undone. The command returns after deletion has started. `hosting app get` shows status DELETING until deletion finishes, and then reports it wasn't found. There is no operation to poll. If the service is temporarily unavailable, wait a few seconds and run the command again. To take the site offline but keep its content, run `hosting app unpublish` instead.
+1. Delete the site:
+
+   ```sh
+   gddy hosting app delete --app-id <app-id>
+   ```
+
+2. Check the status:
+
+   ```sh
+   gddy hosting app get --app-id <app-id>
+   ```
+
+The command returns after deletion has started. `hosting app get` shows status DELETING until deletion finishes, and then reports it wasn't found. There is no operation to poll. If the service is temporarily unavailable, wait a few seconds and run the command again. To take the site offline but keep its content, run `hosting app unpublish` instead.
 
 ## Read the PHP and WordPress versions
 
-```sh
-gddy hosting runtime get --app-id <app-id>
-```
+The runtime shows which WordPress and PHP versions the site runs.
 
-The response lists the site's WordPress and PHP versions.
+- Get the runtime for the site:
+
+  ```sh
+  gddy hosting runtime get --app-id <app-id>
+  ```
 
 ## What the CLI doesn't do for WordPress sites
 

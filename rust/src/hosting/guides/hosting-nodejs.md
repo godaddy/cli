@@ -22,35 +22,37 @@ The following terms and concepts are relevant to deploying a Node.js application
 
 ## Create the app
 
-App creation is asynchronous. The command returns an operation ID immediately:
+The `create` command starts the asynchronous app creation process.
 
-```sh
-gddy hosting app create --app-type NODEJS --name my-app
-```
+1. Create the app, either letting GoDaddy choose the hosting product for your account or choosing it yourself with `--hosting-product WEB_HOSTING` or `--hosting-product AIRO`:
 
-Without more flags, GoDaddy chooses the hosting product for your account. To choose it yourself, add `--hosting-product WEB_HOSTING` or `--hosting-product AIRO`. The flag works with `--app-type NODEJS` only.
+   ```sh
+   # GoDaddy chooses the hosting product
+   gddy hosting app create --app-type NODEJS --name my-app
 
-```sh
-gddy hosting app create --app-type NODEJS --name my-app --hosting-product AIRO
-```
+   # You choose the hosting product
+   gddy hosting app create --app-type NODEJS --name my-app --hosting-product AIRO
+   ```
 
-If create fails because Airo App Builder isn't available for your account, check that your Airo App Builder plan is active. Or run the command again with `--hosting-product WEB_HOSTING` to host the app on a Web Hosting plan.
+2. Poll until the operation shows COMPLETED using the operation ID output by the create command:
 
-Poll until COMPLETED, then note the `app.id` in the response:
+   ```sh
+   gddy hosting operation get --operation-id <operation-id>
+   ```
 
-```sh
-gddy hosting operation get --operation-id <operation-id>
-```
+If create fails because Airo App Builder isn't available for your account, check that your GoDaddy Hosting plan is active. Or run the command again with `--hosting-product WEB_HOSTING` to host the app on a Web Hosting plan.
 
 ## Check where the app runs
 
-Both products take the same steps up to the preview. The steps after that differ, so check which one your app uses:
+Both products take the same steps up to the preview. The steps after that differ, so check which one your app uses.
 
-```sh
-gddy hosting app get --app-id <app-id>
-```
+- Get the app and read its `hostingProduct` field:
 
-The `hostingProduct` field is `WEB_HOSTING` or `AIRO`. Go to the "Attach a plan" section later in this guide only if it's `WEB_HOSTING`. An app on `AIRO` has no plan to attach, so skip that section and the "Buy a plan" section.
+  ```sh
+  gddy hosting app get --app-id <app-id>
+  ```
+
+The field value is `WEB_HOSTING` or `AIRO`. Go to the "Attach a plan" section later in this guide only if it's `WEB_HOSTING`. An app on `AIRO` has no plan to attach, so skip that section and the "Buy a plan" section.
 
 ## Prepare the source
 
@@ -73,68 +75,93 @@ For a full list of application requirements and instructions on preparing a `.zi
 
 ## Upload the source code
 
-Deploys code to the app's PREVIEW environment. You can run this again to replace your earlier upload.
+This deploys code to the app's PREVIEW environment. You can run these steps again to replace your earlier upload.
 
-```sh
-gddy hosting source upload --app-id <app-id> --file ./app.zip
-```
+1. Upload the source code:
 
-Poll the import until COMPLETED:
+   ```sh
+   gddy hosting source upload --app-id <app-id> --file ./app.zip
+   ```
 
-```sh
-gddy hosting source status --app-id <app-id> --import-id <import-id>
-```
+2. Poll the import until it shows COMPLETED:
+
+   ```sh
+   gddy hosting source status --app-id <app-id> --import-id <import-id>
+   ```
 
 ## Preview the app
 
-After the import is `COMPLETED`, the app is live on its `PREVIEW` URL. Retrieve it:
+After the import is `COMPLETED`, the app is live on its `PREVIEW` URL.
 
-```sh
-gddy hosting app get --app-id <app-id>
-```
+- Get the app and read its URLs:
+
+  ```sh
+  gddy hosting app get --app-id <app-id>
+  ```
 
 The `urls` field shows the address for each environment.
 
 ## Attach a plan (Web Hosting apps, first deploy only)
 
-An app on a Web Hosting plan must have that plan attached before its first publish. Skip this section for an app on Airo App Builder. Its `subscription get` and `subscription attach` commands fail because the app has no hosting plan.
+An app on a Web Hosting plan must have that plan attached before its first publish. Skip this section for an app on Airo App Builder. Its `subscription get` and `subscription attach` commands fail because the app has no hosting plan. Skip this section on later deploys.
 
-Check whether the app is already on a subscription:
+1. Check whether the app is already on a subscription:
 
-```sh
-gddy hosting subscription get --app-id <app-id>
-```
+   ```sh
+   gddy hosting subscription get --app-id <app-id>
+   ```
 
-If not, list subscriptions and attach the app to one with open slots (`availableSlots > 0`).
+2. If the app isn't on a subscription, list the subscriptions and find one with open slots (`availableSlots > 0`):
 
-```sh
-gddy hosting subscription list --hosting-product=WEB_HOSTING
-gddy hosting subscription attach --app-id <app-id> --subscription-id <subscription-id>
-```
+   ```sh
+   gddy hosting subscription list --hosting-product=WEB_HOSTING
+   ```
 
-If several plans have open slots, pick the one you want.
+3. If you found a subscription with an open slot, attach the app to it:
 
-If `totalAvailableSlots` is 0, go to the "Buy a plan" section later in this guide.
+   ```sh
+   gddy hosting subscription attach --app-id <app-id> --subscription-id <subscription-id>
+   ```
 
-Skip this on later deploys.
+If the app is already on a subscription, skip steps 2 and 3. If several plans have open slots, pick the one you want. If `totalAvailableSlots` is 0, go to the "Buy a plan" section later in this guide.
 
 ## Buy a plan
 
-To publish an app on a Web Hosting plan to a live URL, you must attach the app to a plan you own. An app on Airo App Builder uses your Airo App Builder plan instead, so don't buy a Web Hosting plan for it. Buy a plan if none has an open slot, or if you want a separate one. Find one in the catalog, then check out by following `gddy guide shopping`:
+To publish an app on a Web Hosting plan to a live URL, you must attach the app to a plan you own. An app on Airo App Builder uses your GoDaddy Hosting plan instead, so don't buy a Web Hosting plan for it. Buy a plan if none has an open slot, or if you want a separate one.
 
-```sh
-gddy shopping catalog search --category webHosting
-```
+1. Find a plan in the catalog:
 
-AI assistants: if an existing plan has an open slot, tell the user and let them choose between attaching the app to it and buying a new plan. Buying is a purchase, so follow the consent steps in `gddy guide shopping` before checkout.
+   ```sh
+   gddy shopping catalog search --category webHosting
+   ```
 
-When the order completes, poll `gddy hosting subscription list --hosting-product=WEB_HOSTING` until a plan with a free slot displays whose `subscriptionId` wasn't in the list before checkout. Attach the app to that plan.
+   AI assistants: if an existing plan has an open slot, tell the user and let them choose between attaching the app to it and buying a new plan. Buying is a purchase, so follow the consent steps in `gddy guide shopping` before checkout.
+
+2. Check out by following `gddy guide shopping`.
+
+3. When the order completes, poll the subscription list until a plan with a free slot displays whose `subscriptionId` wasn't in the list before checkout:
+
+   ```sh
+   gddy hosting subscription list --hosting-product=WEB_HOSTING
+   ```
+
+Attach the app to that plan, as the "Attach a plan" section earlier in this guide describes.
 
 ## Publish the app
 
-```sh
-gddy hosting deployment publish --app-id <app-id>
-```
+Publishing promotes the tested upload from PREVIEW to PUBLISH, the production environment. A Web Hosting app needs a plan attached before its first publish.
+
+1. Publish the app:
+
+   ```sh
+   gddy hosting deployment publish --app-id <app-id>
+   ```
+
+2. Poll until the deployment shows COMPLETED:
+
+   ```sh
+   gddy hosting deployment get --app-id <app-id> --deployment-id <deployment-id>
+   ```
 
 If publish returns `WH_PLAN_REQUIRED`, the Web Hosting app has no plan. Go to the "Attach a plan" section earlier in this guide.
 
@@ -144,25 +171,26 @@ For an app on Airo App Builder, publish can return these errors:
 - `APP_SUSPENDED`: the app has a suspended status. Check the app and your plan in Airo App Builder, then publish again.
 - An error that says going live from the command line isn't available for the app yet: publish the app from Airo App Builder.
 
-Poll until COMPLETED:
+## Attach a custom domain
 
-```sh
-gddy hosting deployment get --app-id <app-id> --deployment-id <deployment-id>
-```
+Attach a `CUSTOM` domain after you publish the app.
 
-## Custom domains
+1. Attach the domain:
+
+   ```sh
+   gddy hosting domain attach --app-id <app-id> --hostname www.example.com
+   ```
+
+2. Read the domain back with all fields:
+
+   ```sh
+   gddy hosting domain get --app-id <app-id> --domain-id <domain-id> --fields all
+   ```
 
 Every domain on an app has a `domainType`:
 
 - **`PREFIX`**: the hostname GoDaddy gives the app. By default it starts with the app's ID. A `PREFIX` domain replaces that first part with a name you choose, for example `helloworld.c39.airoapp.ai`. You change the prefix in the hosting UI, not with this CLI.
 - **`CUSTOM`**: a hostname you own and attach to the app. If its DNS is on GoDaddy, you don't need to do anything more.
-
-Attach a `CUSTOM` domain after you publish the app. Then read it back with all fields, because `domainType` isn't in the default output of `domain get` or `domain list`:
-
-```sh
-gddy hosting domain attach --app-id <app-id> --hostname www.example.com
-gddy hosting domain get --app-id <app-id> --domain-id <domain-id> --fields all
-```
 
 The following examples show the `data` part of the output. The CLI also prints `next_actions`, which suggests the command to detach the domain. This is a `PREFIX` domain:
 
@@ -199,7 +227,13 @@ Keep polling until `verificationStatus` is `ACTIVE`. `cdnStatus` follows CDN pro
 
 ## Redeploy the app
 
-Upload the source again, wait for the import to complete, then publish again. Skip the "Create the app" and "Attach a plan" sections. The app already exists, and a Web Hosting app already has its plan.
+Skip the "Create the app" and "Attach a plan" sections. The app already exists, and a Web Hosting app already has its plan.
+
+1. Upload the source again, as the "Upload the source code" section earlier in this guide describes.
+
+2. Wait for the import to complete.
+
+3. Publish again, as the "Publish the app" section earlier in this guide describes.
 
 ## Other commands
 
