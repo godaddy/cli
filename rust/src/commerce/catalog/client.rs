@@ -22,8 +22,10 @@ use serde_json::{Value, from_value};
 use uuid::Uuid;
 
 use super::operations::{
-    Product, ProductArchive, ProductCreate, ProductList, ProductUpdate, Variant, VariantList,
-    product, product_archive, product_create, product_list, product_update, variant, variant_list,
+    Product, ProductArchive, ProductCreate, ProductList, ProductUpdate, Variant, VariantArchive,
+    VariantCreate, VariantList, VariantUpdate, product, product_archive, product_create,
+    product_list, product_update, variant, variant_archive, variant_create, variant_list,
+    variant_update,
 };
 use crate::{
     api::http::encode_path_segment, commerce::client::http_error, environments, error::GddyError,
@@ -50,6 +52,14 @@ const BAD_REQUEST: &str = "BAD_REQUEST";
 /// What the subgraph says when a mutation names a product the store does not
 /// have. A query for one says `null` instead.
 const NOT_FOUND: &str = "NOT_FOUND";
+/// What it says when a mutation names a product to put something in that the store
+/// does not have.
+const ENTITY_NOT_FOUND: &str = "ENTITY_NOT_FOUND";
+/// What it says when a value that has to be unique, such as a variant's code or
+/// handle, is already taken.
+const CONFLICT: &str = "CONFLICT";
+/// The most variants one `createSkus` request takes.
+pub(super) const VARIANT_BATCH_LIMIT: usize = 25;
 
 /// What to try for a failure that no change to the command's input can repair:
 /// a query gddy itself sends, or an answer it cannot read. The default hint for
@@ -57,6 +67,65 @@ const NOT_FOUND: &str = "NOT_FOUND";
 /// user looking for a mistake they did not make.
 const NOT_FIXABLE_BY_INPUT: &str = "Retry. If it keeps failing, update gddy with `gddy update apply` and \
      report it, naming the message above.";
+
+/// A request that failed, and whether it is known that the API did nothing.
+struct Failed {
+    error: CliCoreError,
+    /// `true` when the API said it refused the request, so nothing was changed.
+    /// `false` when it may have been acted on: the connection was lost, the answer
+    /// was cut off or could not be read, or a gateway failed after the API had
+    /// committed.
+    refused: bool,
+}
+
+impl Failed {
+    fn refused(error: CliCoreError) -> Self {
+        Self {
+            error,
+            refused: true,
+        }
+    }
+
+    fn unknown(error: CliCoreError) -> Self {
+        Self {
+            error,
+            refused: false,
+        }
+    }
+}
+
+/// What a run of variant creations did, as far as is known: the variants whose
+/// creation was confirmed, in order, and why the run stopped short, if it did.
+///
+/// `created` holds only what the API acknowledged. When the run stopped because
+/// the outcome of a request is not known (see [`VariantBatchFailure::Unknown`]),
+/// some of the variants of that request may exist as well, and are not here.
+pub(super) struct VariantBatch {
+    pub(super) created: Vec<variant_create::VariantCreateCreateSkus>,
+    pub(super) failure: Option<VariantBatchFailure>,
+}
+
+/// Why a run of variant creations stopped.
+pub(super) enum VariantBatchFailure {
+    /// The store does not have the product.
+    ProductNotFound,
+    /// The API refused a request. It makes a request's changes all or none, so
+    /// none of that request's variants were made, and the ones before it were.
+    Refused(CliCoreError),
+    /// A request failed in a way that does not say whether it was acted on: the
+    /// connection was lost, the answer was cut off or unreadable, or a gateway
+    /// failed. Its variants may or may not exist, and the ones after it were not
+    /// sent. The span `from..from + count` of the variants that were given is the
+    /// one to look for before trying again.
+    Unknown {
+        error: CliCoreError,
+        /// The position, in the order the variants were given, of the first
+        /// variant of the request whose outcome is not known.
+        from: usize,
+        /// How many variants that request carried.
+        count: usize,
+    },
+}
 
 /// A client for one store's catalog subgraph.
 pub(super) struct CatalogClient {
@@ -148,11 +217,29 @@ impl CatalogClient {
         on_bad_request: fn() -> CliCoreError,
         missing_is_none: bool,
     ) -> Result<Option<Q::ResponseData>> {
+        self.exchange_certain::<Q>(variables, fields, on_bad_request, missing_is_none)
+            .await
+            .map_err(|failed| failed.error)
+    }
+
+    /// [`exchange`](Self::exchange), with each failure marked for whether it is
+    /// known that the API did nothing. A caller that changes something needs the
+    /// difference: after a refusal it can say nothing was done, and after anything
+    /// else the change may have been made and the answer lost.
+    async fn exchange_certain<Q: GraphQLQuery>(
+        &self,
+        variables: Q::Variables,
+        fields: &[&str],
+        on_bad_request: fn() -> CliCoreError,
+        missing_is_none: bool,
+    ) -> std::result::Result<Option<Q::ResponseData>, Failed> {
         let mut payload = serde_json::to_value(Q::build_query(variables)).map_err(|_| {
-            GddyError::unexpected("the catalog request could not be built")
-                .with_fix(NOT_FIXABLE_BY_INPUT)
-                .with_system(SYSTEM)
-                .into_cli_error()
+            Failed::refused(
+                GddyError::unexpected("the catalog request could not be built")
+                    .with_fix(NOT_FIXABLE_BY_INPUT)
+                    .with_system(SYSTEM)
+                    .into_cli_error(),
+            )
         })?;
         if let Some(variables) = payload.get_mut("variables") {
             omit_unset(variables);
@@ -170,61 +257,85 @@ impl CatalogClient {
             .json(&payload)
             .build()
             .map_err(|error| {
-                GddyError::unexpected(format!("the catalog request could not be built: {error}"))
+                Failed::refused(
+                    GddyError::unexpected(format!(
+                        "the catalog request could not be built: {error}"
+                    ))
                     .with_fix(NOT_FIXABLE_BY_INPUT)
                     .with_system(SYSTEM)
-                    .into_cli_error()
+                    .into_cli_error(),
+                )
             })?;
         notify_request_metadata_only(&request);
+        // A request that fails in flight may or may not have been acted on: a
+        // refused connection and a connection lost after the API committed are
+        // the same to the caller, so neither is a known refusal.
         let response = execute_and_observe_metadata_only(&self.http, request)
             .await
-            .map_err(network_error)?;
+            .map_err(|error| Failed::unknown(network_error(error)))?;
 
         // An error status is mapped by the status alone, so its body is never
         // read: a body that is cut off or times out must not turn a 404 or 401
         // into a network error and lose the advice that goes with it.
+        //
+        // A status below 500 is the API declining the request before it did
+        // anything. A 5xx is not: a gateway can fail after the API committed.
         let status = response.status();
         if !status.is_success() {
-            return Err(http_error(status.as_u16(), &self.store_id, &self.env));
+            let error = http_error(status.as_u16(), &self.store_id, &self.env);
+            return Err(if status.is_server_error() {
+                Failed::unknown(error)
+            } else {
+                Failed::refused(error)
+            });
         }
-        let bytes = response.bytes().await.map_err(network_error)?;
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|error| Failed::unknown(network_error(error)))?;
 
         // serde's message can quote the value it choked on, so only the position
         // of a syntax error is reported, and nothing of a shape mismatch.
         let parsed: Response<Value> = serde_json::from_slice(&bytes).map_err(|error| {
-            GddyError::unexpected(format!(
-                "the Commerce API sent an answer that could not be read (line {}, column {})",
-                error.line(),
-                error.column()
-            ))
-            .with_fix(NOT_FIXABLE_BY_INPUT)
-            .with_system(SYSTEM)
-            .into_cli_error()
+            Failed::unknown(
+                GddyError::unexpected(format!(
+                    "the Commerce API sent an answer that could not be read (line {}, column {})",
+                    error.line(),
+                    error.column()
+                ))
+                .with_fix(NOT_FIXABLE_BY_INPUT)
+                .with_system(SYSTEM)
+                .into_cli_error(),
+            )
         })?;
         if let Some(errors) = parsed.errors.filter(|errors| !errors.is_empty()) {
             if missing_is_none
                 && errors
                     .iter()
-                    .all(|error| error_code(error) == Some(NOT_FOUND))
+                    .all(|error| matches!(error_code(error), Some(NOT_FOUND | ENTITY_NOT_FOUND)))
             {
                 return Ok(None);
             }
-            return Err(graphql_error(
+            // The API said it refused: an answer with errors is a refusal, and the
+            // API makes a request's changes all or none.
+            return Err(Failed::refused(graphql_error(
                 &errors,
                 &self.store_id,
                 &self.env,
                 on_bad_request,
-            ));
+            )));
         }
         let data = parsed
             .data
-            .ok_or_else(|| malformed("it had neither data nor an error"))?;
+            .ok_or_else(|| Failed::unknown(malformed("it had neither data nor an error")))?;
         if !answers(&data, fields) {
-            return Err(malformed("it did not contain what was asked for"));
+            return Err(Failed::unknown(malformed(
+                "it did not contain what was asked for",
+            )));
         }
         from_value(data)
             .map(Some)
-            .map_err(|_| malformed("it was not shaped as expected"))
+            .map_err(|_| Failed::unknown(malformed("it was not shaped as expected")))
     }
 
     /// One product, by id. `None` when the store has no product with that id,
@@ -344,6 +455,128 @@ impl CatalogClient {
         Ok(data.sku_group)
     }
 
+    /// Creates variants of a product, 25 to a request, in the order given.
+    ///
+    /// The API makes a request's variants all or none, so a request it refuses
+    /// made none of its own. But a request that fails without a refusal (a lost
+    /// connection, an answer that was cut off, a gateway error) may have been
+    /// acted on, and the answer is all there was to say so. `created` is therefore
+    /// only what was confirmed, and the failure says which kind it was: a
+    /// [`Refused`](VariantBatchFailure::Refused) one means everything not in
+    /// `created` was not made, and an [`Unknown`](VariantBatchFailure::Unknown) one
+    /// gives the span that has to be looked at before trying again, and leaves out
+    /// the requests after it, which were not sent.
+    ///
+    /// `failure` is `None` when every variant was confirmed. A product that is not
+    /// there is [`ProductNotFound`](VariantBatchFailure::ProductNotFound), which the
+    /// API says before it makes anything.
+    pub(super) async fn create_variants(
+        &self,
+        inputs: Vec<variant_create::CreateSKUInput>,
+    ) -> VariantBatch {
+        let mut created: Vec<variant_create::VariantCreateCreateSkus> =
+            Vec::with_capacity(inputs.len());
+        // Each variant is moved into its request once, as the iterator hands it out.
+        // Cutting the front off a vector instead copies everything after the cut, so
+        // a long run would copy its tail again for every request.
+        let mut inputs = inputs.into_iter();
+        let mut from = 0;
+        loop {
+            let batch: Vec<_> = inputs.by_ref().take(VARIANT_BATCH_LIMIT).collect();
+            let sent = batch.len();
+            if sent == 0 {
+                break;
+            }
+            let answered = self
+                .exchange_certain::<VariantCreate>(
+                    variant_create::Variables { input: batch },
+                    &["createSkus"],
+                    request_refused,
+                    true,
+                )
+                .await;
+            let made = match answered {
+                Ok(Some(data)) => data.create_skus,
+                Ok(None) => {
+                    return VariantBatch {
+                        created,
+                        failure: Some(VariantBatchFailure::ProductNotFound),
+                    };
+                }
+                Err(Failed { error, refused }) => {
+                    return VariantBatch {
+                        created,
+                        failure: Some(if refused {
+                            VariantBatchFailure::Refused(error)
+                        } else {
+                            VariantBatchFailure::Unknown {
+                                error,
+                                from,
+                                count: sent,
+                            }
+                        }),
+                    };
+                }
+            };
+            match made {
+                Some(made) if made.len() == sent => created.extend(made),
+                // An answer that is the wrong size does not say which were made.
+                _ => {
+                    return VariantBatch {
+                        created,
+                        failure: Some(VariantBatchFailure::Unknown {
+                            error: malformed("it did not contain the variants that were created"),
+                            from,
+                            count: sent,
+                        }),
+                    };
+                }
+            }
+            from += sent;
+        }
+        VariantBatch {
+            created,
+            failure: None,
+        }
+    }
+
+    /// Changes a variant's own fields. `None` when the store has no variant with
+    /// that id.
+    pub(super) async fn update_variant(
+        &self,
+        id: &str,
+        input: variant_update::MutationUpdateSkuInput,
+    ) -> Result<Option<variant_update::VariantUpdateUpdateSku>> {
+        let data = self
+            .exchange::<VariantUpdate>(
+                variant_update::Variables {
+                    id: id.to_owned(),
+                    input,
+                },
+                &["updateSku"],
+                request_refused,
+                true,
+            )
+            .await?;
+        Ok(data.and_then(|data| data.update_sku))
+    }
+
+    /// Archives a variant. `None` when the store has no variant with that id.
+    pub(super) async fn archive_variant(
+        &self,
+        id: &str,
+    ) -> Result<Option<variant_archive::VariantArchiveArchiveSku>> {
+        let data = self
+            .exchange::<VariantArchive>(
+                variant_archive::Variables { id: id.to_owned() },
+                &["archiveSku"],
+                request_refused,
+                true,
+            )
+            .await?;
+        Ok(data.and_then(|data| data.archive_sku))
+    }
+
     /// Creates a product and returns it as the API stored it. The API answers
     /// with the product it made, so an answer that is `null` is not a created
     /// product and is refused as a malformed one.
@@ -449,6 +682,16 @@ fn graphql_error(
     if has(BAD_REQUEST) {
         return on_bad_request();
     }
+    if has(CONFLICT) {
+        return GddyError::validation("that code or handle is already in use")
+            .with_fix(
+                "Use a different --code or --handle. A handle is made from the \
+                name when --handle is left off, so two with the same name each \
+                need a --handle.",
+            )
+            .with_system(SYSTEM)
+            .into_cli_error();
+    }
     if has(VALIDATION_ERROR) {
         return GddyError::validation(describe_refusal(errors))
             .with_system(SYSTEM)
@@ -513,12 +756,36 @@ fn describe_field(field: &Value) -> Option<String> {
             _ => None,
         })
         .collect::<Option<Vec<String>>>()?;
+    // The API names a field in its own words, and where the CLI says something
+    // else the person would look for the wrong flag: the API's `name` is the
+    // handle, and the `--name` it would send them to is the API's `label`. So the
+    // field is named as the CLI names it, and without the `input` wrapper, which is
+    // the API's and not anything a person typed.
+    let path: Vec<String> = path
+        .into_iter()
+        .skip_while(|part| part == "input")
+        .map(|part| cli_field_name(&part))
+        .collect();
     // A refusal of the request as a whole has no field to name.
     Some(if path.is_empty() {
         code.to_owned()
     } else {
         format!("{} ({code})", path.join("."))
     })
+}
+
+/// What the CLI calls a field the API names `api_name`, where it is not the same:
+/// the API's `label` is a name and its `name` is a handle, and it stores the
+/// opposite of `ships` and spells out a weight's unit as `unitOfWeight`.
+fn cli_field_name(api_name: &str) -> String {
+    match api_name {
+        "label" => "name",
+        "name" => "handle",
+        "disableShipping" => "ships",
+        "unitOfWeight" => "weightUnit",
+        other => other,
+    }
+    .to_owned()
 }
 
 /// Whether `text` is a short identifier (letters, digits, `_`, `-`, `.`), the

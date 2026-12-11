@@ -1,9 +1,14 @@
 //! `gddy commerce catalog product variant` — the variants of a product: the
 //! versions of it that are sold, such as a size or a colour.
 
+mod archive;
+mod create;
+mod fields;
 mod get;
 mod list;
 mod output;
+mod result;
+mod update;
 
 use cli_engine::{GroupSpec, RuntimeGroupSpec};
 
@@ -18,4 +23,10 @@ pub(super) fn group() -> RuntimeGroupSpec {
     )
     .with_command(list::command())
     .with_command(get::command())
+    .with_command(create::command())
+    .with_command(update::command())
+    .with_command(archive::command())
 }
+
+#[cfg(test)]
+mod tests;

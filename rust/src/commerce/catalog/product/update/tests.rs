@@ -36,7 +36,7 @@ fn args(product_id: &str) -> UpdateArgs {
     UpdateArgs {
         store: StoreIdArg { store_id: None },
         product_id: product_id.to_owned(),
-        label: None,
+        handle: None,
         description: None,
         status: None,
         name: None,
@@ -90,12 +90,13 @@ async fn only_the_details_named_are_sent() {
         })
         .await;
     let mut given = args(PRODUCT_ID);
-    given.label = Some("Classic T-Shirt".to_owned());
+    given.name = Some("Classic T-Shirt".to_owned());
 
     let result = run(&server, &given).await.expect("updated");
 
     mock.assert_async().await;
-    assert_eq!(result.data["label"], "Classic T-Shirt");
+    assert_eq!(result.data["name"], "Classic T-Shirt");
+    assert_eq!(result.data["handle"], "classic-tee");
     assert_eq!(result.data["priceMin"], 9.5);
 }
 
@@ -115,10 +116,10 @@ async fn every_detail_named_is_sent() {
         })
         .await;
     let mut given = args(PRODUCT_ID);
-    given.label = Some("L".to_owned());
+    given.name = Some("L".to_owned());
     given.description = Some("D".to_owned());
     given.status = Some("ACTIVE".to_owned());
-    given.name = Some("n-1".to_owned());
+    given.handle = Some("n-1".to_owned());
 
     run(&server, &given).await.expect("updated");
 
@@ -138,7 +139,7 @@ async fn the_id_is_sent_hyphenated_and_in_lower_case() {
         })
         .await;
     let mut given = args(&format!("  {}  ", PRODUCT_ID.to_uppercase()));
-    given.label = Some("L".to_owned());
+    given.name = Some("L".to_owned());
 
     run(&server, &given).await.expect("updated");
 
@@ -169,7 +170,7 @@ async fn naming_nothing_to_change_is_refused_before_the_api_is_reached() {
 
     let text = text_of(&error);
     assert_eq!(code_of(&error), codes::VALIDATION_ERROR);
-    assert!(text.contains("--label"), "{text}");
+    assert!(text.contains("--name"), "{text}");
     assert!(!connected.get(), "the API was connected to");
     assert_eq!(mock.calls_async().await, 0);
 }
@@ -186,7 +187,7 @@ async fn a_malformed_id_never_reaches_the_api() {
         .await;
     let connected = Cell::new(false);
     let mut given = args("not-a-uuid");
-    given.label = Some("L".to_owned());
+    given.name = Some("L".to_owned());
 
     let error = update(&given, "ote", false, || {
         connected.set(true);
@@ -214,7 +215,7 @@ async fn a_missing_product_is_a_clear_not_found() {
         })
         .await;
     let mut given = args(PRODUCT_ID);
-    given.label = Some("L".to_owned());
+    given.name = Some("L".to_owned());
 
     let error = run(&server, &given).await.expect_err("missing");
 
@@ -239,13 +240,13 @@ async fn a_refused_detail_is_named_and_the_api_text_is_not_shown() {
         })
         .await;
     let mut given = args(PRODUCT_ID);
-    given.name = Some("Bad Name!".to_owned());
+    given.handle = Some("Bad Name!".to_owned());
 
     let error = run(&server, &given).await.expect_err("refused");
 
     let text = text_of(&error);
     assert_eq!(code_of(&error), codes::VALIDATION_ERROR);
-    assert!(text.contains("input.name (invalid_string)"), "{text}");
+    assert!(text.contains("handle (invalid_string)"), "{text}");
     assert!(!text.contains("Bad Name!"), "{text}");
 }
 
@@ -260,7 +261,7 @@ async fn the_read_back_step_names_the_store_only_when_one_was_given() {
         })
         .await;
     let mut named = args(PRODUCT_ID);
-    named.label = Some("L".to_owned());
+    named.name = Some("L".to_owned());
     named.store.store_id = Some(STORE_ID.to_owned());
     let mut selected = named.clone();
     selected.store.store_id = None;
@@ -319,7 +320,7 @@ async fn a_preview_reads_the_product_and_changes_nothing() {
         })
         .await;
     let mut given = args(PRODUCT_ID);
-    given.label = Some("New".to_owned());
+    given.name = Some("New".to_owned());
     given.status = Some("ACTIVE".to_owned());
 
     let result = update(&given, "ote", true, || {
@@ -336,7 +337,7 @@ async fn a_preview_reads_the_product_and_changes_nothing() {
     assert_eq!(result.data["productId"], PRODUCT_ID);
     assert_eq!(
         result.data["changes"],
-        json!({ "label": "New", "status": "ACTIVE" })
+        json!({ "name": "New", "status": "ACTIVE" })
     );
 }
 
@@ -353,7 +354,7 @@ async fn a_preview_of_a_missing_product_is_not_found() {
         })
         .await;
     let mut given = args(PRODUCT_ID);
-    given.label = Some("New".to_owned());
+    given.name = Some("New".to_owned());
 
     let error = update(&given, "ote", true, || {
         let client = client_for(&server);
@@ -394,7 +395,7 @@ async fn a_preview_says_an_empty_description_clears_it() {
         })
         .await;
     let mut given = args(PRODUCT_ID);
-    given.label = Some("New".to_owned());
+    given.name = Some("New".to_owned());
     given.description = Some(String::new());
 
     let result = update(&given, "ote", true, || {
@@ -406,7 +407,7 @@ async fn a_preview_says_an_empty_description_clears_it() {
 
     assert_eq!(
         result.data["changes"],
-        json!({ "label": "New", "description": "" })
+        json!({ "name": "New", "description": "" })
     );
     assert_eq!(result.data["clears"], json!(["description"]));
 }
@@ -423,7 +424,7 @@ async fn a_preview_with_nothing_cleared_has_no_clears() {
         })
         .await;
     let mut given = args(PRODUCT_ID);
-    given.label = Some("New".to_owned());
+    given.name = Some("New".to_owned());
 
     let result = update(&given, "ote", true, || {
         let client = client_for(&server);
@@ -433,4 +434,49 @@ async fn a_preview_with_nothing_cleared_has_no_clears() {
     .expect("a preview");
 
     assert!(result.data.get("clears").is_none(), "{}", result.data);
+}
+
+/// `--name` is what customers see and `--handle` is the short identifier, each sent
+/// to the API's field of the other name: its `label` and its `name`.
+#[tokio::test]
+async fn name_is_what_customers_see_and_handle_is_the_identifier() {
+    let server = MockServer::start_async().await;
+    let mock = server
+        .mock_async(|when, then| {
+            when.method(POST).is_true(|request| {
+                variable(request, "input")
+                    == Some(json!({ "label": "Classic T-Shirt", "name": "classic-tee-2" }))
+            });
+            then.status(200)
+                .json_body(json!({ "data": { "updateSkuGroup": updated() } }));
+        })
+        .await;
+    let mut given = args(PRODUCT_ID);
+    given.name = Some("Classic T-Shirt".to_owned());
+    given.handle = Some("classic-tee-2".to_owned());
+
+    run(&server, &given).await.expect("updated");
+
+    mock.assert_async().await;
+}
+
+/// A handle on its own is a change, so it is not refused as "nothing to change".
+#[tokio::test]
+async fn a_handle_alone_is_enough_to_change() {
+    let server = MockServer::start_async().await;
+    let mock = server
+        .mock_async(|when, then| {
+            when.method(POST).is_true(|request| {
+                variable(request, "input") == Some(json!({ "name": "classic-tee-2" }))
+            });
+            then.status(200)
+                .json_body(json!({ "data": { "updateSkuGroup": updated() } }));
+        })
+        .await;
+    let mut given = args(PRODUCT_ID);
+    given.handle = Some("classic-tee-2".to_owned());
+
+    run(&server, &given).await.expect("updated");
+
+    mock.assert_async().await;
 }
