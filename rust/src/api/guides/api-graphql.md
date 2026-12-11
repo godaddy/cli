@@ -125,18 +125,18 @@ Get the wrapper operation as JSON to see the whole schema at once. The result's 
 
 ## Call a wrapper operation with your own query
 
-The wrapper operation itself (`postTaxGraphql`, `postCatalogGraphql`) keeps working exactly as before under the regular REST commands, if you'd rather hand-write the GraphQL query text yourself. `api call` takes a concrete path, not an operation ID. The GraphQL commands in this guide don't change it.
+The wrapper operation itself (`postTaxGraphql`, `postCatalogGraphql`) keeps working exactly as before under the regular REST commands, if you'd rather hand-write the GraphQL query text yourself.
 
-1. Get the path from `fullPath` in the output of the wrapper operation:
+1. Output which values the wrapper operation needs:
 
    ```
    gddy api operation get postTaxGraphql
    ```
 
-2. Call that path with your query as the body:
+2. Call the operation with your query as the body:
 
    ```
-   gddy api call /v2/commerce/stores/<storeId>/tax-subgraph --body '{"query": "...", "variables": {...}}'
+   gddy api call postTaxGraphql --param <name>=<value> --body '{"query": "...", "variables": {...}}'
    ```
 
 ## Command reference

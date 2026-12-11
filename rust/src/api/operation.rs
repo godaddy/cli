@@ -10,7 +10,7 @@ use crate::output_schema::output_schema;
 use crate::summary::Summary;
 
 use super::catalog::{
-    catalog, graphql_operation_redirect_error, graphql_sub_endpoint_rows,
+    catalog, graphql_operation_redirect_error, graphql_sub_endpoint_rows, operation_id_is_unique,
     resolve_graphql_operation, resolve_operation,
 };
 use super::summary::{
@@ -63,7 +63,8 @@ pub(super) fn list_command() -> RuntimeCommandSpec {
             .with_long(
                 "Lists operations in one API domain. Use `api domain list` to \
                 find available domain names, `api operation get <operationId>` \
-                to view full details, and `api call <path>` to execute a request.",
+                to view full details, and `api call` with an operation ID or a path \
+                to execute a request.",
             )
             .with_system("api")
             .with_tier(Tier::Read)
@@ -248,10 +249,25 @@ pub(super) fn get_command() -> RuntimeCommandSpec {
                 format!("{path_prefix}{}", ep.path)
             };
 
-            let mut next_actions = vec![next_action(
-                format!("api call {} --method {}", ep.path, ep.method),
-                "Make an authenticated call to this endpoint",
-            )];
+            // An operation ID names one endpoint and carries its method, so it
+            // is the simplest call. A few IDs are declared by more than one
+            // API, and `api call` can't tell those apart, so suggest the path
+            // and method instead.
+            let call_action = if operation_id_is_unique(catalog, &ep.operation_id) {
+                next_action(
+                    "api call <endpoint>",
+                    "Make an authenticated call to this operation",
+                )
+                .with_param("endpoint", required_value(ep.operation_id.clone()))
+            } else {
+                next_action(
+                    "api call <endpoint> --method <method>",
+                    "Make an authenticated call to this operation",
+                )
+                .with_param("endpoint", required_value(ep.path.clone()))
+                .with_param("method", required_value(ep.method.clone()))
+            };
+            let mut next_actions = vec![call_action];
             next_actions.extend(
                 param_summary.next_action_if_truncated(
                     next_action(
@@ -749,6 +765,59 @@ mod tests {
             "an untruncated preview should not link to the standalone list: {}",
             output.rendered
         );
+    }
+
+    /// The call suggestion uses the `endpoint` argument name that `api call`
+    /// declares, and the operation ID when it names just one endpoint.
+    #[tokio::test]
+    async fn operation_get_suggests_calling_a_unique_operation_by_id() {
+        let output = operation_cli()
+            .run([
+                "gddy",
+                "api",
+                "operation",
+                "get",
+                "updateNameservers",
+                "--output",
+                "json",
+            ])
+            .await;
+        assert_eq!(output.exit_code, 0, "{}", output.rendered);
+        let rendered: serde_json::Value =
+            serde_json::from_str(&output.rendered).expect("valid json");
+        let action = &rendered["next_actions"][0];
+        assert_eq!(action["command"], "gddy api call <endpoint>");
+        assert_eq!(action["params"]["endpoint"]["value"], "updateNameservers");
+        assert!(action["params"].get("method").is_none(), "{action}");
+    }
+
+    /// `listDomains` is declared by two APIs, so `api call listDomains` is
+    /// ambiguous. The suggestion has to carry the path and method instead.
+    #[tokio::test]
+    async fn operation_get_suggests_path_and_method_when_the_id_is_shared() {
+        let output = operation_cli()
+            .run([
+                "gddy",
+                "api",
+                "operation",
+                "get",
+                "/domain-names",
+                "--method",
+                "GET",
+                "--output",
+                "json",
+            ])
+            .await;
+        assert_eq!(output.exit_code, 0, "{}", output.rendered);
+        let rendered: serde_json::Value =
+            serde_json::from_str(&output.rendered).expect("valid json");
+        let action = &rendered["next_actions"][0];
+        assert_eq!(
+            action["command"],
+            "gddy api call <endpoint> --method <method>"
+        );
+        assert_eq!(action["params"]["endpoint"]["value"], "/domain-names");
+        assert_eq!(action["params"]["method"]["value"], "GET");
     }
 
     /// `createShipment`'s synthetic `body` parameter has a `schemaId`
