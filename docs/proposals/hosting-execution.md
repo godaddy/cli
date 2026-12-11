@@ -31,10 +31,11 @@ commands require one `--plugin <slug>` for submit.
 | `core version` | `core.version` | |
 | `cache flush` | `cache.flush` | |
 
-New submissions wait by default. `--no-wait` returns the accepted execution
-ID and a resume command. `--wait-timeout <seconds>` bounds polling for a
-new or resumed run. `--resume <execution-id>` takes the place of the submit
-arguments and conflicts with `--plugin`, `--dry-run` and `--no-wait`.
+New submissions wait by default. `--no-wait` returns the accepted run ID
+(`executionId` in JSON) and a resume command. `--wait-timeout <seconds>`
+bounds polling for a new or resumed run. `--resume <execution-id>` takes
+the place of the submit arguments and conflicts with `--plugin`, `--dry-run`
+and `--no-wait`.
 `--dry-run` previews the resolved request. The global `--output` flag
 controls how `gddy` displays results.
 
@@ -60,8 +61,10 @@ and share the execution client workflow under `rust/src/hosting/execution/`.
    `VALIDATION_ERROR` with a `fix` for invalid inputs or flag combinations.
 2. **Prepare the request.** An explicit `--resume` goes straight to "Resume
    an accepted run". Otherwise map the command to `runner`, `action` and a
-   `command` array in code. An update of Akismet maps to `WP_CLI`,
-   `plugin.update` and `["plugin", "update", "akismet"]`. Validate the actual
+   `command` array in code. Build the array from the fixed action words and,
+   for plugin changes, the validated slug. Display and wait flags affect only
+   the CLI. An update of Akismet maps to `WP_CLI`, `plugin.update` and
+   `["plugin", "update", "akismet"]`. Validate the actual
    serialized UTF-8 JSON body, including escaping, against the 16 KiB
    (16,384-byte) limit. A larger body returns `VALIDATION_ERROR` with a fix
    to shorten the input.
@@ -73,12 +76,13 @@ and share the execution client workflow under `rust/src/hosting/execution/`.
    accepts a command and advertises the action for this site. If the action
    is absent or the API says executions are disabled, report that this
    command is unavailable for the site. `--dry-run` returns the preview here.
-4. **Submit.** For a live run, request `hosting.execution:execute` immediately
-   before `POST /apps/{appId}/executions`. Send `runner`, `action` and `command`
-   with the saved `Idempotency-Key` for a matching pending request, or save a
-   new UUID v4 before the first POST. Save the execution ID from a usable
-   `202` before polling. With `--no-wait`, show the ID and resume command and
-   exit 0. See "Retries and idempotency".
+4. **Submit.** For a live run, request `hosting.execution:execute` for the
+   same customer as the read credential. Before sending
+   `POST /apps/{appId}/executions`, verify the pending record or persist a
+   new one with a UUID v4 key. Send `runner`, `action` and `command` with
+   that `Idempotency-Key`. Save the execution ID from a usable `202` before
+   polling. With `--no-wait`, show the ID and resume command and exit 0. See
+   "Retries and idempotency".
 5. **Wait** (the default). Flush a diagnostic to stderr with the accepted ID
    and a resume command for the same site and action. If the current response
    already has a verdict, proceed to output. Otherwise poll
@@ -105,13 +109,14 @@ and share the execution client workflow under `rust/src/hosting/execution/`.
 ### Resume an accepted run
 
 Use the original command with `--app-id` and `--resume <execution-id>`.
-Read the execution for that app, verify that its `action` matches the named
-command, then wait and fetch both streams as usual. If the action differs,
-return a validation error. Resume uses only `hosting.execution:read` and
-issues GET requests for the existing execution and its output. Build the
-resume action from the named command template with the app and execution IDs
-as structured parameters. When local recovery already has the accepted ID,
-`--no-wait` returns that ID and its resume command.
+Read the execution for that app and verify that its runner is `WP_CLI` and
+its action matches the named command. Then wait and fetch both streams as
+usual. A mismatch returns a validation error. Resume uses only
+`hosting.execution:read` and issues GET requests for the existing execution
+and its output. Build the resume action from the named command template with
+the app and execution IDs as structured parameters. When local recovery
+already has the accepted ID, `--no-wait` returns that ID and its resume
+command.
 
 ## Output formats and exit codes
 
@@ -120,13 +125,14 @@ exit status through. Scripts need to tell these cases apart:
 - whether the command failed or the CLI failed;
 - whether a failure is final or the command is still running.
 
-Plain output sends captured stdout and stderr to their matching streams. CLI
-diagnostics go to stderr. With `--output json`, stdout carries one complete
-result for a terminal execution, including on a nonzero exit. It contains
-the execution, `stdout` and `stderr` strings for retrieved streams or `null`
-for unavailable streams, and any warnings in the standard `warnings` field.
-At the wait deadline, stdout carries one JSON result with the accepted ID,
-last known status and resume action.
+Human output (`--output human`) sends captured stdout and stderr to their
+matching streams. CLI diagnostics go to stderr. With `--output json`, stdout
+carries one complete result for a terminal execution, including on a nonzero
+exit. It contains the execution, `stdout` and `stderr` strings for retrieved
+streams or `null` for unavailable streams, and any warnings in the standard
+`warnings` field. At the wait deadline, the JSON result contains the accepted
+ID, last known status and resume action. `--output toon` renders the same
+structured result in TOON.
 
 | Case | Exit | Output |
 |---|---|---|
@@ -155,9 +161,18 @@ the first submit. Match it on restart by API environment, authenticated
 customer, app and a keyed fingerprint of the request. Claim it atomically so
 concurrent identical attempts share one key. Bind the fingerprint to the
 request built from the named command and typed submit arguments. Keep the
-arguments in memory and have the user supply them again on restart. Use the
-save-before-send pattern from
+arguments in memory and have the user supply them again on restart. Stop before
+POST if the recovery store cannot be read safely or the key cannot be saved
+durably. Use the save-before-send ordering from
 [`hosting app create`](../../rust/src/hosting/app/create_keys.rs).
+
+Bind the record to a stable authenticated identity. If submit supports opaque
+PATs, use a local keyed fingerprint to recognize the same PAT. Recovery
+records contain the fingerprint. A display name alone cannot establish
+identity. If the credential changes while a matching request is still
+unresolved, allow automatic replay only when the same customer can be
+verified. Otherwise direct the user to the original credential or to
+read-only resume if the execution ID is known.
 
 Retry the public POST as the same authenticated customer, for the same app,
 with the same `Idempotency-Key` and identical body. A successful replay while
@@ -166,7 +181,8 @@ current state, which may already be terminal. Keep the pending record while
 acceptance is uncertain. When a usable `202` arrives, save the ID in the
 record before reporting it. If `gddy` stops before the acceptance notice or
 result is written, a matching restart uses that ID and read access to resume.
-Retire the pending record after reporting the ID.
+Retire the record after reporting the ID or after a definite refusal when
+every prior attempt is known to have been refused.
 
 - A timeout, dropped connection or ambiguous `500`, `502`, `503` or `504`
   can follow acceptance. Retry with the same key. Honor the rate-limit delay
@@ -186,8 +202,9 @@ Retire the pending record after reporting the ID.
 
 Allow automatic recovery when less than 24 hours have passed since the first
 submit attempt and enough time remains for the request to reach the API. When
-the retry window closes, stop submitting and direct the user to verify the
-original execution before explicitly starting a new one. The server retains
+the retry window closes, keep an expired marker for the unresolved request so
+the same invocation stops before POST. Direct the user to verify the original
+execution before explicitly starting a new one. The server retains
 a key for 24 hours from ordinary completion. Output expiry leaves that cutoff
 unchanged. The late-retirement handling uses the applicable payload deadline
 once that change is deployed. At the server cutoff, the same key and body can
@@ -196,8 +213,10 @@ retry window closes.
 
 ## Dry run
 
-Commands handle `--dry-run` with `.handles_dry_run(true)`. Plugin changes
-and cache flush declare `.mutates(true)` for the live-site change.
+Every submit-capable command creates a remote run. Register each with a
+context-aware handler and `.mutates(true).handles_dry_run(true)` so the
+handler can honor `--dry-run`. The command's tier describes its effect on
+the site.
 
 - The dry run validates inputs, checks action availability and validates the
   serialized submit body in steps 1–3. It returns with read access before
@@ -255,11 +274,13 @@ Output can contain site data, and the API serves it with
   responses. Record the HTTP status and request ID. Match the HTTP method
   and resolved API path so `gddy api call` applies the policy to operation
   IDs and literal paths alike.
+- For execution errors, use a safe summary with the HTTP status, structured
+  issue codes when present and the request ID. This applies to malformed
+  response bodies and to non-success responses on both CLI paths.
 - Large `stdout` must not spill into the engine's agent-output truncation files
   under `$TMPDIR/godaddy-cli/`. The output payload is excluded from that path.
-- When writing to a terminal, ANSI and other control sequences are escaped, so
-  site content can't inject terminal escapes. Piped output is written
-  unchanged.
+- Escape ANSI and other control sequences when writing to a terminal. Piped
+  output preserves the captured text returned by the API.
 
 ## Request ids and `Retry-After`
 
@@ -289,9 +310,9 @@ update. Register the named commands in discovery when the flag exposes them.
 
 The engine's `StreamSender` emits NDJSON on stdout, and the renderer
 currently routes completed results based on exit status. Use an opt-in
-output path for these commands that writes raw streams in plain mode and one
-rendered result to stdout in JSON mode, independently of the selected exit
-code. It also needs to flush the acceptance diagnostic to stderr before
+output path for these commands that writes captured streams in human mode and
+one rendered result to stdout in JSON and TOON, independently of the selected
+exit code. It also needs to flush the acceptance diagnostic to stderr before
 polling. See "Output formats and exit codes".
 
 ## Open questions for the CLI team
@@ -347,6 +368,8 @@ polling. See "Output formats and exit codes".
   - submit saves the `Idempotency-Key` before POST. Retries for the same
     customer, app, environment and fingerprint reuse it. Concurrent identical
     requests share that key, and the file contains only recovery metadata;
+  - storage failures, unverified credential changes on pending requests and
+    matching expired records block a submit before POST;
   - `409` concurrency is not retried;
   - ambiguous `500`, connection loss, in-progress lease and policy refusal
     on an unresolved replay preserve the pending key;
@@ -361,8 +384,9 @@ polling. See "Output formats and exit codes".
     preserves the verdict, exit category, and other stream. JSON includes the
     warning and `null` for the failed stream;
   - terminal escaping;
-  - each exit code. Resume checks the execution's action and can read output
-    even when that action is no longer available for new requests.
+  - each exit code. Resume checks the runner and action before fetching
+    output and can retrieve it when the action is unavailable for new
+    requests.
 - **Command-tree tests** through `hosting::test_support`, including the
   feature flag for the seven leaves and the `--resume` flag conflicts. Plugin
   changes require `--plugin` on submit and accept a resume ID by itself with
@@ -376,13 +400,14 @@ polling. See "Output formats and exit codes".
   exit 130, the accepted ID and the resume command. Exercise a polling error
   and the wait deadline separately. For submit and resume, verify that
   terminal success, terminal failure and wait expiry each write one parseable
-  JSON result to stdout with the expected exit code. In plain mode, check
-  that captured stdout and stderr reach their matching streams. The resume
-  path uses read scope and issues only GET requests.
+  JSON result to stdout with the expected exit code. Run with `--output human`
+  and capture the pipes to verify that stdout and stderr reach their matching
+  streams. The resume path uses read scope and issues only GET requests.
 - **Transport trace tests.** Use distinct markers for arguments and captured
-  output. Check both success and error traces for the named commands and for
-  `gddy api call` by operation ID and literal path. Each trace keeps status and
-  request ID and omits both markers.
+  output. Check success, non-success and malformed response paths for the
+  named commands and for `gddy api call` by operation ID and literal path.
+  Traces and error diagnostics keep the available status and request ID
+  and omit both markers. Valid responses still render the requested output.
 
 ## Production pilot
 
@@ -435,8 +460,10 @@ issue code when present, request ID and execution ID.
   with valid inputs and the required scope, for OAuth and PAT. Missing scopes
   follow the same denial matrix.
 
-The transport trace tests must pass before the CLI pilot. Exercise both
-flows on a site in the same enabled cohort.
+Use a direct API client for the API-only checks. Before either `gddy` path
+is used on an enabled pilot site, verify the pilot build passes the transport
+trace tests for the named commands and for `gddy api call`. Then exercise
+both CLI flows on an enabled site.
 
 1. Run `gddy hosting plugin list --app-id <id>` and verify it submits, waits
    and prints the plugin list.
