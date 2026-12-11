@@ -114,3 +114,52 @@ pub(super) struct VariantUpdate;
     variables_derives = "Debug, Clone, Default"
 )]
 pub(super) struct VariantArchive;
+
+/// A variant's price (`skuPrices`). A variant has at most one.
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "schemas/graphql/catalog-products.graphql",
+    query_path = "src/commerce/catalog/graphql/price_find.graphql",
+    response_derives = "Debug, Clone"
+)]
+pub(super) struct PriceFind;
+
+/// Give a variant a price in a currency (`createSkuPrice`).
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "schemas/graphql/catalog-products.graphql",
+    query_path = "src/commerce/catalog/graphql/price_create.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Debug, Clone, Default"
+)]
+pub(super) struct PriceCreate;
+
+/// Change a price's amount or compare-at amount (`updateSkuPrice`).
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "schemas/graphql/catalog-products.graphql",
+    query_path = "src/commerce/catalog/graphql/price_update.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Debug, Clone, Default"
+)]
+pub(super) struct PriceUpdate;
+
+/// Change a price's amount and end its compare-at price (`updateSkuPrice`).
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "schemas/graphql/catalog-products.graphql",
+    query_path = "src/commerce/catalog/graphql/price_clear_compare_at.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Debug, Clone, Default"
+)]
+pub(super) struct PriceClearCompareAt;
+
+/// Take prices off a variant (`removePricesFromSku`).
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "schemas/graphql/catalog-products.graphql",
+    query_path = "src/commerce/catalog/graphql/price_remove.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Debug, Clone, Default"
+)]
+pub(super) struct PriceRemove;

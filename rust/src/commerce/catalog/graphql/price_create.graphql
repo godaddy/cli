@@ -1,0 +1,15 @@
+mutation PriceCreate($input: MutationCreateSkuPriceInput!) {
+  createSkuPrice(input: $input) {
+    id
+    value {
+      currencyCode
+      value
+    }
+    compareAtValue {
+      currencyCode
+      value
+    }
+    createdAt
+    updatedAt
+  }
+}
