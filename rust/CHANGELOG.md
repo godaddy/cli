@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.7](https://github.com/godaddy/cli/compare/v0.3.6...v0.3.7) (2026-12-12)
+
+
+### Features
+
+* **commerce:** add the store get, use, current and clear commands ([#423](https://github.com/godaddy/cli/issues/423)) ([ffd29f0](https://github.com/godaddy/cli/commit/ffd29f0c20691d80b6e11608d5d27ab22ba7b2a8))
+
+
+### Documentation
+
+* **shopping:** write the shopping guide tasks as procedures ([#491](https://github.com/godaddy/cli/issues/491)) ([c73f962](https://github.com/godaddy/cli/commit/c73f9621f2662569f46380e6c92faaddd4e1dadc))
+
+
+### Miscellaneous
+
+* **commerce:** add the catalog GraphQL client ([#424](https://github.com/godaddy/cli/issues/424)) ([5186182](https://github.com/godaddy/cli/commit/51861823d60a80a8a02bbcd52218ab53ae22c628))
+
 ## [0.3.6](https://github.com/godaddy/cli/compare/v0.3.5...v0.3.6) (2026-12-10)
 
 
