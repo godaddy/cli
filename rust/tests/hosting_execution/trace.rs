@@ -412,6 +412,117 @@ fn generic_post_redirect_to_execution_output_withholds_the_response_body_from_tr
 }
 
 #[test]
+fn a_same_url_redirect_from_submit_uses_the_list_response_contract() {
+    for base_path in ["/v1/hosting", "/proxy"] {
+        let f = Fixture::with_base_paths("", base_path);
+        let path = format!("{base_path}/apps/{APP}/executions");
+        let redirect = f.server.mock(|when, then| {
+            when.method(POST).path(&path).body_includes(ARGUMENT);
+            then.status(303).header("location", &path);
+        });
+        let list = f.server.mock(|when, then| {
+            when.method(GET).path(&path);
+            then.status(200)
+                .header("x-request-id", "redirected-list")
+                .json_body(json!({"items": []}));
+        });
+        let out = f.named(&[
+            "api",
+            "call",
+            "createExecution",
+            "--method",
+            "POST",
+            "--param",
+            &format!("appId={APP}"),
+            "--body",
+            &json!({"command": [ARGUMENT]}).to_string(),
+            "--output",
+            "json",
+            "--debug",
+            "transport",
+        ]);
+        assert_eq!(result(&out, 0)["data"]["data"]["items"], json!([]));
+        assert_metadata(text(&out.stderr), "200", "redirected-list");
+        redirect.assert();
+        list.assert();
+    }
+}
+
+#[test]
+fn generic_execution_response_validation_checks_nested_and_optional_fields() {
+    let f = Fixture::new();
+    for (path, response) in [
+        (
+            format!("{APPS}/execution-runners"),
+            json!({"items": [CAPTURE]}),
+        ),
+        (format!("{APPS}/executions"), json!({"items": [CAPTURE]})),
+        (
+            format!("{APPS}/executions/{ID}/output"),
+            json!({
+                "executionId": ID, "stream": "STDOUT", "content": CAPTURE, "truncated": ARGUMENT,
+            }),
+        ),
+    ] {
+        let malformed = f.server.mock(|when, then| {
+            when.method(GET).path(&path);
+            then.status(200)
+                .header("x-request-id", "invalid-response-shape")
+                .json_body(response);
+        });
+        let out = f.named(&[
+            "api",
+            "call",
+            &path,
+            "--output",
+            "json",
+            "--debug",
+            "transport",
+        ]);
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+        assert_metadata(text(&out.stderr), "200", "invalid-response-shape");
+        assert!(text(&out.stderr).contains("Unexpected response"));
+        malformed.assert();
+    }
+}
+
+#[test]
+fn generic_execution_validation_errors_omit_malformed_argument_values() {
+    let f = Fixture::new();
+    let unexpected = f.server.mock(|_, then| {
+        then.status(500);
+    });
+    for (flag, hint) in [
+        ("--param", "expected name=value"),
+        ("--field", "expected key=value"),
+        ("--header", "expected KEY:VALUE"),
+    ] {
+        let out = f.named(&[
+            "api",
+            "call",
+            "createExecution",
+            "--method",
+            "POST",
+            "--param",
+            &format!("appId={APP}"),
+            flag,
+            ARGUMENT,
+            "--output",
+            "json",
+            "--verbose",
+            "all",
+        ]);
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        let diagnostic = text(&out.stderr);
+        assert!(diagnostic.contains(hint), "{diagnostic}");
+        assert!(!diagnostic.contains(ARGUMENT));
+    }
+    unexpected.assert_calls(0);
+}
+
+#[test]
 fn malformed_runner_list_preserves_request_id_without_exposing_the_body() {
     let f = Fixture::new();
     let malformed = f.server.mock(|when, then| {

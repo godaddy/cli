@@ -19,7 +19,7 @@ use super::{
     client::{ExecutionClient, Reply},
     errors::ExecutionError,
     output,
-    recovery::{self, Account, Request, Store},
+    recovery::{self, Account, Request, Store, SubmitFailure},
     valid_id,
 };
 
@@ -73,7 +73,7 @@ impl Invocation<'_> {
             && let Some(id) = record.accepted_id.as_deref()
         {
             let resume = self.resume_action(id);
-            announce(id, &resume)?;
+            announce(id, &resume).await?;
             store.reported(&request, record.key).await?;
             if no_wait {
                 return Ok(accepted_result(id, None, resume));
@@ -109,7 +109,7 @@ impl Invocation<'_> {
             .submit(&execute, &store, &request, &body, expected_key)
             .await?;
         let resume = self.resume_action(&id);
-        announce(&id, &resume)?;
+        announce(&id, &resume).await?;
         store.reported(&request, key).await?;
         if no_wait {
             return Ok(accepted_result(
@@ -180,19 +180,37 @@ impl Invocation<'_> {
             if let Some(id) = record.accepted_id {
                 return Ok((id, key, None));
             }
-            if !record.can_send(Utc::now()) {
-                return Err(recovery::expired().into());
+            let expired = !record.can_send(Utc::now());
+            if expired || Instant::now() >= deadline {
+                if let SubmitFailure::Accepted(id) =
+                    store.submit_failure(request, key, true, true).await?
+                {
+                    return Ok((id, key, None));
+                }
+                return Err(if expired {
+                    recovery::expired()
+                } else {
+                    unknown_submit("The request timed out.")
+                }
+                .into());
             }
-            let reply = timeout_at(deadline, execute.submit(self.app, body, &key.to_string()))
-                .await
-                .map_err(|_| unknown_submit("The request timed out."))?;
+            let Ok(reply) =
+                timeout_at(deadline, execute.submit(self.app, body, &key.to_string())).await
+            else {
+                if let SubmitFailure::Accepted(id) =
+                    store.submit_failure(request, key, false, false).await?
+                {
+                    return Ok((id, key, None));
+                }
+                return Err(unknown_submit("The request timed out.").into());
+            };
             let error = match reply {
                 Ok(reply) => {
                     if let Some(id) = reply.data.execution_id.as_deref().filter(|id| valid_id(id))
                         && self.acceptance_matches(&reply.data)
                     {
                         if let Err(error) = store.accepted(request, key, id).await {
-                            announce(id, &self.resume_action(id))?;
+                            announce(id, &self.resume_action(id)).await?;
                             return Err(error.into());
                         }
                         return Ok((id.to_owned(), key, Some(reply)));
@@ -209,9 +227,14 @@ impl Invocation<'_> {
                 .unwrap_or(backoff);
             let retrying = retryable && delay < deadline.saturating_duration_since(Instant::now());
             let refused = definite_refusal(&error);
-            if refused && !record.prior_attempt_is_uncertain() {
-                store.refused(request, &record, retrying).await?;
-            }
+            let failure = store
+                .submit_failure(request, key, refused, retrying)
+                .await?;
+            let uncertain = match failure {
+                SubmitFailure::Accepted(id) => return Ok((id, key, None)),
+                SubmitFailure::Unconfirmed => true,
+                SubmitFailure::Refused => false,
+            };
             if retrying {
                 sleep(delay).await;
                 backoff = (backoff * 2).min(MAX_BACKOFF);
@@ -221,7 +244,7 @@ impl Invocation<'_> {
             let policy_refused =
                 error.status == Some(StatusCode::FORBIDDEN) && error.has_issue("POLICY_REJECTED");
             let mut report = error.cli("hosting");
-            if !refused || record.prior_attempt_is_uncertain() {
+            if uncertain {
                 let fix = if error.has_issue("IDEMPOTENCY_KEY_MISMATCH") {
                     "Verify the original run before trying again."
                 } else {
@@ -250,16 +273,26 @@ impl Invocation<'_> {
         } else {
             "--resume <resume>"
         };
+        let env = &self.ctx.middleware.env;
+        let env_param = if env
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        {
+            required_value(env)
+        } else {
+            cli_engine::NextActionParam::required()
+        };
         next_action(
             format!(
-                "hosting {} {} --app-id <app-id> {resume_arg}",
+                "hosting {} {} --app-id <app-id> {resume_arg} --env=<env>",
                 self.action.group, self.action.name
             ),
             format!(
                 "Continue this WordPress run in the {} environment",
-                self.ctx.middleware.env
+                env.escape_debug()
             ),
         )
+        .with_param("env", env_param)
         .with_param("app-id", required_value(self.app))
         .with_param("resume", required_value(id))
     }
@@ -319,6 +352,14 @@ impl Invocation<'_> {
             })
             .await;
             match poll {
+                Err(_) if announce_after_verify => {
+                    return Err(GddyError::network(
+                        "Timed out before confirming this WordPress run.",
+                    )
+                    .with_fix(format!("Retry --resume with WordPress run {id}."))
+                    .with_next_action(resume)
+                    .into());
+                }
                 Err(_) => {
                     output::set_exit(13);
                     return Ok(accepted_result(id, last.as_ref(), resume)
@@ -327,7 +368,7 @@ impl Invocation<'_> {
                 Ok(Ok(reply)) => {
                     self.verify(id, &reply.data, || reply.invalid(), &resume)?;
                     if announce_after_verify {
-                        announce(id, &resume)?;
+                        announce(id, &resume).await?;
                         announce_after_verify = false;
                     }
                     delay = backoff;
@@ -440,8 +481,8 @@ fn accepted_result(id: &str, last: Option<&Execution>, resume: NextAction) -> Co
     CommandResult::new(data).with_next_actions(vec![resume])
 }
 
-fn announce(id: &str, action: &NextAction) -> cli_engine::Result<()> {
-    output::announce(id, action).map_err(|e| {
+async fn announce(id: &str, action: &NextAction) -> cli_engine::Result<()> {
+    output::announce(id, action).await.map_err(|e| {
         GddyError::unexpected(format!("Could not report accepted WordPress run {id}. {e}"))
             .with_fix(format!("Resume WordPress run {id}."))
             .with_next_action(action.clone())

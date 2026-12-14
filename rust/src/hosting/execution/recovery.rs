@@ -1,5 +1,8 @@
 //! Local save-before-send state for an invocation whose acceptance may be lost.
 
+#[cfg(windows)]
+mod windows;
+
 use std::{
     collections::HashMap,
     fs::{self, OpenOptions, TryLockError},
@@ -33,6 +36,57 @@ struct Journal {
     reported: HashMap<Uuid, ReportedRecord>,
 }
 
+impl Journal {
+    fn by_key(&self, request: &str, key: Uuid) -> Option<&Record> {
+        self.records
+            .get(request)
+            .filter(|record| record.key == key)
+            .or_else(|| {
+                self.reported
+                    .get(&key)
+                    .filter(|entry| entry.request == request)
+                    .map(|entry| &entry.record)
+            })
+    }
+
+    fn normalize(
+        &mut self,
+        fingerprint: &str,
+        request: &Request<'_>,
+        account: &str,
+    ) -> Result<bool, GddyError> {
+        let legacy = request.fingerprint(&self.secret, &request.env.api_url);
+        let legacy_account = request.account.fingerprint(&self.secret, false);
+        let mut changed = false;
+        if legacy != fingerprint && self.records.contains_key(&legacy) {
+            if self.records.contains_key(fingerprint) {
+                return Err(storage(
+                    "Multiple saved runs match this request. Verify their outcomes before trying again.",
+                ));
+            }
+            if let Some(record) = self.records.remove(&legacy) {
+                self.records.insert(fingerprint.to_owned(), record);
+                changed = true;
+            }
+        }
+        if let Some(record) = self.records.get_mut(fingerprint) {
+            changed |= record.normalize_account(&legacy_account, account);
+        }
+        for entry in self
+            .reported
+            .values_mut()
+            .filter(|entry| entry.request == legacy || entry.request == fingerprint)
+        {
+            if entry.request != fingerprint {
+                entry.request = fingerprint.to_owned();
+                changed = true;
+            }
+            changed |= entry.record.normalize_account(&legacy_account, account);
+        }
+        Ok(changed)
+    }
+}
+
 impl Default for Journal {
     fn default() -> Self {
         let mut secret = [0; 32];
@@ -60,9 +114,12 @@ pub(super) struct Record {
     pub(super) key: Uuid,
     account: String,
     first_attempt: DateTime<Utc>,
+    // Attempts whose refusal or acceptance has yet to be established.
     attempts: u64,
     pub(super) accepted_id: Option<String>,
     reported_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    canonical_endpoint: bool,
 }
 
 impl Record {
@@ -71,9 +128,24 @@ impl Record {
         age >= TimeDelta::zero() && age < WINDOW - DELIVERY_MARGIN
     }
 
-    pub(super) fn prior_attempt_is_uncertain(&self) -> bool {
-        self.attempts > 1
+    fn expired_reservation(&self, now: DateTime<Utc>) -> bool {
+        self.attempts == 0 && self.accepted_id.is_none() && !self.can_send(now)
     }
+
+    fn normalize_account(&mut self, legacy: &str, account: &str) -> bool {
+        if self.canonical_endpoint || self.account != legacy {
+            return false;
+        }
+        self.account = account.to_owned();
+        self.canonical_endpoint = true;
+        true
+    }
+}
+
+pub(super) enum SubmitFailure {
+    Accepted(String),
+    Unconfirmed,
+    Refused,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -106,23 +178,31 @@ impl<'a> Account<'a> {
         })
     }
 
-    fn fingerprint(&self, secret: &[u8]) -> String {
+    fn fingerprint(&self, secret: &[u8], normalize: bool) -> String {
         match self {
             Self::Oauth {
                 issuer,
                 client,
                 account_type,
                 subject,
-            } => fingerprint(
-                secret,
-                &[
-                    b"oauth",
-                    issuer.as_bytes(),
-                    client.as_bytes(),
-                    account_type.as_bytes(),
-                    subject.as_bytes(),
-                ],
-            ),
+            } => {
+                let canonical = if normalize {
+                    canonical_url(issuer)
+                } else {
+                    None
+                };
+                let issuer = canonical.as_deref().unwrap_or(issuer);
+                fingerprint(
+                    secret,
+                    &[
+                        b"oauth",
+                        issuer.as_bytes(),
+                        client.as_bytes(),
+                        account_type.as_bytes(),
+                        subject.as_bytes(),
+                    ],
+                )
+            }
             Self::Pat(token) => fingerprint(secret, &[b"pat", token.as_bytes()]),
         }
     }
@@ -146,18 +226,25 @@ pub(super) struct Request<'a> {
 }
 
 impl Request<'_> {
-    fn fingerprint(&self, secret: &[u8]) -> String {
+    fn fingerprint(&self, secret: &[u8], api_url: &str) -> String {
         fingerprint(
             secret,
             &[
                 b"request",
                 self.env.name.as_bytes(),
-                self.env.api_url.as_bytes(),
+                api_url.as_bytes(),
                 self.app.as_bytes(),
                 self.body,
             ],
         )
     }
+}
+
+fn canonical_url(raw: &str) -> Option<String> {
+    // The generated client appends its route to the base. An empty root
+    // path and `/` identify the same base in a cleaned environment config.
+    let url = url::Url::parse(raw).ok()?;
+    Some(url.as_str().trim_end_matches('/').to_owned())
 }
 
 fn fingerprint(secret: &[u8], fields: &[&[u8]]) -> String {
@@ -182,8 +269,14 @@ impl Store {
     pub(super) fn open(started_at: DateTime<Utc>) -> Result<Self, GddyError> {
         let config = cli_engine::fs::config_base_dir()
             .ok_or_else(|| storage("No user configuration directory is available."))?;
+        let app_dir = config.join("gddy");
+        #[cfg(windows)]
+        for dir in [&config, &app_dir] {
+            // A shared parent could delete or replace its private children.
+            private_dir(dir).map_err(storage)?;
+        }
         Ok(Self {
-            dir: config.join("gddy").join("hosting-execution"),
+            dir: app_dir.join("hosting-execution"),
             started_at,
         })
     }
@@ -201,7 +294,11 @@ impl Store {
             use std::os::unix::fs::OpenOptionsExt as _;
             options.mode(0o600);
         }
-        let lock = options.open(self.dir.join("lock")).map_err(storage)?;
+        let lock_path = self.dir.join("lock");
+        let lock = options.open(&lock_path).map_err(storage)?;
+        #[cfg(windows)]
+        windows::check_private(&lock_path, &lock_path.symlink_metadata().map_err(storage)?)
+            .map_err(storage)?;
         let deadline = Instant::now() + LOCK_TIMEOUT;
         loop {
             match lock.try_lock() {
@@ -220,8 +317,15 @@ impl Store {
         }
         let path = self.dir.join("recovery.json");
         let mut journal = load(&path)?;
-        let fingerprint = request.fingerprint(&journal.secret);
-        let account = request.account.fingerprint(&journal.secret);
+        let api_url = canonical_url(&request.env.api_url)
+            .ok_or_else(|| GddyError::config("Could not identify the WordPress API endpoint."))?;
+        let fingerprint = request.fingerprint(&journal.secret, &api_url);
+        let account = request.account.fingerprint(&journal.secret, true);
+        // Persist a known legacy record even if this invocation later finds
+        // that its replay window has expired.
+        if journal.normalize(&fingerprint, request, &account)? {
+            save(&path, &journal).map_err(storage)?;
+        }
         let (result, changed) = apply(&mut journal, fingerprint, account)?;
         if changed {
             save(&path, &journal).map_err(storage)?;
@@ -233,9 +337,13 @@ impl Store {
         &self,
         record: Option<&'a Record>,
         account: &str,
+        now: DateTime<Utc>,
     ) -> Result<Option<&'a Record>, GddyError> {
         match record {
-            Some(record) if record.reported_at.is_none_or(|at| at > self.started_at) => {
+            Some(record)
+                if !record.expired_reservation(now)
+                    && record.reported_at.is_none_or(|at| at > self.started_at) =>
+            {
                 if record.account != account {
                     return Err(account_changed());
                 }
@@ -251,7 +359,7 @@ impl Store {
         now: DateTime<Utc>,
     ) -> Result<Option<Record>, GddyError> {
         self.transaction(request, |journal, fingerprint, account| {
-            let record = self.active(journal.records.get(&fingerprint), &account)?;
+            let record = self.active(journal.records.get(&fingerprint), &account, now)?;
             if record.is_some_and(|r| r.accepted_id.is_none() && !r.can_send(now)) {
                 return Err(expired());
             }
@@ -271,10 +379,7 @@ impl Store {
         self.transaction(request, |journal, fingerprint, account| {
             let current = journal.records.get(&fingerprint);
             let existing = if let Some(key) = expected_key {
-                let prior = journal.reported.get(&key).filter(|entry| entry.request == fingerprint);
-                let record = current.filter(|record| record.key == key)
-                    .or_else(|| prior.map(|entry| &entry.record));
-                let Some(record) = record else {
+                let Some(record) = journal.by_key(&fingerprint, key) else {
                     return Err(GddyError::validation(
                         "Could not recover this WordPress run from the saved request.",
                     ).with_fix(
@@ -286,8 +391,15 @@ impl Store {
                 }
                 Some(record)
             } else {
-                self.active(current, &account)?
+                self.active(current, &account, now)?
             };
+            if existing.is_none() && journal.records.values().any(|record| {
+                !record.canonical_endpoint && record.reported_at.is_none()
+                    && (record.attempts > 0 || record.accepted_id.is_some())
+            }) {
+                return Err(GddyError::config("An earlier WordPress run needs its original configuration to recover.")
+                    .with_fix("Restore the original environment settings and retry the earlier command with the same credential. If you have the run ID, verify it with --resume."));
+            }
             let mut record = existing.cloned().unwrap_or_else(|| Record {
                 key: Uuid::new_v4(),
                 account,
@@ -295,6 +407,7 @@ impl Store {
                 attempts: 0,
                 accepted_id: None,
                 reported_at: None,
+                canonical_endpoint: true,
             });
             if record.accepted_id.is_some() {
                 return Ok((record, false));
@@ -376,26 +489,40 @@ impl Store {
         .await
     }
 
-    pub(super) async fn refused(
+    pub(super) async fn submit_failure(
         &self,
         request: &Request<'_>,
-        claim: &Record,
+        key: Uuid,
+        refused: bool,
         retrying: bool,
-    ) -> Result<(), GddyError> {
-        self.transaction(request, |journal, fingerprint, _| {
-            let record = journal
+    ) -> Result<SubmitFailure, GddyError> {
+        self.transaction(request, |journal, fingerprint, account| {
+            if let Some(record) = journal.by_key(&fingerprint, key) {
+                if record.account != account {
+                    return Err(account_changed());
+                }
+                if let Some(id) = &record.accepted_id {
+                    return Ok((SubmitFailure::Accepted(id.clone()), false));
+                }
+            }
+            if !refused {
+                return Ok((SubmitFailure::Unconfirmed, false));
+            }
+            let Some(record) = journal
                 .records
                 .get_mut(&fingerprint)
-                .filter(|r| r.key == claim.key && r.attempts == 1 && r.accepted_id.is_none());
-            let Some(record) = record else {
-                return Ok(((), false));
+                .filter(|r| r.key == key && r.attempts > 0)
+            else {
+                return Ok((SubmitFailure::Unconfirmed, false));
             };
-            if retrying {
-                record.attempts = 0;
-            } else {
+            record.attempts -= 1;
+            if record.attempts > 0 {
+                return Ok((SubmitFailure::Unconfirmed, true));
+            }
+            if !retrying {
                 journal.records.remove(&fingerprint);
             }
-            Ok(((), true))
+            Ok((SubmitFailure::Refused, true))
         })
         .await
     }
@@ -409,34 +536,53 @@ fn storage(error: impl std::fmt::Display) -> GddyError {
 }
 
 fn private_dir(dir: &Path) -> io::Result<()> {
-    let mut builder = fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
+    #[cfg(windows)]
+    windows::create_private_dir(dir)?;
+    #[cfg(not(windows))]
     {
-        use std::os::unix::fs::DirBuilderExt as _;
-        builder.mode(0o700);
+        let mut builder = fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt as _;
+            builder.mode(0o700);
+        }
+        builder.create(dir)?;
     }
-    builder.create(dir)?;
     let metadata = dir.symlink_metadata()?;
-    if !metadata.is_dir() || broad_permissions(&metadata) {
+    if !metadata.is_dir() {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "Recovery directory is not private.",
         ));
     }
-    Ok(())
+    check_private(dir, &metadata)
 }
 
-fn broad_permissions(metadata: &fs::Metadata) -> bool {
+fn check_private(path: &Path, metadata: &fs::Metadata) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        metadata.permissions().mode() & 0o077 != 0
+        let _ = path;
+        if metadata.permissions().mode() & 0o077 != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "Recovery data is not private.",
+            ));
+        }
+        Ok(())
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        let _ = metadata;
-        false
+        windows::check_private(path, metadata)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (path, metadata);
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "Private recovery storage is unavailable.",
+        ))
     }
 }
 
@@ -444,10 +590,10 @@ fn load(path: &Path) -> Result<Journal, GddyError> {
     match path.symlink_metadata() {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Journal::default()),
         Err(error) => return Err(storage(error)),
-        Ok(metadata) if !metadata.is_file() || broad_permissions(&metadata) => {
+        Ok(metadata) if !metadata.is_file() => {
             return Err(storage("Recovery data is not a private file."));
         }
-        Ok(_) => {}
+        Ok(metadata) => check_private(path, &metadata).map_err(storage)?,
     }
     let bytes = fs::read(path).map_err(storage)?;
     let journal: Journal =
@@ -477,14 +623,19 @@ fn save(path: &Path, journal: &Journal) -> io::Result<()> {
     serde_json::to_writer(&mut tmp, journal)?;
     tmp.flush()?;
     tmp.as_file().sync_all()?;
-    tmp.persist(path)?;
     #[cfg(unix)]
     {
-        // Sync the file's directory and the two links leading to it. Either
-        // gddy directory may have been created for this first write.
-        for parent in dir.ancestors().take(3) {
+        tmp.persist(path)?;
+        // Any missing component of a configured base can have been created
+        // for this first write. Sync all directory entries leading to it.
+        for parent in dir.ancestors() {
             fs::File::open(parent)?.sync_all()?;
         }
+    }
+    #[cfg(windows)]
+    {
+        let temporary = tmp.into_temp_path();
+        windows::replace_durably(&temporary, path)?;
     }
     Ok(())
 }
@@ -642,10 +793,11 @@ mod tests {
             )
         });
         assert_eq!(first.key, second.key);
-        store
-            .refused(&request, &first, false)
+        let failure = store
+            .submit_failure(&request, first.key, true, false)
             .await
             .expect("refusal");
+        assert!(matches!(failure, SubmitFailure::Unconfirmed));
         assert!(store.lookup(&request, now).await.expect("read").is_some());
         store
             .accepted(&request, first.key, "run-id")
@@ -681,6 +833,11 @@ mod tests {
                 .key,
             first.key
         );
+        let late_failure = store
+            .submit_failure(&request, first.key, false, false)
+            .await
+            .expect("find the reported run for this key");
+        assert!(matches!(late_failure, SubmitFailure::Accepted(id) if id == "run-id"));
     }
 
     #[tokio::test]
@@ -691,11 +848,106 @@ mod tests {
         let request = request(&env);
         let claim = store.claim(&request, now, None).await.expect("first key");
         store
-            .refused(&request, &claim, false)
+            .submit_failure(&request, claim.key, true, false)
             .await
             .expect("definite refusal");
         assert!(store.claim(&request, now, Some(claim.key)).await.is_err());
         assert!(store.lookup(&request, now).await.expect("lookup").is_none());
+    }
+
+    #[tokio::test]
+    async fn expired_reservations_with_only_definite_refusals_can_be_reclaimed() {
+        let now = Utc::now();
+        let (_temp, store) = store(now);
+        let env = env();
+        let request = request(&env);
+        let key = store
+            .claim(&request, now, None)
+            .await
+            .expect("first claim")
+            .key;
+        store
+            .claim(&request, now, Some(key))
+            .await
+            .expect("concurrent claim");
+        let first = store
+            .submit_failure(&request, key, true, false)
+            .await
+            .expect("first refusal");
+        assert!(matches!(first, SubmitFailure::Unconfirmed));
+        let last = store
+            .submit_failure(&request, key, true, true)
+            .await
+            .expect("last refusal");
+        assert!(matches!(last, SubmitFailure::Refused));
+        let later = now + WINDOW;
+        let changed = Request {
+            account: Account::Pat("second-pat"),
+            ..request
+        };
+        assert!(
+            store
+                .lookup(&changed, later)
+                .await
+                .expect("past reservation cutoff")
+                .is_none()
+        );
+        assert_ne!(
+            store
+                .claim(&changed, later, None)
+                .await
+                .expect("fresh reservation")
+                .key,
+            key
+        );
+    }
+
+    #[tokio::test]
+    async fn migrates_legacy_fingerprints_and_recovers_after_an_equivalent_url_change() {
+        let now = Utc::now();
+        let (_temp, store) = store(now);
+        let mut env = env();
+        env.api_url = "HTTPS://EXAMPLE.TEST:443/proxy".to_owned();
+        let request = request(&env);
+        let key = store
+            .claim(&request, now, None)
+            .await
+            .expect("first claim")
+            .key;
+        let path = store.dir.join("recovery.json");
+        let mut journal = load(&path).expect("read journal");
+        let (_, mut record) = journal.records.drain().next().expect("saved record");
+        record.canonical_endpoint = false;
+        journal
+            .records
+            .insert(request.fingerprint(&journal.secret, &env.api_url), record);
+        save(&path, &journal).expect("write legacy record");
+
+        assert_eq!(
+            store
+                .lookup(&request, now)
+                .await
+                .expect("normalize old journal")
+                .expect("found key")
+                .key,
+            key
+        );
+        let canonical = GddyEnvConfig {
+            api_url: "https://example.test/proxy".to_owned(),
+            ..env.clone()
+        };
+        let resumed = Request {
+            env: &canonical,
+            ..request
+        };
+        assert_eq!(
+            store
+                .claim(&resumed, now, None)
+                .await
+                .expect("replay same endpoint")
+                .key,
+            key
+        );
     }
 
     #[tokio::test]

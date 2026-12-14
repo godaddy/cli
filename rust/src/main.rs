@@ -113,7 +113,11 @@ async fn main() -> ExitCode {
                 update::maybe_spawn_background_refresh();
                 Ok(())
             }))
-            .with_on_shutdown(Arc::new(update::maybe_print_update_notice))
+            .with_on_shutdown(Arc::new(|| {
+                if !hosting::execution::output::acceptance_write_pending() {
+                    update::maybe_print_update_notice();
+                }
+            }))
             .with_modules(all_modules());
 
     #[cfg(feature = "dev-portal-spec")]

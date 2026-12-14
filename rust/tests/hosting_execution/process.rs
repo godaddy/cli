@@ -127,6 +127,38 @@ fn timeout_emits_one_result_on_submit_and_resume_but_polling_error_uses_stderr()
 }
 
 #[test]
+fn resume_timeout_before_the_first_detail_is_a_read_error() {
+    let f = Fixture::new();
+    f.scopes(&[READ]);
+    let detail = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{ID}"));
+        then.status(200)
+            .delay(Duration::from_secs(3))
+            .json_body(execution("theme.list", "COMPLETED", false));
+    });
+    let out = f.named(&[
+        "hosting",
+        "plugin",
+        "list",
+        "--app-id",
+        APP,
+        "--resume",
+        ID,
+        "--wait-timeout",
+        "1",
+        "--output",
+        "json",
+    ]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    let diagnostic = text(&out.stderr);
+    for value in ["Timed out before confirming", "--resume", ID] {
+        assert!(diagnostic.contains(value), "{diagnostic}");
+    }
+    detail.assert();
+}
+
+#[test]
 fn resume_validates_runner_and_action_before_requesting_output() {
     for (runner, action) in [("OTHER", "plugin.list"), ("WP_CLI", "theme.list")] {
         let f = Fixture::new();
@@ -228,9 +260,24 @@ fn no_wait_returns_a_run_that_a_read_only_credential_can_resume() {
     assert!(text(&out.stdout).contains("in the mock environment"));
     detail.assert_calls(0);
     f.scopes(&[READ]);
-    let out = f.named(&[
-        "hosting", "plugin", "list", "--app-id", APP, "--resume", ID, "--output", "json",
-    ]);
+    let action = &acceptance["next_actions"][0];
+    assert_eq!(action["params"]["env"]["value"], "mock");
+    let mut command = action["command"]
+        .as_str()
+        .expect("resume command")
+        .to_owned();
+    for (name, param) in action["params"].as_object().expect("action parameters") {
+        command = command.replace(
+            &format!("<{name}>"),
+            param["value"].as_str().expect("parameter value"),
+        );
+    }
+    let out = f
+        .process()
+        .args(command.split_ascii_whitespace().skip(1))
+        .args(["--output", "json"])
+        .output()
+        .expect("run printed command with only the environment it specifies");
     let resumed = result(&out, 0);
     assert_eq!(resumed["data"]["execution"]["executionId"], ID);
     assert!(resumed["data"]["stdout"].is_null());

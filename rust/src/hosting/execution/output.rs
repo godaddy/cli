@@ -14,6 +14,8 @@ use super::errors::safe_issue;
 struct ProcessOutput {
     exit: Cell<Option<u8>>,
     human: RefCell<Option<HumanOutput>>,
+    escape_stdout: Cell<bool>,
+    announcing: Cell<bool>,
 }
 
 struct HumanOutput {
@@ -34,7 +36,7 @@ pub(crate) async fn execute(cli: &Cli) -> io::Result<ExitCode> {
         .scope(ProcessOutput::default(), async {
             let mut stderr = io::stderr();
             let engine_code = cli
-                .execute_from(std::env::args_os(), &mut ProcessStdout, &mut stderr)
+                .execute_from(std::env::args_os(), &mut ProcessStdout, &mut ProcessStderr)
                 .await?;
             if engine_code != ExitCode::SUCCESS {
                 return Ok(engine_code);
@@ -61,7 +63,22 @@ struct ProcessStdout;
 
 impl Write for ProcessStdout {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if PROCESS_OUTPUT.with(|process| process.human.borrow().is_some()) {
+        let (raw_human, escape_stdout) = PROCESS_OUTPUT.with(|process| {
+            (
+                process.human.borrow().is_some(),
+                process.escape_stdout.get(),
+            )
+        });
+        if raw_human {
+            return Ok(bytes.len());
+        }
+        // The engine writes the rendered UTF-8 result here after projections.
+        // This also covers object keys that become headings in the human view.
+        if escape_stdout
+            && stdout_is_terminal()
+            && let Ok(text) = std::str::from_utf8(bytes)
+        {
+            io::stdout().write_all(escaped(text).as_bytes())?;
             return Ok(bytes.len());
         }
         io::stdout().write(bytes)
@@ -72,19 +89,61 @@ impl Write for ProcessStdout {
     }
 }
 
+struct ProcessStderr;
+
+impl Write for ProcessStderr {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if acceptance_write_pending() {
+            // The handler was interrupted during a blocked write. Trying to
+            // print the interruption through the same pipe would block too.
+            return Ok(bytes.len());
+        }
+        io::stderr().write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        if acceptance_write_pending() {
+            return Ok(());
+        }
+        io::stderr().flush()
+    }
+}
+
+pub(crate) fn acceptance_write_pending() -> bool {
+    PROCESS_OUTPUT
+        .try_with(|process| process.announcing.get())
+        .unwrap_or(false)
+}
+
+pub(crate) fn protect_terminal_stdout() {
+    let _ = PROCESS_OUTPUT.try_with(|process| process.escape_stdout.set(true));
+}
+
 pub(super) fn set_exit(code: u8) {
     let _ = PROCESS_OUTPUT.try_with(|process| process.exit.set(Some(code)));
 }
 
-pub(super) fn announce(id: &str, resume: &NextAction) -> io::Result<()> {
+pub(super) async fn announce(id: &str, resume: &NextAction) -> io::Result<()> {
     let text = render_diagnostic(
         json!({"executionId": id}),
         &[],
         std::slice::from_ref(resume),
     );
-    let mut stderr = io::stderr().lock();
-    stderr.write_all(text.as_bytes())?;
-    stderr.flush()
+    let (sent, received) = tokio::sync::oneshot::channel();
+    // A detached OS thread leaves the signal handler runnable even if the
+    // diagnostic pipe blocks. A Tokio blocking task would hold up shutdown.
+    std::thread::Builder::new().spawn(move || {
+        let mut stderr = io::stderr().lock();
+        let _ = sent.send(
+            stderr
+                .write_all(text.as_bytes())
+                .and_then(|()| stderr.flush()),
+        );
+    })?;
+    let _ = PROCESS_OUTPUT.try_with(|process| process.announcing.set(true));
+    let result = received.await;
+    let _ = PROCESS_OUTPUT.try_with(|process| process.announcing.set(false));
+    result.map_err(io::Error::other)?
 }
 
 fn render_diagnostic(data: Value, warnings: &[String], actions: &[NextAction]) -> String {

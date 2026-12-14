@@ -4,7 +4,13 @@
 //! `--dry-run` gating, response-body parsing, GraphQL error extraction, and
 //! OAuth scope merging.
 
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
 use cli_engine::CommandResult;
+use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 /// Split a `--header` value of the form `KEY:VALUE` into trimmed parts.
@@ -100,10 +106,8 @@ pub(super) fn parsed_extra_headers(
             split_header(h)
                 .map(|(k, v)| (k.to_owned(), v.to_owned()))
                 .ok_or_else(|| {
-                    crate::error::GddyError::validation(format!(
-                        "invalid header '{h}': expected KEY:VALUE"
-                    ))
-                    .into_cli_error()
+                    crate::error::GddyError::validation("invalid header: expected KEY:VALUE")
+                        .into_cli_error()
                 })
         })
         .collect()
@@ -116,7 +120,6 @@ pub(super) fn parsed_extra_headers(
 /// differs (raw path + user body vs. synthesized GraphQL query + variables).
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn send_and_report(
-    client: &reqwest::Client,
     parsed_method: reqwest::Method,
     method: &str,
     url: &str,
@@ -130,12 +133,36 @@ pub(super) async fn send_and_report(
     catalog_execution_route: Option<hosting_client::execution_transport::Route>,
 ) -> Result<CommandResult, cli_engine::CliCoreError> {
     use hosting_client::execution_transport as execution;
+    use reqwest::{Method, StatusCode, redirect::Policy};
 
     let parsed_url = reqwest::Url::parse(url)
         .map_err(|_| crate::error::GddyError::validation("Invalid API request URL."))?;
     let protected = execution::route(&parsed_method, parsed_url.path())
         .or(catalog_execution_route)
-        .or_else(|| execution::route(&reqwest::Method::GET, parsed_url.path()));
+        .or_else(|| execution::route(&Method::GET, parsed_url.path()));
+    // Reqwest's final response exposes the URL, but a redirect can change
+    // the verb without changing the URL. Track those method changes while
+    // keeping reqwest's default redirect limit and credential policy.
+    let redirected_to_get = Arc::new(AtomicBool::new(false));
+    let client = crate::http::api_client_builder()
+        .redirect(Policy::custom({
+            let redirected_to_get = redirected_to_get.clone();
+            let method = parsed_method.clone();
+            let default = Policy::default();
+            move |attempt| {
+                if attempt.status() == StatusCode::SEE_OTHER && method != Method::HEAD
+                    || matches!(
+                        attempt.status(),
+                        StatusCode::MOVED_PERMANENTLY | StatusCode::FOUND
+                    ) && method == Method::POST
+                {
+                    redirected_to_get.store(true, Ordering::Relaxed);
+                }
+                default.redirect(attempt)
+            }
+        }))
+        .build()
+        .expect("API HTTP client configuration is valid");
     let sent_id = uuid::Uuid::new_v4().to_string();
     let mut req = client
         .request(parsed_method.clone(), parsed_url)
@@ -156,7 +183,6 @@ pub(super) async fn send_and_report(
     let request = req
         .build()
         .map_err(|e| crate::error::GddyError::validation(e.to_string()))?;
-    let requested_url = request.url().clone();
     let sent_header = request.headers().get(execution::REQUEST_ID).cloned();
     if let Some(route) = protected {
         cli_engine::transport::debug_log_reqwest_request(&execution::trace_request(
@@ -169,7 +195,7 @@ pub(super) async fn send_and_report(
     let resp = client.execute(request).await.map_err(|e| {
         if protected.is_some()
             || e.url()
-                .is_some_and(|url| execution::route(&reqwest::Method::GET, url.path()).is_some())
+                .is_some_and(|url| execution::route(&Method::GET, url.path()).is_some())
         {
             safe_execution_error(
                 None,
@@ -184,18 +210,23 @@ pub(super) async fn send_and_report(
     })?;
 
     let status_code = resp.status();
-    // A redirect can change a POST to GET. Identify the final response by
-    // its URL too, even if the original request was unrelated to Hosting.
+    // Redact an execution response even if the original request was for a
+    // different path or the catalog's base URL has a custom service path.
     let final_path = resp.url().path();
-    let get_route = execution::route(&reqwest::Method::GET, final_path);
-    let method_route = execution::route(&parsed_method, final_path);
-    let protected_response = if resp.url() == &requested_url {
-        protected
-    } else if status_code == reqwest::StatusCode::ACCEPTED {
-        method_route.or(get_route).or(protected)
+    let became_get = redirected_to_get.load(Ordering::Relaxed);
+    let final_method = if became_get {
+        &Method::GET
     } else {
-        get_route.or(method_route).or(protected)
+        &parsed_method
     };
+    let initial_route = if became_get && matches!(protected, Some(execution::Route::Submit)) {
+        Some(execution::Route::List)
+    } else {
+        protected
+    };
+    let protected_response = execution::route(final_method, final_path)
+        .or_else(|| execution::route(&Method::GET, final_path))
+        .or(initial_route);
     let status_text = status_code.canonical_reason().unwrap_or("").to_owned();
     let response_headers_raw = resp.headers().clone();
     if protected_response.is_some() {
@@ -238,7 +269,7 @@ pub(super) async fn send_and_report(
         None
     };
 
-    let mut body: Value = if let Some(route) = protected_response {
+    let body: Value = if let Some(route) = protected_response {
         if !status_code.is_success() {
             return Err(safe_execution_error(
                 Some(status_code),
@@ -249,7 +280,7 @@ pub(super) async fn send_and_report(
             )
             .into());
         }
-        if parsed_method == reqwest::Method::HEAD {
+        if final_method == Method::HEAD {
             Value::Null
         } else {
             serde_json::from_slice::<Value>(&body_bytes)
@@ -325,7 +356,7 @@ pub(super) async fn send_and_report(
     }
 
     if protected_response.is_some() {
-        crate::hosting::execution::output::escape_for_stdout_terminal(&mut body);
+        crate::hosting::execution::output::protect_terminal_stdout();
     }
 
     // Identify the call and its outcome in the result envelope.
@@ -348,7 +379,7 @@ fn valid_execution_response(
     status: reqwest::StatusCode,
     body: &Value,
 ) -> bool {
-    use hosting_client::execution_transport::Route;
+    use hosting_client::{execution_transport::Route, types};
 
     let expected_status = match route {
         Route::Submit => reqwest::StatusCode::ACCEPTED,
@@ -363,16 +394,23 @@ fn valid_execution_response(
     }
     let string = |name| body.get(name).and_then(Value::as_str);
     match route {
-        Route::Runners | Route::List => body
-            .get("items")
-            .is_some_and(|items| items.is_array() || items.is_null()),
-        Route::Submit | Route::Detail => ["executionId", "runner", "action", "status"]
-            .iter()
-            .all(|key| string(*key).is_some_and(|value| !value.is_empty())),
+        Route::Runners => {
+            body.get("items").is_some() && types::ExecutionRunnerList::deserialize(body).is_ok()
+        }
+        Route::List => {
+            body.get("items").is_some() && types::PagedExecutions::deserialize(body).is_ok()
+        }
+        Route::Submit | Route::Detail => {
+            ["executionId", "runner", "action", "status"]
+                .iter()
+                .all(|key| string(*key).is_some_and(|value| !value.is_empty()))
+                && types::ExecutionDetail::deserialize(body).is_ok()
+        }
         Route::Output => {
             string("executionId").is_some_and(|id| !id.is_empty())
                 && string("stream").is_some_and(|stream| matches!(stream, "STDOUT" | "STDERR"))
                 && string("content").is_some()
+                && types::ExecutionOutput::deserialize(body).is_ok()
         }
     }
 }
@@ -531,7 +569,6 @@ mod tests {
             .await;
 
         let err = send_and_report(
-            &reqwest::Client::new(),
             reqwest::Method::POST,
             "POST",
             &format!("{}/graphql", server.base_url()),
@@ -562,7 +599,6 @@ mod tests {
             .await;
 
         let err = send_and_report(
-            &reqwest::Client::new(),
             reqwest::Method::GET,
             "GET",
             &format!("{}/thing", server.base_url()),
@@ -596,7 +632,6 @@ mod tests {
             .await;
 
         let err = send_and_report(
-            &reqwest::Client::new(),
             reqwest::Method::GET,
             "GET",
             &format!("{}/thing", server.base_url()),

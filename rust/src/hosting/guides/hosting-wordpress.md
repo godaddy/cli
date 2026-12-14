@@ -4,7 +4,7 @@ summary: Create a managed WordPress site, rename or delete it, and take it live 
 
 # `gddy hosting`: managed WordPress sites
 
-Managed WordPress on this platform is a WordPress site that lives inside an Airo App Builder subscription, not a hosting plan of its own. The CLI creates the site, tells you its URL, renames or deletes it, reads its PHP and WordPress versions, and switches it between live and a placeholder page. You edit everything inside the site in WordPress itself: pages, posts, themes, plugins, and the site title. Open the WordPress admin by signing in to [Airo App Builder](https://airo-builder.godaddy.com/apps) and opening the site.
+Managed WordPress sites live inside an Airo App Builder subscription. Use the CLI to create the site, find its URL, rename or delete it, and check its PHP and WordPress versions. You can also switch between the live site and a placeholder page. Use WordPress admin to edit pages, posts, plugin and theme settings, and the site title. Open WordPress admin by signing in to [Airo App Builder](https://airo-builder.godaddy.com/apps) and opening the site.
 
 ## Concepts
 

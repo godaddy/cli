@@ -97,9 +97,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .into_cli_error()
             })?;
 
-            let client = crate::http::make_http_client();
             send_and_report(
-                &client,
                 method,
                 &g.parent.method,
                 &url,

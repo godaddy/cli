@@ -66,10 +66,8 @@ fn merge_fields(
 ) -> Result<(), CliCoreError> {
     for s in fields {
         let (key, val) = split_kv(s).ok_or_else(|| {
-            crate::error::GddyError::validation(format!(
-                "invalid field format '{s}': expected key=value"
-            ))
-            .into_cli_error()
+            crate::error::GddyError::validation("invalid field format: expected key=value")
+                .into_cli_error()
         })?;
         obj.insert(key.to_owned(), json!(val));
     }

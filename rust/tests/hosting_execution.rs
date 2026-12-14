@@ -76,6 +76,12 @@ impl Fixture {
     }
 
     fn cli(&self, args: &[&str]) -> Command {
+        let mut command = self.process();
+        command.args(["--env", "mock"]).args(args);
+        command
+    }
+
+    fn process(&self) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_gddy"));
         command
             .env_clear()
@@ -87,8 +93,6 @@ impl Fixture {
             .env("GDDY_CREDENTIAL_STORE", "file")
             .env("TOKIO_WORKER_THREADS", "2")
             .current_dir(self.config.path())
-            .args(["--env", "mock"])
-            .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());

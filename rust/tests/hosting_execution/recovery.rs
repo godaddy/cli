@@ -113,7 +113,7 @@ fn restart_recovers_after_acceptance_response_is_lost() {
 
 #[cfg(unix)]
 #[test]
-fn process_stopped_after_saving_acceptance_resumes_with_get_and_read_scope() {
+fn ctrl_c_interrupts_a_blocked_acceptance_diagnostic_and_preserves_the_run() {
     use std::{
         io::{ErrorKind, Write},
         os::{fd::OwnedFd, unix::net::UnixStream},
@@ -140,8 +140,20 @@ fn process_stopped_after_saving_acceptance_resumes_with_get_and_read_scope() {
     let mut first = Running::spawn(cmd);
     until(|| f.journal().is_file() && record(&f)["accepted_id"] == ID);
     assert!(record(&f)["reported_at"].is_null());
-    first.child().kill().expect("interrupt before reporting");
-    assert!(!first.output().status.success());
+    let signal = Command::new("/bin/kill")
+        .args(["-s", "INT", &first.child().id().to_string()])
+        .status()
+        .expect("signal gddy");
+    assert!(signal.success());
+    until(|| {
+        first
+            .child()
+            .try_wait()
+            .expect("check process status")
+            .is_some()
+    });
+    assert_eq!(first.output().status.code(), Some(130));
+    assert!(record(&f)["reported_at"].is_null());
     drop(reader);
 
     f.scopes(&[READ]);
@@ -157,6 +169,35 @@ fn process_stopped_after_saving_acceptance_resumes_with_get_and_read_scope() {
     for mock in [runners, submit, detail, stdout, stderr] {
         mock.assert();
     }
+}
+
+#[test]
+fn concurrent_refusal_returns_the_id_already_saved_by_a_replay() {
+    let f = Fixture::new();
+    let runners = f.runners("plugin.list");
+    let mut refusal = f.server.mock(|when, then| {
+        when.method(POST).path(format!("{APPS}/executions"));
+        then.status(409)
+            .delay(Duration::from_secs(4))
+            .json_body(json!({"details": [{"issue": "EXECUTION_CONCURRENCY_LIMIT"}]}));
+    });
+    let args = [LIST, &["--no-wait"]].concat();
+    let first = Running::spawn(f.cli(&args));
+    until(|| refusal.calls() == 1);
+    refusal.delete();
+    let saved = record(&f);
+    let key = saved["key"].as_str().expect("first invocation saved a key");
+    let replay = f.server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("{APPS}/executions"))
+            .header("idempotency-key", key);
+        then.status(202)
+            .json_body(execution("plugin.list", "PENDING", false));
+    });
+    assert_eq!(result(&f.named(&args), 0)["data"]["executionId"], ID);
+    assert_eq!(result(&first.output(), 0)["data"]["executionId"], ID);
+    runners.assert();
+    replay.assert();
 }
 
 #[cfg(unix)]

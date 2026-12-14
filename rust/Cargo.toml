@@ -78,6 +78,9 @@ uuid = { version = "1", features = ["v4", "serde"] }
 zip = { version = "9.0.0", default-features = false, features = ["deflate-flate2"] }
 iso_currency = "0.5.3"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_SystemServices", "Win32_System_Threading"] }
+
 [dev-dependencies]
 httpmock = "0.8"
 jsonschema = "0.35"
