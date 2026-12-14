@@ -1,0 +1,15 @@
+mutation PriceUpdate($id: String!, $input: MutationUpdateSkuPriceInput!) {
+  updateSkuPrice(id: $id, input: $input) {
+    id
+    value {
+      currencyCode
+      value
+    }
+    compareAtValue {
+      currencyCode
+      value
+    }
+    createdAt
+    updatedAt
+  }
+}

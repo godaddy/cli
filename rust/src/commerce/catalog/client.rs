@@ -4,28 +4,29 @@
 //! It adds what the subgraph needs on top of `graphql_client`: the store-scoped
 //! path, the `x-store-id` header, unset variables left out of the request, and
 //! failures mapped to coded `commerce` errors. Requests go through the shared
-//! HTTP client builder and the transport observer, like the other clients, but
-//! the observer is shown only methods, URLs, headers and statuses: the catalog
-//! holds merchant data, so request and response bodies stay out of
-//! `--debug transport` traces.
+//! HTTP client builder and the transport observer, like the other clients, so
+//! `--debug transport` shows each request and response in full.
 
 use std::collections::BTreeSet;
 
 use cli_engine::{CliCoreError, CommandContext, Result};
 use generated_client_support::{
-    build_authenticated_http_client, execute_and_observe_metadata_only,
-    notify_request_metadata_only, validate_base_url,
+    build_authenticated_http_client, notify_request, notify_response, validate_base_url,
 };
 use graphql_client::{Error as GraphqlError, GraphQLQuery, Response};
 use reqwest::{Client as HttpClient, ClientBuilder};
 use serde_json::{Value, from_value};
 use uuid::Uuid;
 
+mod prices;
+mod trace;
+pub(super) use prices::Price;
+
 use super::operations::{
-    Product, ProductArchive, ProductCreate, ProductList, ProductUpdate, Variant, VariantArchive,
-    VariantCreate, VariantList, VariantUpdate, product, product_archive, product_create,
-    product_list, product_update, variant, variant_archive, variant_create, variant_list,
-    variant_update,
+    PriceClearCompareAt, PriceCreate, PriceFind, PriceRemove, PriceUpdate, Product, ProductArchive,
+    ProductCreate, ProductList, ProductUpdate, Variant, VariantArchive, VariantCreate, VariantList,
+    VariantUpdate, product, product_archive, product_create, product_list, product_update, variant,
+    variant_archive, variant_create, variant_list, variant_update,
 };
 use crate::{
     api::http::encode_path_segment, commerce::client::http_error, environments, error::GddyError,
@@ -233,7 +234,9 @@ impl CatalogClient {
         on_bad_request: fn() -> CliCoreError,
         missing_is_none: bool,
     ) -> std::result::Result<Option<Q::ResponseData>, Failed> {
-        let mut payload = serde_json::to_value(Q::build_query(variables)).map_err(|_| {
+        let body = Q::build_query(variables);
+        let operation = body.operation_name;
+        let mut payload = serde_json::to_value(body).map_err(|_| {
             Failed::refused(
                 GddyError::unexpected("the catalog request could not be built")
                     .with_fix(NOT_FIXABLE_BY_INPUT)
@@ -266,22 +269,38 @@ impl CatalogClient {
                     .into_cli_error(),
                 )
             })?;
-        notify_request_metadata_only(&request);
+        notify_request(&request);
         // A request that fails in flight may or may not have been acted on: a
         // refused connection and a connection lost after the API committed are
         // the same to the caller, so neither is a known refusal.
-        let response = execute_and_observe_metadata_only(&self.http, request)
+        let response = self
+            .http
+            .execute(request)
             .await
             .map_err(|error| Failed::unknown(network_error(error)))?;
 
-        // An error status is mapped by the status alone, so its body is never
-        // read: a body that is cut off or times out must not turn a 404 or 401
-        // into a network error and lose the advice that goes with it.
+        // An error status is mapped by the status alone, so a body that is cut off
+        // or stalls must not turn a 404 or 401 into a network error or delay it. Its
+        // body is read, and only in part, when `--debug transport` is on to show it.
         //
         // A status below 500 is the API declining the request before it did
         // anything. A 5xx is not: a gateway can fail after the API committed.
         let status = response.status();
+        let headers = response.headers().clone();
         if !status.is_success() {
+            // Observers always see the status and headers. The body is read for them
+            // only when the trace is on, and otherwise a placeholder stands for it.
+            if trace::listening() {
+                let body = trace::diagnostic_body(
+                    response,
+                    trace::DIAGNOSTIC_BODY_LIMIT,
+                    trace::DIAGNOSTIC_BODY_TIMEOUT,
+                )
+                .await;
+                notify_response(status, &headers, &body);
+            } else {
+                notify_response(status, &headers, trace::WITHHELD_ERROR_BODY);
+            }
             let error = http_error(status.as_u16(), &self.store_id, &self.env);
             return Err(if status.is_server_error() {
                 Failed::unknown(error)
@@ -289,10 +308,17 @@ impl CatalogClient {
                 Failed::refused(error)
             });
         }
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|error| Failed::unknown(network_error(error)))?;
+        let bytes = match response.bytes().await {
+            Ok(bytes) => {
+                notify_response(status, &headers, &bytes);
+                bytes
+            }
+            Err(error) => {
+                // The status and headers are still worth showing.
+                notify_response(status, &headers, trace::UNREADABLE_BODY);
+                return Err(Failed::unknown(network_error(error)));
+            }
+        };
 
         // serde's message can quote the value it choked on, so only the position
         // of a syntax error is reported, and nothing of a shape mismatch.
@@ -320,6 +346,7 @@ impl CatalogClient {
             // API makes a request's changes all or none.
             return Err(Failed::refused(graphql_error(
                 &errors,
+                operation,
                 &self.store_id,
                 &self.env,
                 on_bad_request,
@@ -669,6 +696,7 @@ fn omit_unset(variables: &mut Value) {
 /// anything else in the error that is not a plain identifier.
 fn graphql_error(
     errors: &[GraphqlError],
+    operation: &str,
     store_id: &str,
     env: &str,
     on_bad_request: fn() -> CliCoreError,
@@ -681,6 +709,17 @@ fn graphql_error(
     // request that is depends on the operation, so the caller says what it means.
     if has(BAD_REQUEST) {
         return on_bad_request();
+    }
+    if has(CONFLICT) && operation == "PriceCreate" {
+        // A variant has one price, and `set` looks for it first, so this is a price
+        // made in between. Asking for a different code or handle would be no help.
+        return GddyError::validation("this variant already has a price")
+            .with_fix(
+                "A variant has one price. Run the command again to change it, or \
+                use `price remove` first to start over.",
+            )
+            .with_system(SYSTEM)
+            .into_cli_error();
     }
     if has(CONFLICT) {
         return GddyError::validation("that code or handle is already in use")

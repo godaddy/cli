@@ -12,6 +12,8 @@ mod update;
 
 use cli_engine::{GroupSpec, RuntimeGroupSpec};
 
+pub(in crate::commerce::catalog::product) use get::{parse_variant_id, variant_not_found};
+
 pub(super) fn group() -> RuntimeGroupSpec {
     RuntimeGroupSpec::new(
         GroupSpec::new("variant", "Look at a product's variants").with_long(
