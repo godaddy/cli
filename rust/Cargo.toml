@@ -85,6 +85,9 @@ windows-sys = { version = "0.61", features = ["Win32_Security_Authorization", "W
 httpmock = "0.8"
 jsonschema = "0.35"
 
+[target.'cfg(unix)'.dev-dependencies]
+nix = { version = "0.31", features = ["term"] }
+
 [features]
 # Excludes `gddy spec` from default/release builds: it's only used to extract
 # the CLI's command spec for the dev-portal, never by end users.

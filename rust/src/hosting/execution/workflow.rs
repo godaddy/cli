@@ -478,9 +478,10 @@ fn terminal(run: &Execution) -> bool {
 }
 
 fn accepted_result(id: &str, last: Option<&Execution>, resume: NextAction) -> CommandResult {
-    let mut data = json!({"executionId": id, "status": last.and_then(|r| r.status.as_ref())});
-    output::escape_for_stdout_terminal(&mut data);
-    CommandResult::new(data).with_next_actions(vec![resume])
+    CommandResult::new(json!({
+        "executionId": id, "status": last.and_then(|r| r.status.as_ref()),
+    }))
+    .with_next_actions(vec![resume])
 }
 
 async fn announce(id: &str, action: &NextAction) -> cli_engine::Result<()> {

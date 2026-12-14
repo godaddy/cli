@@ -352,6 +352,69 @@ fn a_rendering_error_does_not_look_like_success_and_human_projection_uses_the_ru
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn named_execution_projections_protect_terminal_output_in_every_format() {
+    use std::{fs::File, io::Read};
+
+    let f = Fixture::new();
+    f.scopes(&[READ]);
+    let title = "run details\u{1b}\u{9b}\u{202e}";
+    let detail = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{ID}"));
+        let mut run = execution("plugin.list", "COMPLETED", false);
+        run["links"] = json!([{"title": title}]);
+        then.status(200).json_body(run);
+    });
+    let args = |format| {
+        [
+            "hosting",
+            "plugin",
+            "list",
+            "--app-id",
+            APP,
+            "--resume",
+            ID,
+            "--expr",
+            "execution.links[0].title",
+            "--output",
+            format,
+        ]
+    };
+    for format in ["human", "json", "toon"] {
+        let pty = nix::pty::openpty(None, None).expect("open terminal for subprocess");
+        let reader = std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            // Linux may return EIO instead of EOF after the last slave closes.
+            if let Err(error) = File::from(pty.master).read_to_end(&mut bytes) {
+                assert_eq!(error.raw_os_error(), Some(nix::errno::Errno::EIO as i32));
+            }
+            bytes
+        });
+        let mut out = f
+            .cli(&args(format))
+            .stdout(Stdio::from(pty.slave))
+            .output()
+            .expect("run gddy with a terminal");
+        out.stdout = reader.join().expect("read terminal");
+        assert!(out.status.success(), "{}", text(&out.stderr));
+        let terminal = text(&out.stdout);
+        assert!(
+            terminal.contains("run details"),
+            "missing projected link title"
+        );
+        assert!(
+            !terminal.contains(['\u{1b}', '\u{9b}', '\u{202e}']),
+            "control character in {format} output"
+        );
+        if format == "json" {
+            assert_eq!(result(&out, 0)["data"], title);
+        }
+    }
+    assert_eq!(result(&f.named(&args("json")), 0)["data"], title);
+    detail.assert_calls(4);
+}
+
 #[test]
 fn a_missing_resume_id_cannot_consume_a_flag() {
     let f = Fixture::new();

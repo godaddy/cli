@@ -1577,6 +1577,7 @@ dependencies = [
  "idna",
  "iso_currency",
  "jsonschema",
+ "nix 0.31.3",
  "open",
  "oxc_allocator",
  "oxc_ast",

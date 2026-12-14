@@ -215,17 +215,8 @@ pub(super) fn terminal(
     if let Some(issue) = issue {
         execution["error"] = json!({"details": [{"issue": issue}]});
     }
-    let captured = |text: Option<String>| {
-        text.map(|text| {
-            if stdout_is_terminal() {
-                escaped(&text)
-            } else {
-                text
-            }
-        })
-    };
     let mut result = CommandResult::new(json!({
-        "execution": execution, "stdout": captured(stdout), "stderr": captured(stderr),
+        "execution": execution, "stdout": stdout, "stderr": stderr,
     }))
     .with_next_actions(actions);
     result.metadata.warnings = warnings;
@@ -242,7 +233,7 @@ fn verdict_issue(run: &Execution) -> Option<&'static str> {
         .find_map(|detail| safe_issue(detail.issue.as_deref()?))
 }
 
-pub(crate) fn escape_for_stdout_terminal(value: &mut Value) {
+fn escape_for_stdout_terminal(value: &mut Value) {
     fn visit(value: &mut Value) {
         match value {
             Value::String(text) => *text = escaped(text),

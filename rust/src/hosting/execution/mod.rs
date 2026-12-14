@@ -182,10 +182,12 @@ pub(super) fn command(action: Action, description: &'static str) -> RuntimeComma
         );
     }
     RuntimeCommandSpec::new_with_context(spec, move |ctx| async move {
-        run_named(&ctx, action).await.map_err(|error| match error {
+        let mut result = run_named(&ctx, action).await.map_err(|error| match error {
             CliCoreError::ExitCode { .. } => error,
             _ => CliCoreError::with_exit_code(1, error),
-        })
+        })?;
+        output::protect_terminal_result(&ctx.middleware.output_format, &mut result.data);
+        Ok(result)
     })
 }
 
