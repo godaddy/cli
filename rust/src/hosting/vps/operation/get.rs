@@ -57,7 +57,7 @@ fn operation_client_err(
             "No operation {operation_id} on server {server_id}."
         ))
         .with_fix(format!(
-            "Operation IDs come from start, stop or restart. Check the server with: gddy hosting vps get --server-id {server_id}"
+            "Operation IDs come from start, stop or restart. Check the server's status with: gddy hosting vps get --server-id {server_id}"
         ))
         .with_system("hosting")
         .into_cli_error();

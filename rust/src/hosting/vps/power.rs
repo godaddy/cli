@@ -133,7 +133,7 @@ fn operation_id_of(power: Power, accepted: &Value) -> cli_engine::Result<String>
             "the {} request returned no operation ID",
             power.path()
         ))
-        .with_fix("Check the server with: gddy hosting vps get --server-id <server-id>")
+        .with_fix("Check the server's status with: gddy hosting vps get --server-id <server-id>")
         .into_cli_error()),
     }
 }
@@ -166,7 +166,7 @@ fn failed(server_id: &str, operation: &Value) -> cli_engine::CliCoreError {
         operation["type"].as_str().unwrap_or_default(),
     ))
     .with_fix(format!(
-        "Check the server with: gddy hosting vps get --server-id {server_id}, then retry"
+        "Check the server's status with: gddy hosting vps get --server-id {server_id}, then retry"
     ))
     .into_cli_error()
 }

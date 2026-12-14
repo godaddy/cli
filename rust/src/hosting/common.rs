@@ -1,5 +1,5 @@
 use clap::ValueEnum;
-use cli_engine::{CliCoreError, CommandContext, FlagPolicy, Stage};
+use cli_engine::{CliCoreError, CommandContext};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -28,7 +28,6 @@ output_schema!(HostingServer {
     "name": "string";
     "status": "string";
     "plan": "string", optional;
-    "imageName": "string", optional;
     "primaryIpAddress": "string", optional;
     "createdAt": "string", optional;
 });
@@ -195,7 +194,7 @@ pub fn client_err_with_fix(e: ClientError, fix: impl Into<String>) -> CliCoreErr
 /// that arrives with no body.
 pub fn server_client_err(e: ClientError, server_id: &str) -> CliCoreError {
     let check_server =
-        format!("Check the server with: gddy hosting vps get --server-id {server_id}");
+        format!("Check the server's status with: gddy hosting vps get --server-id {server_id}");
     let ClientError::Http { status, .. } = &e else {
         return client_err(e);
     };
@@ -453,30 +452,6 @@ pub const NODEJS_GUIDE: &str = include_str!("guides/hosting-nodejs.md");
 pub const WORDPRESS_GUIDE: &str = include_str!("guides/hosting-wordpress.md");
 /// Markdown for `gddy guide hosting-vps`.
 pub const VPS_GUIDE: &str = include_str!("guides/hosting-vps.md");
-
-/// Section of the `hosting` index that introduces the VPS commands.
-const VPS_INDEX_SECTION: &str = include_str!("guides/hosting-vps-index.md");
-
-/// The `hosting` index, with the VPS section added when the VPS commands are on.
-// TODO(VPS4-6814): remove once VPS is out of `experimental`.
-// Then fold hosting-vps-index.md into hosting.md and delete the extra file.
-pub fn hosting_guide(vps: bool) -> String {
-    if !vps {
-        return HOSTING_GUIDE.to_string();
-    }
-    HOSTING_GUIDE.replace(
-        "## Commands for any product",
-        &format!("{VPS_INDEX_SECTION}## Commands for any product"),
-    )
-}
-
-/// Feature flag key for the virtual private server commands. They stay
-/// Experimental until the servers API is served.
-pub const VPS_FLAG: &str = "hosting-vps";
-
-pub fn vps_enabled(policy: &FlagPolicy) -> bool {
-    policy.visible(Some(VPS_FLAG), Stage::Experimental)
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum HostingProduct {

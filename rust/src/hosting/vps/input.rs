@@ -70,7 +70,10 @@ mod tests {
 
     #[test]
     fn an_empty_server_id_is_named_as_empty() {
-        assert_eq!(server_id("").unwrap_err(), "--server-id can't be empty.");
+        assert_eq!(
+            server_id("").expect_err("empty"),
+            "--server-id can't be empty."
+        );
     }
 
     #[test]
@@ -84,7 +87,7 @@ mod tests {
             "VPS",
             "é",
         ] {
-            let message = server_id(value).unwrap_err();
+            let message = server_id(value).expect_err("not an ID");
             assert!(message.contains("is not a server ID"), "{value}: {message}");
             assert!(message.contains("gddy hosting vps list"), "{message}");
         }
@@ -92,7 +95,7 @@ mod tests {
 
     #[test]
     fn an_operation_id_is_a_number() {
-        assert_eq!(operation_id("12345").unwrap(), "12345");
+        assert_eq!(operation_id("12345").expect("a number"), "12345");
         for value in ["abc", "", "12a", "-1", "1.5"] {
             assert!(operation_id(value).is_err(), "{value}");
         }
@@ -100,9 +103,12 @@ mod tests {
 
     #[test]
     fn a_limit_is_one_or_more() {
-        assert_eq!(limit("1").unwrap(), 1);
+        assert_eq!(limit("1").expect("one"), 1);
         for value in ["0", "-1", "abc", ""] {
-            assert_eq!(limit(value).unwrap_err(), "--limit must be 1 or more.");
+            assert_eq!(
+                limit(value).expect_err("below one"),
+                "--limit must be 1 or more."
+            );
         }
     }
 }

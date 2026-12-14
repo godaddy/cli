@@ -25,7 +25,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_system("hosting")
             .with_tier(Tier::Read)
             .with_scopes(&[SERVER_READ])
-            .with_default_fields("id,name,status,plan,imageName,primaryIpAddress,createdAt")
+            .with_default_fields("id,name,status,plan,primaryIpAddress,createdAt")
             .with_output_schema::<HostingServer>(),
         |ctx, args: ServerIdArgs| async move {
             let client = make_client(&ctx, &[SERVER_READ]).await?;
@@ -147,7 +147,7 @@ mod tests {
             assert!(error.message.contains(text), "{}", error.message);
             assert_eq!(
                 env.fix.as_deref(),
-                Some("Check the server with: gddy hosting vps get --server-id VPS-phx3-a")
+                Some("Check the server's status with: gddy hosting vps get --server-id VPS-phx3-a")
             );
         }
     }
@@ -190,7 +190,7 @@ mod tests {
 
     #[tokio::test]
     async fn bad_ids_and_limits_are_rejected_before_any_request() {
-        let cli = super::super::tests::cli_with_vps();
+        let cli = crate::hosting::test_support::cli();
         for args in [
             vec!["vps", "get", "--server-id", "VPS-xyz-123"],
             vec!["vps", "get", "--server-id", ""],
@@ -219,7 +219,7 @@ mod tests {
     #[tokio::test]
     async fn get_help_names_the_fields() {
         let help = run_hosting(
-            &super::super::tests::cli_with_vps(),
+            &crate::hosting::test_support::cli(),
             &["vps", "get", "--help"],
         )
         .await;

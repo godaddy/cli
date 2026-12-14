@@ -181,6 +181,31 @@ mod tests {
         );
     }
 
+    /// The `hosting vps` commands and their guide are visible at the Ga
+    /// default with no override.
+    #[tokio::test]
+    async fn vps_is_visible_at_the_default_min_stage() {
+        let cli = Cli::new(
+            CliConfig::new("gddy", "GoDaddy developer CLI", "gddy")
+                .with_min_stage(Stage::Ga)
+                .with_modules(super::all_modules()),
+        );
+        for command in ["list", "get", "start", "stop", "restart"] {
+            let output = cli.run(["gddy", "hosting", "vps", command, "--help"]).await;
+            assert_eq!(
+                output.exit_code, 0,
+                "hosting vps {command} should be visible at the Ga default: {}",
+                output.rendered
+            );
+        }
+        let output = cli.run(["gddy", "guide", "--output", "json"]).await;
+        assert!(
+            output.rendered.contains("hosting-vps"),
+            "the VPS guide should be listed at the Ga default: {}",
+            output.rendered
+        );
+    }
+
     /// Managed WordPress (app type, publish/unpublish, guide) is visible at
     /// the Ga default with no override.
     #[tokio::test]
