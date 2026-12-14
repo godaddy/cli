@@ -45,7 +45,7 @@ GraphQL operations have their own dedicated set of commands.
 - Run `graphql get` with the operation's ID to show its details:
 
   ```
-  gddy api graphql get <id>
+  gddy api graphql get <operation-id>
   ```
 
 A GraphQL operation contains:
@@ -73,7 +73,7 @@ The global `--dry-run` flag short-circuits a `mutation` operation the same way i
 
 ## Find what's selectable
 
-`gddy api graphql get <id>` lists the operation's **Return Type** and its **Return Fields**, one level deep. If a field's `Type` column is a plain scalar (for example `String`, `Int`, or `ID`), that's the whole story. If it's something else (for example `ClassificationListsConnection`), look that type up on its own, independent of any operation.
+`gddy api graphql get <operation-id>` lists the operation's **Return Type** and its **Return Fields**, one level deep. If a field's `Type` column is a plain scalar (for example `String`, `Int`, or `ID`), that's the whole story. If it's something else (for example `ClassificationListsConnection`), look that type up on its own, independent of any operation.
 
 1. Look up the type, which shows the same kind of field list, or the allowed values for an enum:
 
@@ -143,8 +143,8 @@ The wrapper operation itself (`postTaxGraphql`, `postCatalogGraphql`) keeps work
 
 | Command | Purpose |
 | --- | --- |
-| `api graphql get <id>` | Full detail for one GraphQL operation |
-| `api graphql call <id> --arg name=value` | Call a GraphQL operation |
+| `api graphql get <operation-id>` | Full detail for one GraphQL operation |
+| `api graphql call <operation-id> --arg name=value` | Call a GraphQL operation |
 | `api graphql type get <type-name>` | Fields or values of a named GraphQL type |
 | `api graphql sdl get <operation-id>` | The actual GraphQL schema (SDL) text, verbatim |
 
