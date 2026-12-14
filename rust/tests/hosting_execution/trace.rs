@@ -523,6 +523,35 @@ fn generic_execution_validation_errors_omit_malformed_argument_values() {
 }
 
 #[test]
+fn ambiguous_execution_selector_withholds_verbose_request_arguments() {
+    let f = Fixture::new();
+    let unexpected = f.server.mock(|_, then| {
+        then.status(500);
+    });
+    let out = f.named(&[
+        "api",
+        "call",
+        "executions",
+        "--method",
+        "POST",
+        "--body",
+        &json!({"command": [ARGUMENT]}).to_string(),
+        "--param",
+        &format!("appId={CAPTURE}"),
+        "--verbose",
+        "all",
+        "--output",
+        "json",
+    ]);
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    let diagnostic = text(&out.stderr);
+    assert!(diagnostic.contains("Be more specific"), "{diagnostic}");
+    assert!(!diagnostic.contains(ARGUMENT) && !diagnostic.contains(CAPTURE));
+    unexpected.assert_calls(0);
+}
+
+#[test]
 fn malformed_runner_list_preserves_request_id_without_exposing_the_body() {
     let f = Fixture::new();
     let malformed = f.server.mock(|when, then| {

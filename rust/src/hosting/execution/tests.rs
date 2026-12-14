@@ -126,7 +126,10 @@ async fn the_flag_controls_command_discovery_and_the_guide() {
 }
 
 #[derive(Debug, Default)]
-struct ScopeRecorder(Mutex<Vec<Vec<String>>>);
+struct ScopeRecorder {
+    history: Mutex<Vec<Vec<String>>>,
+    allow_step_up: bool,
+}
 
 #[async_trait::async_trait]
 impl AuthProvider for ScopeRecorder {
@@ -145,14 +148,23 @@ impl AuthProvider for ScopeRecorder {
         request: &CredentialRequest<'_>,
     ) -> cli_engine::Result<Credential> {
         let scopes = &request.meta.scopes;
-        self.0.lock().expect("scope history").push(scopes.clone());
-        if scopes.iter().any(|scope| scope == EXECUTE) {
+        self.history
+            .lock()
+            .expect("scope history")
+            .push(scopes.clone());
+        let stepping_up = scopes.iter().any(|scope| scope == EXECUTE);
+        if stepping_up && !self.allow_step_up {
             return Err(CliCoreError::message("step-up denied by fixture"));
         }
         Ok(Credential {
             sub: "mock-customer".to_owned(),
             provider: self.name().to_owned(),
-            token: "mock-read".to_owned(),
+            token: if stepping_up {
+                "mock-stepped-up"
+            } else {
+                "mock-read"
+            }
+            .to_owned(),
             ..Credential::default()
         })
     }
@@ -166,6 +178,23 @@ impl AuthProvider for ScopeRecorder {
     async fn list_environments(&self) -> cli_engine::Result<Vec<String>> {
         unreachable!()
     }
+}
+
+fn scope_test_cli(server: &MockServer, provider: Arc<ScopeRecorder>) -> Cli {
+    let envs = Environments::new("mock").with_environment(
+        "mock",
+        EnvTable::new()
+            .with("api_url", server.base_url())
+            .with("client_id", "fake"),
+    );
+    Cli::new(
+        CliConfig::new("gddy", "GoDaddy developer CLI", "gddy")
+            .with_min_stage(Stage::Experimental)
+            .with_default_auth_provider("scope-recorder")
+            .with_auth_provider(provider)
+            .with_environments(Arc::new(envs))
+            .with_module(crate::hosting::module()),
+    )
 }
 
 #[tokio::test]
@@ -195,20 +224,7 @@ async fn action_discovery_precedes_step_up_and_a_denial_prevents_post() {
         "XDG_CONFIG_HOME",
         config.path().to_str().expect("UTF-8 temp path"),
     );
-    let envs = Environments::new("mock").with_environment(
-        "mock",
-        EnvTable::new()
-            .with("api_url", server.base_url())
-            .with("client_id", "fake"),
-    );
-    let cli = Cli::new(
-        CliConfig::new("gddy", "GoDaddy developer CLI", "gddy")
-            .with_min_stage(Stage::Experimental)
-            .with_default_auth_provider("scope-recorder")
-            .with_auth_provider(provider.clone())
-            .with_environments(Arc::new(envs))
-            .with_module(crate::hosting::module()),
-    );
+    let cli = scope_test_cli(&server, provider.clone());
     let args = [
         "hosting", "plugin", "list", "--app-id", APP, "--output", "json",
     ];
@@ -217,17 +233,106 @@ async fn action_discovery_precedes_step_up_and_a_denial_prevents_post() {
     discovery.assert_async().await;
     post.assert_calls_async(0).await;
     assert_eq!(
-        *provider.0.lock().expect("scope history"),
+        *provider.history.lock().expect("scope history"),
         vec![vec![READ], vec![READ, EXECUTE]]
     );
 
-    provider.0.lock().expect("scope history").clear();
+    provider.history.lock().expect("scope history").clear();
     let output = run_hosting(
         &cli,
         &["theme", "list", "--app-id", APP, "--output", "json"],
     )
     .await;
     assert!(output.contains("COMMAND_UNAVAILABLE"), "{output}");
-    assert_eq!(*provider.0.lock().expect("scope history"), vec![vec![READ]]);
+    assert_eq!(
+        *provider.history.lock().expect("scope history"),
+        vec![vec![READ]]
+    );
     post.assert_calls_async(0).await;
+}
+
+#[tokio::test]
+async fn wait_and_output_use_the_fresh_credential_after_step_up() {
+    let server = MockServer::start_async().await;
+    let base = format!("/v1/hosting/apps/{APP}");
+    let detail_path = format!("{base}/executions/mock-run");
+    let execution = |status, available| {
+        json!({
+            "executionId": "mock-run", "appId": APP, "runner": "WP_CLI", "action": "plugin.list",
+            "status": status, "outputAvailable": available,
+        })
+    };
+    let runners = server
+        .mock_async(|when, then| {
+            when.method(GET)
+                .path(format!("{base}/execution-runners"))
+                .header("authorization", "Bearer mock-read");
+            then.status(200).json_body(json!({"items": [{
+                "runner": "WP_CLI", "acceptsCommand": true, "actions": [{"key": "plugin.list"}],
+            }]}));
+        })
+        .await;
+    let post = server
+        .mock_async(|when, then| {
+            when.method(POST)
+                .path(format!("{base}/executions"))
+                .header("authorization", "Bearer mock-stepped-up");
+            then.status(202)
+                .header("retry-after", "0")
+                .json_body(execution("PENDING", false));
+        })
+        .await;
+    let poll = server
+        .mock_async(|when, then| {
+            when.method(GET)
+                .path(&detail_path)
+                .header("authorization", "Bearer mock-stepped-up");
+            then.status(200).json_body(execution("COMPLETED", true));
+        })
+        .await;
+    let output_path = format!("{detail_path}/output");
+    let (stdout, stderr) = tokio::join!(
+        server.mock_async(|when, then| {
+            when.method(GET)
+                .path(&output_path)
+                .query_param("stream", "STDOUT")
+                .header("authorization", "Bearer mock-stepped-up");
+            then.status(200).json_body(
+                json!({"executionId": "mock-run", "stream": "STDOUT", "content": "plugin output"}),
+            );
+        }),
+        server.mock_async(|when, then| {
+            when.method(GET)
+                .path(&output_path)
+                .query_param("stream", "STDERR")
+                .header("authorization", "Bearer mock-stepped-up");
+            then.status(200)
+                .json_body(json!({"executionId": "mock-run", "stream": "STDERR", "content": ""}));
+        }),
+    );
+    let provider = Arc::new(ScopeRecorder {
+        allow_step_up: true,
+        ..Default::default()
+    });
+    let config = tempfile::tempdir().expect("isolated recovery state");
+    let _lock = crate::environments::test_support::ENV_LOCK.lock().await;
+    let _xdg = crate::environments::test_support::EnvGuard::set(
+        "XDG_CONFIG_HOME",
+        config.path().to_str().expect("UTF-8 temp path"),
+    );
+    let cli = scope_test_cli(&server, provider.clone());
+    let result = cli
+        .run([
+            "gddy", "hosting", "plugin", "list", "--app-id", APP, "--output", "json",
+        ])
+        .await;
+    assert_eq!(result.exit_code, 0, "{}", result.rendered);
+    assert!(result.rendered.contains("plugin output"));
+    assert_eq!(
+        *provider.history.lock().expect("scope history"),
+        vec![vec![READ], vec![READ, EXECUTE]]
+    );
+    for mock in [runners, post, poll, stdout, stderr] {
+        mock.assert_async().await;
+    }
 }

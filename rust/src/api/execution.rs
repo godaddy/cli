@@ -12,7 +12,7 @@ pub(crate) fn should_redact_call_arguments(endpoint: &str, method: &str) -> bool
         // full body and parameters available for verbose error metadata.
         return true;
     };
-    let matched = if endpoint.starts_with('/') {
+    let resolved = if endpoint.starts_with('/') {
         // Parse as an absolute URL just as the HTTP client does. The origin
         // is only a parser anchor. It preserves the leading slash, resolves
         // dot segments, and keeps the fragment and query out of the path.
@@ -23,9 +23,21 @@ pub(crate) fn should_redact_call_arguments(endpoint: &str, method: &str) -> bool
         if route(&parsed_method, path).is_some() || route(&Method::GET, path).is_some() {
             return true;
         }
-        locate_by_path(catalog(), path, method).ok().flatten()
+        let literal = endpoint.split_once('?').map_or(endpoint, |(path, _)| path);
+        locate_by_path(catalog(), literal, method).and_then(|matched| {
+            if matched.is_some() || literal == path {
+                Ok(matched)
+            } else {
+                locate_by_path(catalog(), path, method)
+            }
+        })
     } else {
-        resolve_operation(catalog(), endpoint, None).ok()
+        resolve_operation(catalog(), endpoint, None).map(Some)
+    };
+    // The handler reports resolution errors with the engine's argument
+    // metadata still available. Protect it when there is no certain route.
+    let Ok(matched) = resolved else {
+        return true;
     };
     hosting_catalog_route(&parsed_method, matched).is_some()
 }

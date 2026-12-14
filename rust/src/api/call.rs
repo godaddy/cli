@@ -207,6 +207,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 &required,
                 endpoint,
                 catalog_execution_route,
+                &ctx.middleware.output_format,
             )
             .await
         },

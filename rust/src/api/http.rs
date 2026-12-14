@@ -131,6 +131,7 @@ pub(super) async fn send_and_report(
     required: &[String],
     endpoint: &str,
     catalog_execution_route: Option<hosting_client::execution_transport::Route>,
+    output_format: &str,
 ) -> Result<CommandResult, cli_engine::CliCoreError> {
     use hosting_client::execution_transport as execution;
     use reqwest::{Method, StatusCode, redirect::Policy};
@@ -355,10 +356,6 @@ pub(super) async fn send_and_report(
         .into_cli_error());
     }
 
-    if protected_response.is_some() {
-        crate::hosting::execution::output::protect_terminal_stdout();
-    }
-
     // Identify the call and its outcome in the result envelope.
     let mut result = json!({
         "endpoint": endpoint,
@@ -369,6 +366,9 @@ pub(super) async fn send_and_report(
     });
     if let Some(headers) = response_headers {
         result["headers"] = Value::Object(headers);
+    }
+    if protected_response.is_some() {
+        crate::hosting::execution::output::protect_terminal_result(output_format, &mut result);
     }
 
     Ok(CommandResult::new(result))
@@ -580,6 +580,7 @@ mod tests {
             &[],
             "postTaxGraphql",
             None,
+            "json",
         )
         .await
         .expect_err("a top-level GraphQL errors array must fail even on HTTP 200");
@@ -610,6 +611,7 @@ mod tests {
             &v(&["commerce.order:write"]),
             "getThing",
             None,
+            "json",
         )
         .await
         .expect_err("403 with a required scope must fail with a re-login hint");
@@ -643,6 +645,7 @@ mod tests {
             &[],
             "getThing",
             None,
+            "json",
         )
         .await
         .expect_err("a non-2xx status must fail");

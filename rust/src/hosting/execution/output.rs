@@ -14,7 +14,7 @@ use super::errors::safe_issue;
 struct ProcessOutput {
     exit: Cell<Option<u8>>,
     human: RefCell<Option<HumanOutput>>,
-    escape_stdout: Cell<bool>,
+    escape_stdout: Cell<Option<TerminalEscape>>,
     announcing: Cell<bool>,
 }
 
@@ -22,6 +22,12 @@ struct HumanOutput {
     stdout: Option<String>,
     stderr: Option<String>,
     diagnostics: String,
+}
+
+#[derive(Clone, Copy)]
+enum TerminalEscape {
+    Human,
+    Json,
 }
 
 tokio::task_local! {
@@ -74,11 +80,11 @@ impl Write for ProcessStdout {
         }
         // The engine writes the rendered UTF-8 result here after projections.
         // This also covers object keys that become headings in the human view.
-        if escape_stdout
+        if let Some(format) = escape_stdout
             && stdout_is_terminal()
             && let Ok(text) = std::str::from_utf8(bytes)
         {
-            io::stdout().write_all(escaped(text).as_bytes())?;
+            io::stdout().write_all(escape_rendered(text, format).as_bytes())?;
             return Ok(bytes.len());
         }
         io::stdout().write(bytes)
@@ -115,8 +121,18 @@ pub(crate) fn acceptance_write_pending() -> bool {
         .unwrap_or(false)
 }
 
-pub(crate) fn protect_terminal_stdout() {
-    let _ = PROCESS_OUTPUT.try_with(|process| process.escape_stdout.set(true));
+pub(crate) fn protect_terminal_result(output_format: &str, result: &mut Value) {
+    let format = match output_format {
+        "human" => TerminalEscape::Human,
+        "toon" => {
+            // Unlike JSON, TOON can leave strings unquoted. Escape the data
+            // before rendering so the encoder can quote the new characters.
+            escape_for_stdout_terminal(result);
+            return;
+        }
+        _ => TerminalEscape::Json,
+    };
+    let _ = PROCESS_OUTPUT.try_with(|process| process.escape_stdout.set(Some(format)));
 }
 
 pub(super) fn set_exit(code: u8) {
@@ -231,7 +247,22 @@ pub(crate) fn escape_for_stdout_terminal(value: &mut Value) {
         match value {
             Value::String(text) => *text = escaped(text),
             Value::Array(items) => items.iter_mut().for_each(visit),
-            Value::Object(fields) => fields.values_mut().for_each(visit),
+            Value::Object(fields) => {
+                fields.values_mut().for_each(visit);
+                if fields
+                    .keys()
+                    .any(|key| key.chars().any(needs_terminal_escape))
+                {
+                    *fields = std::mem::take(fields)
+                        .into_iter()
+                        .map(|(key, value)| {
+                            // Escape literal backslashes too so a key spelling
+                            // an escape never collides with a key that uses it.
+                            (escaped(&key.replace('\\', "\\\\")), value)
+                        })
+                        .collect();
+                }
+            }
             _ => {}
         }
     }
@@ -254,13 +285,26 @@ fn write_captured(out: &mut impl Write, text: &str, terminal: bool) -> io::Resul
 }
 
 fn escaped(text: &str) -> String {
+    escape_rendered(text, TerminalEscape::Human)
+}
+
+fn needs_terminal_escape(ch: char) -> bool {
+    (ch.is_control() && !matches!(ch, '\n' | '\t'))
+        || matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+fn escape_rendered(text: &str, format: TerminalEscape) -> String {
     use std::fmt::Write as _;
     let mut safe = String::with_capacity(text.len());
     for ch in text.chars() {
-        if (ch.is_control() && !matches!(ch, '\n' | '\t'))
-            || matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-        {
-            let _ = write!(safe, "\\u{{{:x}}}", u32::from(ch));
+        if needs_terminal_escape(ch) {
+            let code = u32::from(ch);
+            // Raw characters covered by this check occur only inside JSON
+            // strings, and all fit in a single four-digit Unicode escape.
+            let _ = match format {
+                TerminalEscape::Json => write!(safe, "\\u{code:04x}"),
+                TerminalEscape::Human => write!(safe, "\\u{{{code:x}}}"),
+            };
         } else {
             safe.push(ch);
         }
@@ -281,5 +325,18 @@ mod tests {
         let mut terminal = Vec::new();
         write_captured(&mut terminal, captured, true).expect("write to terminal");
         assert_eq!(terminal, b"\\u{1b}[2J\nrow\ttext\\u{d}\\u{9b}1m");
+    }
+
+    #[test]
+    fn escaped_terminal_json_round_trips_keys_and_values() {
+        let data = json!({"key\u{9b}": "before\u{202e}after", r"literal\u202e": "\u{7}"});
+        let original = serde_json::to_string_pretty(&data).expect("serialize result");
+        assert!(original.contains('\u{9b}') && original.contains('\u{202e}'));
+        let terminal = escape_rendered(&original, TerminalEscape::Json);
+        assert!(!terminal.chars().any(needs_terminal_escape));
+        assert_eq!(
+            serde_json::from_str::<Value>(&terminal).expect("valid terminal JSON"),
+            data
+        );
     }
 }

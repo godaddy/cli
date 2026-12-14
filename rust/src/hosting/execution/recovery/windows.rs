@@ -3,6 +3,7 @@
 
 use std::{
     fs, io,
+    mem::offset_of,
     os::windows::{
         ffi::OsStrExt,
         fs::MetadataExt,
@@ -15,15 +16,15 @@ use std::{
 use windows_sys::Win32::{
     Foundation::{ERROR_ALREADY_EXISTS, ERROR_INSUFFICIENT_BUFFER, LocalFree},
     Security::{
-        ACCESS_ALLOWED_ACE, ACE_HEADER, ACL_SIZE_INFORMATION, AclSizeInformation,
+        ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, ACL_SIZE_INFORMATION, AclSizeInformation,
         Authorization::{
             ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
             GetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
         },
-        DACL_SECURITY_INFORMATION, EqualSid, GetAce, GetAclInformation, GetTokenInformation,
-        INHERIT_ONLY_ACE, IsWellKnownSid, OWNER_SECURITY_INFORMATION, PSID, SECURITY_ATTRIBUTES,
-        TOKEN_QUERY, TOKEN_USER, TokenUser, WinBuiltinAdministratorsSid, WinCreatorOwnerRightsSid,
-        WinLocalSystemSid,
+        DACL_SECURITY_INFORMATION, EqualSid, GetAclInformation, GetTokenInformation,
+        INHERIT_ONLY_ACE, IsValidAcl, IsValidSid, IsWellKnownSid, OWNER_SECURITY_INFORMATION, PSID,
+        SECURITY_ATTRIBUTES, SID, TOKEN_QUERY, TOKEN_USER, TokenUser, WinBuiltinAdministratorsSid,
+        WinCreatorOwnerRightsSid, WinLocalSystemSid,
     },
     Storage::FileSystem::{
         CreateDirectoryW, FILE_ATTRIBUTE_REPARSE_POINT, MOVEFILE_REPLACE_EXISTING,
@@ -182,7 +183,11 @@ pub(super) fn check_private(path: &Path, metadata: &fs::Metadata) -> io::Result<
     }
     let _allocation = LocalAllocation(descriptor);
     // SAFETY: The nonnull owner and the user's SID are valid security IDs.
-    if owner.is_null() || dacl.is_null() || unsafe { EqualSid(owner, user.as_ptr()) } == 0 {
+    if descriptor.is_null()
+        || owner.is_null()
+        || dacl.is_null()
+        || unsafe { EqualSid(owner, user.as_ptr()) == 0 || IsValidAcl(dacl) == 0 }
+    {
         return Err(denied());
     }
     let mut info = ACL_SIZE_INFORMATION::default();
@@ -198,36 +203,58 @@ pub(super) fn check_private(path: &Path, metadata: &fs::Metadata) -> io::Result<
     {
         return Err(io::Error::last_os_error());
     }
-    for index in 0..info.AceCount {
-        let mut ace = null_mut();
-        // SAFETY: The index is within the validated ACL.
-        if unsafe { GetAce(dacl, index, &mut ace) } == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: A successful GetAce returns a pointer to an ACE header in the descriptor.
-        let header = unsafe { &*ace.cast::<ACE_HEADER>() };
-        let kind = u32::from(header.AceType);
-        if kind == ACCESS_DENIED_ACE_TYPE || u32::from(header.AceFlags) & INHERIT_ONLY_ACE != 0 {
+    // SAFETY: IsValidAcl and GetAclInformation validated this nonnull ACL
+    // and reported its occupied length. The descriptor owns the allocation.
+    let acl = unsafe { std::slice::from_raw_parts(dacl.cast::<u8>(), info.AclBytesInUse as usize) };
+    let mut remaining = acl.get(size_of::<ACL>()..).ok_or_else(denied)?;
+    for _ in 0..info.AceCount {
+        let Some((ace, tail)) = split_ace(remaining) else {
+            return Err(denied());
+        };
+        remaining = tail;
+        let kind = u32::from(ace[0]);
+        if kind == ACCESS_DENIED_ACE_TYPE || u32::from(ace[1]) & INHERIT_ONLY_ACE != 0 {
             continue;
         }
-        if kind != ACCESS_ALLOWED_ACE_TYPE
-            || usize::from(header.AceSize) < size_of::<ACCESS_ALLOWED_ACE>()
-        {
+        if kind != ACCESS_ALLOWED_ACE_TYPE {
             return Err(denied());
         }
-        // SAFETY: This validated allow-ACE contains its SID at SidStart.
-        let sid: PSID = unsafe { (&raw mut (*ace.cast::<ACCESS_ALLOWED_ACE>()).SidStart).cast() };
+        let sid = ace
+            .get(offset_of!(ACCESS_ALLOWED_ACE, SidStart)..)
+            .and_then(bounded_sid)
+            .ok_or_else(denied)?;
+        let sid: PSID = sid.as_ptr().cast_mut().cast();
+        // SAFETY: The complete DWORD-aligned SID lies inside the ACE buffer.
+        // Win32 validates the SID before any equality checks below.
         let permitted = unsafe {
-            EqualSid(sid, user.as_ptr()) != 0
-                || IsWellKnownSid(sid, WinLocalSystemSid) != 0
-                || IsWellKnownSid(sid, WinBuiltinAdministratorsSid) != 0
-                || IsWellKnownSid(sid, WinCreatorOwnerRightsSid) != 0
+            IsValidSid(sid) != 0
+                && (EqualSid(sid, user.as_ptr()) != 0
+                    || IsWellKnownSid(sid, WinLocalSystemSid) != 0
+                    || IsWellKnownSid(sid, WinBuiltinAdministratorsSid) != 0
+                    || IsWellKnownSid(sid, WinCreatorOwnerRightsSid) != 0)
         };
         if !permitted {
             return Err(denied());
         }
     }
     Ok(())
+}
+
+fn split_ace(remaining: &[u8]) -> Option<(&[u8], &[u8])> {
+    let [_, _, low, high, ..] = remaining else {
+        return None;
+    };
+    let len = usize::from(u16::from_le_bytes([*low, *high]));
+    if len < size_of::<ACE_HEADER>() || !len.is_multiple_of(align_of::<u32>()) {
+        return None;
+    }
+    remaining.split_at_checked(len)
+}
+
+fn bounded_sid(bytes: &[u8]) -> Option<&[u8]> {
+    let count = usize::from(*bytes.get(offset_of!(SID, SubAuthorityCount))?);
+    let len = offset_of!(SID, SubAuthority) + count * size_of::<u32>();
+    bytes.get(..len)
 }
 
 pub(super) fn replace_durably(source: &Path, target: &Path) -> io::Result<()> {
@@ -263,6 +290,22 @@ fn wide_path(path: &Path) -> io::Result<Vec<u16>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_short_or_unaligned_ace_lengths_and_truncated_sids() {
+        assert!(split_ace(&[0, 0, 4]).is_none());
+        assert!(split_ace(&[0, 0, 3, 0]).is_none());
+        assert!(split_ace(&[0, 0, 8, 0]).is_none());
+        assert!(split_ace(&[0, 0, 5, 0, 0]).is_none());
+        let (entry, next) = split_ace(&[0, 0, 4, 0, 0]).expect("bounded ACE");
+        assert_eq!(entry.len(), 4);
+        assert_eq!(next.len(), 1);
+        let mut sid = [0; 12];
+        sid[1] = 2;
+        assert!(bounded_sid(&sid).is_none());
+        sid[1] = 1;
+        assert_eq!(bounded_sid(&sid), Some(sid.as_slice()));
+    }
 
     #[test]
     fn recovery_acl_allows_inheritance_into_new_files_and_rejects_a_shared_directory() {

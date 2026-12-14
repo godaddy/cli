@@ -109,6 +109,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 &required,
                 id,
                 None,
+                &ctx.middleware.output_format,
             )
             .await
         },

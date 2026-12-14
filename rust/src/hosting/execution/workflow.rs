@@ -122,7 +122,9 @@ impl Invocation<'_> {
             .as_ref()
             .and_then(Reply::retry_after)
             .unwrap_or(INITIAL_BACKOFF);
-        self.wait_for_run(&read, &id, reply.map(|r| r.data), delay, false)
+        // Step-up includes the command's declared read scope. The token used
+        // for discovery can expire while the user completes browser consent.
+        self.wait_for_run(&execute, &id, reply.map(|r| r.data), delay, false)
             .await
     }
 
