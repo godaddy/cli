@@ -307,3 +307,106 @@ fn waiting_honors_202_retry_after_and_bodyless_rate_limit_reset() {
         mock.assert();
     }
 }
+
+#[test]
+fn an_inflight_retry_returns_the_original_id_after_the_journal_rotates() {
+    let f = Fixture::new();
+    let runners = f.runners("plugin.list");
+    let route = format!("{APPS}/executions");
+    let mut ambiguous = f.server.mock(|when, then| {
+        when.method(POST).path(&route);
+        then.status(500).header("retry-after", "4");
+    });
+    let first = Running::spawn(f.cli(LIST));
+    until(|| ambiguous.calls() == 1);
+    let saved = record(&f);
+    let old_key = saved["key"].as_str().expect("original key");
+    ambiguous.delete();
+
+    let replay = f.server.mock(|when, then| {
+        when.method(POST)
+            .path(&route)
+            .header("idempotency-key", old_key);
+        then.status(202)
+            .json_body(execution("plugin.list", "COMPLETED", false));
+    });
+    let mut detached = LIST.to_vec();
+    detached.push("--no-wait");
+    assert_eq!(result(&f.named(&detached), 0)["data"]["executionId"], ID);
+    replay.assert();
+
+    let mut refused = f.server.mock(|when, then| {
+        when.method(POST)
+            .path(&route)
+            .header_not("idempotency-key", old_key);
+        then.status(409)
+            .json_body(json!({"details": [{"issue": "EXECUTION_CONCURRENCY_LIMIT"}]}));
+    });
+    let third = f.named(LIST);
+    assert_eq!(third.status.code(), Some(1));
+    refused.assert();
+    assert!(
+        record(&f).is_null(),
+        "the newest invocation was definitively refused"
+    );
+    refused.delete();
+
+    let duplicate = f.server.mock(|when, then| {
+        when.method(POST)
+            .path(&route)
+            .header_not("idempotency-key", old_key);
+        let mut run = execution("plugin.list", "COMPLETED", false);
+        run["executionId"] = json!("unexpected-run");
+        then.status(202).json_body(run);
+    });
+    let detail = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{route}/{ID}"));
+        then.status(200)
+            .json_body(execution("plugin.list", "COMPLETED", false));
+    });
+    assert_eq!(
+        result(&first.output(), 0)["data"]["execution"]["executionId"],
+        ID
+    );
+    duplicate.assert_calls(0);
+    replay.assert();
+    detail.assert();
+    runners.assert_calls(2);
+}
+
+#[cfg(unix)]
+#[test]
+fn ctrl_c_interrupts_recovery_lock_contention_before_a_submit() {
+    let f = Fixture::new();
+    let runners = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/execution-runners"));
+        then.status(200).delay(Duration::from_millis(400)).json_body(json!({
+            "items": [{"runner":"WP_CLI","acceptsCommand":true,"actions":[{"key":"plugin.list"}]}]
+        }));
+    });
+    let submit = f.submit("plugin.list", &["plugin", "list"], "PENDING", false);
+    let mut process = Running::spawn(f.cli(LIST));
+    until(|| runners.calls() == 1);
+
+    // Discovery happens after the initial read of the journal. Hold the
+    // lock across its response so the writer must wait before the POST.
+    let lock_path = f.journal().with_file_name("lock");
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(lock_path)
+        .expect("recovery lock");
+    lock.lock().expect("hold recovery lock");
+    std::thread::sleep(Duration::from_millis(550));
+    let signal = Command::new("/bin/kill")
+        .args(["-s", "INT", &process.child().id().to_string()])
+        .status()
+        .expect("signal gddy");
+    assert!(signal.success());
+    until(|| process.child().try_wait().expect("check exit").is_some());
+    let out = process.output();
+    assert_eq!(out.status.code(), Some(130), "{}", text(&out.stderr));
+    drop(lock);
+    submit.assert_calls(0);
+    assert!(!f.journal().exists());
+}

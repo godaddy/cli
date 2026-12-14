@@ -127,13 +127,15 @@ pub(super) async fn send_and_report(
     is_graphql: bool,
     required: &[String],
     endpoint: &str,
-    catalog_execution_route: Option<&str>,
+    catalog_execution_route: Option<hosting_client::execution_transport::Route>,
 ) -> Result<CommandResult, cli_engine::CliCoreError> {
     use hosting_client::execution_transport as execution;
 
     let parsed_url = reqwest::Url::parse(url)
         .map_err(|_| crate::error::GddyError::validation("Invalid API request URL."))?;
-    let protected = execution::route(&parsed_method, parsed_url.path()).or(catalog_execution_route);
+    let protected = execution::route(&parsed_method, parsed_url.path())
+        .or(catalog_execution_route)
+        .or_else(|| execution::route(&reqwest::Method::GET, parsed_url.path()));
     let sent_id = uuid::Uuid::new_v4().to_string();
     let mut req = client
         .request(parsed_method.clone(), parsed_url)
@@ -154,16 +156,21 @@ pub(super) async fn send_and_report(
     let request = req
         .build()
         .map_err(|e| crate::error::GddyError::validation(e.to_string()))?;
+    let requested_url = request.url().clone();
     let sent_header = request.headers().get(execution::REQUEST_ID).cloned();
-    if let Some(template) = protected {
+    if let Some(route) = protected {
         cli_engine::transport::debug_log_reqwest_request(&execution::trace_request(
-            &request, template,
+            &request,
+            route.template(),
         ));
     } else {
         cli_engine::transport::debug_log_reqwest_request(&request);
     }
     let resp = client.execute(request).await.map_err(|e| {
-        if protected.is_some() {
+        if protected.is_some()
+            || e.url()
+                .is_some_and(|url| execution::route(&reqwest::Method::GET, url.path()).is_some())
+        {
             safe_execution_error(
                 None,
                 &reqwest::header::HeaderMap::new(),
@@ -176,12 +183,22 @@ pub(super) async fn send_and_report(
         }
     })?;
 
-    let protected_response =
-        protected.is_some() || execution::route(&parsed_method, resp.url().path()).is_some();
     let status_code = resp.status();
+    // A redirect can change a POST to GET. Identify the final response by
+    // its URL too, even if the original request was unrelated to Hosting.
+    let final_path = resp.url().path();
+    let get_route = execution::route(&reqwest::Method::GET, final_path);
+    let method_route = execution::route(&parsed_method, final_path);
+    let protected_response = if resp.url() == &requested_url {
+        protected
+    } else if status_code == reqwest::StatusCode::ACCEPTED {
+        method_route.or(get_route).or(protected)
+    } else {
+        get_route.or(method_route).or(protected)
+    };
     let status_text = status_code.canonical_reason().unwrap_or("").to_owned();
     let response_headers_raw = resp.headers().clone();
-    if protected_response {
+    if protected_response.is_some() {
         cli_engine::transport::debug_log_reqwest_response(
             status_code,
             &execution::trace_headers(&response_headers_raw, sent_header.as_ref()),
@@ -189,7 +206,7 @@ pub(super) async fn send_and_report(
         );
     }
     let body_bytes = resp.bytes().await.map_err(|e| {
-        if protected_response {
+        if protected_response.is_some() {
             safe_execution_error(
                 Some(status_code),
                 &response_headers_raw,
@@ -201,7 +218,7 @@ pub(super) async fn send_and_report(
             crate::error::GddyError::network(e.to_string())
         }
     })?;
-    if !protected_response {
+    if protected_response.is_none() {
         cli_engine::transport::debug_log_reqwest_response(
             status_code,
             &response_headers_raw,
@@ -221,7 +238,7 @@ pub(super) async fn send_and_report(
         None
     };
 
-    let mut body: Value = if protected_response {
+    let mut body: Value = if let Some(route) = protected_response {
         if !status_code.is_success() {
             return Err(safe_execution_error(
                 Some(status_code),
@@ -234,9 +251,7 @@ pub(super) async fn send_and_report(
         }
         serde_json::from_slice::<Value>(&body_bytes)
             .ok()
-            .filter(|body| {
-                body.is_object() && body.get("message").is_none() && body.get("details").is_none()
-            })
+            .filter(|body| valid_execution_response(route, status_code, body))
             .ok_or_else(|| {
                 safe_execution_error(
                     Some(status_code),
@@ -252,7 +267,10 @@ pub(super) async fn send_and_report(
 
     // GraphQL endpoints return HTTP 200 even on failure, carrying the error
     // in a top-level `errors` array.
-    if is_graphql && let Some(errors) = graphql_errors(&body) {
+    if protected_response.is_none()
+        && is_graphql
+        && let Some(errors) = graphql_errors(&body)
+    {
         return Err(crate::error::GddyError::from_graphql(
             format!(
                 "GraphQL request returned {} error(s):\n{}",
@@ -302,7 +320,7 @@ pub(super) async fn send_and_report(
         .into_cli_error());
     }
 
-    if protected_response {
+    if protected_response.is_some() {
         crate::hosting::execution::output::escape_for_stdout_terminal(&mut body);
     }
 
@@ -319,6 +337,40 @@ pub(super) async fn send_and_report(
     }
 
     Ok(CommandResult::new(result))
+}
+
+fn valid_execution_response(
+    route: hosting_client::execution_transport::Route,
+    status: reqwest::StatusCode,
+    body: &Value,
+) -> bool {
+    use hosting_client::execution_transport::Route;
+
+    let expected_status = match route {
+        Route::Submit => reqwest::StatusCode::ACCEPTED,
+        _ => reqwest::StatusCode::OK,
+    };
+    if status != expected_status
+        || ["message", "details", "errors"]
+            .iter()
+            .any(|key| body.get(*key).is_some())
+    {
+        return false;
+    }
+    let string = |name| body.get(name).and_then(Value::as_str);
+    match route {
+        Route::Runners | Route::List => body
+            .get("items")
+            .is_some_and(|items| items.is_array() || items.is_null()),
+        Route::Submit | Route::Detail => ["executionId", "runner", "action", "status"]
+            .iter()
+            .all(|key| string(*key).is_some_and(|value| !value.is_empty())),
+        Route::Output => {
+            string("executionId").is_some_and(|id| !id.is_empty())
+                && string("stream").is_some_and(|stream| matches!(stream, "STDOUT" | "STDERR"))
+                && string("content").is_some()
+        }
+    }
 }
 
 fn safe_execution_error(

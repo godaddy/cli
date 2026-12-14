@@ -23,8 +23,8 @@ impl progenitor_client::ClientHooks<()> for Client {
         request: &mut reqwest::Request,
         _info: &progenitor_client::OperationInfo,
     ) -> Result<(), progenitor_client::Error<E>> {
-        if let Some(template) = execution_transport::route(request.method(), request.url().path()) {
-            execution_transport::prepare(request, template);
+        if let Some(route) = execution_transport::route(request.method(), request.url().path()) {
+            execution_transport::prepare(request, route.template());
         } else {
             generated_client_support::notify_request(request);
         }

@@ -82,6 +82,8 @@ fn named_trace_and_diagnostics_redact_submit_refusal_and_malformed_output() {
         "json",
         "--debug",
         "transport",
+        "--verbose",
+        "args,effective_args,request_id",
     ];
     let out = f.named(&args);
     assert_eq!(out.status.code(), Some(11), "{}", text(&out.stderr));
@@ -159,6 +161,8 @@ fn generic_trace_redacts_bodies_for_operation_ids_and_literal_paths() {
             "json",
             "--debug",
             "transport",
+            "--verbose",
+            "all",
         ];
         let mut get = vec![
             "api",
@@ -187,7 +191,7 @@ fn generic_trace_redacts_bodies_for_operation_ids_and_literal_paths() {
             when.method(GET).path(&literal_output);
             then.status(200)
                 .header("x-request-id", "generic-output-req")
-                .json_body(json!({"content": captured}));
+                .json_body(json!({"executionId": ID, "stream": "STDOUT", "content": captured}));
         });
         let out = f.named(&post);
         assert_eq!(result(&out, 0)["data"]["data"]["executionId"], ID);
@@ -230,4 +234,124 @@ fn generic_trace_redacts_bodies_for_operation_ids_and_literal_paths() {
         malformed.assert();
         assert!(!f.config.path().join("godaddy-cli").exists());
     }
+}
+
+#[test]
+fn execution_errors_with_or_without_graphql_in_the_path_use_safe_diagnostics() {
+    let f = Fixture::new();
+    for id in ["normal-run", "graphql-run"] {
+        let route = format!("{APPS}/executions/{id}/output");
+        let malformed = f.server.mock(|when, then| {
+            when.method(GET).path(&route);
+            then.status(200)
+                .header("x-request-id", "wrong-shape")
+                .json_body(json!({"errors": [{"message": format!("{ARGUMENT} {CAPTURE}")}]}));
+        });
+        let out = f.named(&[
+            "api",
+            "call",
+            &route,
+            "--output",
+            "json",
+            "--debug",
+            "transport",
+        ]);
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        let trace = text(&out.stderr);
+        assert_metadata(trace, "200", "wrong-shape");
+        assert!(trace.contains("Unexpected response"), "{trace}");
+        malformed.assert();
+    }
+}
+
+#[test]
+fn generic_post_redirect_to_execution_output_withholds_the_response_body_from_trace() {
+    let f = Fixture::new();
+    let output_path = format!("{APPS}/executions/{ID}/output");
+    let redirect = f.server.mock(|when, then| {
+        when.method(POST).path("/review-redirect");
+        then.status(303).header("location", &output_path);
+    });
+    let output = f.server.mock(|when, then| {
+        when.method(GET).path(&output_path);
+        then.status(200)
+            .header("x-request-id", "redirected-output")
+            .json_body(json!({"executionId": ID, "stream": "STDOUT", "content": CAPTURE}));
+    });
+    let out = f.named(&[
+        "api",
+        "call",
+        "/review-redirect",
+        "--method",
+        "POST",
+        "--output",
+        "json",
+        "--debug",
+        "transport",
+    ]);
+    assert_eq!(result(&out, 0)["data"]["data"]["content"], CAPTURE);
+    assert_metadata(text(&out.stderr), "200", "redirected-output");
+    redirect.assert();
+    output.assert();
+
+    let same_url_redirect = f.server.mock(|when, then| {
+        when.method(POST).path(&output_path);
+        then.status(303).header("location", &output_path);
+    });
+    let request_body = json!({"command": [ARGUMENT]}).to_string();
+    let out = f.named(&[
+        "api",
+        "call",
+        &output_path,
+        "--method",
+        "POST",
+        "--body",
+        &request_body,
+        "--output",
+        "json",
+        "--debug",
+        "transport",
+        "--verbose",
+        "all",
+    ]);
+    assert_eq!(result(&out, 0)["data"]["data"]["content"], CAPTURE);
+    assert_metadata(text(&out.stderr), "200", "redirected-output");
+    assert!(!text(&out.stdout).contains(ARGUMENT));
+    same_url_redirect.assert();
+    output.assert_calls(2);
+}
+
+#[test]
+fn malformed_runner_list_preserves_request_id_without_exposing_the_body() {
+    let f = Fixture::new();
+    let malformed = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/execution-runners"));
+        then.status(200)
+            .header("x-request-id", "malformed-runners")
+            .json_body(json!({"message": format!("{ARGUMENT} {CAPTURE}")}));
+    });
+    let post = f.submit("plugin.list", &["plugin", "list"], "PENDING", false);
+    let out = f.named(&[
+        "hosting",
+        "plugin",
+        "list",
+        "--app-id",
+        APP,
+        "--dry-run",
+        "--output",
+        "json",
+        "--debug",
+        "transport",
+    ]);
+    assert_eq!(out.status.code(), Some(1));
+    let trace = text(&out.stderr);
+    assert_metadata(trace, "200", "malformed-runners");
+    assert!(
+        trace.contains("Unexpected response") && !trace.contains("COMMAND_UNAVAILABLE"),
+        "{trace}"
+    );
+    assert!(out.stdout.is_empty());
+    malformed.assert();
+    post.assert_calls(0);
 }

@@ -9,9 +9,29 @@ use reqwest::{
 
 pub const REQUEST_ID: &str = "x-request-id";
 
+#[derive(Clone, Copy)]
+pub enum Route {
+    Runners,
+    List,
+    Submit,
+    Detail,
+    Output,
+}
+
+impl Route {
+    pub const fn template(self) -> &'static str {
+        match self {
+            Self::Runners => "/v1/hosting/apps/{appId}/execution-runners",
+            Self::List | Self::Submit => "/v1/hosting/apps/{appId}/executions",
+            Self::Detail => "/v1/hosting/apps/{appId}/executions/{executionId}",
+            Self::Output => "/v1/hosting/apps/{appId}/executions/{executionId}/output",
+        }
+    }
+}
+
 /// Classify the resolved request, regardless of how the caller selected it.
 /// Decode the routing words too, in case an intermediary decodes path escapes.
-pub fn route(method: &Method, path: &str) -> Option<&'static str> {
+pub fn route(method: &Method, path: &str) -> Option<Route> {
     route_segments(method, path).or_else(|| {
         let decoded = percent_encoding::percent_decode_str(path)
             .decode_utf8()
@@ -20,21 +40,14 @@ pub fn route(method: &Method, path: &str) -> Option<&'static str> {
     })
 }
 
-fn route_segments(method: &Method, path: &str) -> Option<&'static str> {
+fn route_segments(method: &Method, path: &str) -> Option<Route> {
     let segments: Vec<_> = path.split('/').filter(|part| !part.is_empty()).collect();
     match (method.as_str(), segments.as_slice()) {
-        ("GET", ["v1", "hosting", "apps", _, "execution-runners"]) => {
-            Some("/v1/hosting/apps/{appId}/execution-runners")
-        }
-        ("GET" | "POST", ["v1", "hosting", "apps", _, "executions"]) => {
-            Some("/v1/hosting/apps/{appId}/executions")
-        }
-        ("GET", ["v1", "hosting", "apps", _, "executions", _]) => {
-            Some("/v1/hosting/apps/{appId}/executions/{executionId}")
-        }
-        ("GET", ["v1", "hosting", "apps", _, "executions", _, "output"]) => {
-            Some("/v1/hosting/apps/{appId}/executions/{executionId}/output")
-        }
+        ("GET", ["v1", "hosting", "apps", _, "execution-runners"]) => Some(Route::Runners),
+        ("GET", ["v1", "hosting", "apps", _, "executions"]) => Some(Route::List),
+        ("POST", ["v1", "hosting", "apps", _, "executions"]) => Some(Route::Submit),
+        ("GET", ["v1", "hosting", "apps", _, "executions", _]) => Some(Route::Detail),
+        ("GET", ["v1", "hosting", "apps", _, "executions", _, "output"]) => Some(Route::Output),
         _ => None,
     }
 }

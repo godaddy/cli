@@ -68,13 +68,13 @@ impl Invocation<'_> {
             account,
         };
         let store = Store::open(started_at)?;
-        let previous = store.lookup(&request, Utc::now())?;
+        let previous = store.lookup(&request, Utc::now()).await?;
         if let Some(record) = previous.as_ref()
             && let Some(id) = record.accepted_id.as_deref()
         {
             let resume = self.resume_action(id);
             announce(id, &resume)?;
-            store.reported(&request, record.key)?;
+            store.reported(&request, record.key).await?;
             if no_wait {
                 return Ok(accepted_result(id, None, resume));
             }
@@ -104,10 +104,13 @@ impl Invocation<'_> {
         {
             return Err(recovery::account_changed().into());
         }
-        let (id, key, reply) = self.submit(&execute, &store, &request, &body).await?;
+        let expected_key = previous.map(|record| record.key);
+        let (id, key, reply) = self
+            .submit(&execute, &store, &request, &body, expected_key)
+            .await?;
         let resume = self.resume_action(&id);
         announce(&id, &resume)?;
-        store.reported(&request, key)?;
+        store.reported(&request, key).await?;
         if no_wait {
             return Ok(accepted_result(
                 &id,
@@ -140,7 +143,12 @@ impl Invocation<'_> {
                 error.cli("hosting")
             }
         })?;
-        let supported = runners.data.items.iter().flatten().any(|runner| {
+        let items = runners
+            .data
+            .items
+            .as_ref()
+            .ok_or_else(|| runners.invalid().cli("hosting"))?;
+        let supported = items.iter().any(|runner| {
             runner.runner.as_ref().is_some_and(|r| r.0 == RUNNER)
                 && runner.accepts_command == Some(true)
                 && runner
@@ -161,12 +169,14 @@ impl Invocation<'_> {
         store: &Store,
         request: &Request<'_>,
         body: &Execution,
+        mut expected_key: Option<uuid::Uuid>,
     ) -> cli_engine::Result<(String, uuid::Uuid, Option<Reply<Execution>>)> {
         let deadline = Instant::now() + SUBMIT_BUDGET;
         let mut backoff = INITIAL_BACKOFF;
         loop {
-            let record = store.claim(request, Utc::now())?;
+            let record = store.claim(request, Utc::now(), expected_key).await?;
             let key = record.key;
+            expected_key = Some(key);
             if let Some(id) = record.accepted_id {
                 return Ok((id, key, None));
             }
@@ -181,7 +191,7 @@ impl Invocation<'_> {
                     if let Some(id) = reply.data.execution_id.as_deref().filter(|id| valid_id(id))
                         && self.acceptance_matches(&reply.data)
                     {
-                        if let Err(error) = store.accepted(request, key, id) {
+                        if let Err(error) = store.accepted(request, key, id).await {
                             announce(id, &self.resume_action(id))?;
                             return Err(error.into());
                         }
@@ -200,7 +210,7 @@ impl Invocation<'_> {
             let retrying = retryable && delay < deadline.saturating_duration_since(Instant::now());
             let refused = definite_refusal(&error);
             if refused && !record.prior_attempt_is_uncertain() {
-                store.refused(request, &record, retrying)?;
+                store.refused(request, &record, retrying).await?;
             }
             if retrying {
                 sleep(delay).await;
@@ -221,6 +231,9 @@ impl Invocation<'_> {
             } else if policy_refused {
                 report =
                     report.with_fix("Check which WordPress commands are available for this site.");
+            } else if error.has_issue("EXECUTION_CONCURRENCY_LIMIT") {
+                report = report
+                    .with_fix("Wait for the current WordPress run to finish before trying again.");
             }
             let code = if policy_refused { 11 } else { 1 };
             return Err(cli_engine::CliCoreError::with_exit_code(
@@ -231,12 +244,21 @@ impl Invocation<'_> {
     }
 
     fn resume_action(&self, id: &str) -> NextAction {
+        // An equals sign keeps a hyphen-prefixed ID from looking like a flag.
+        let resume_arg = if id.starts_with('-') {
+            "--resume=<resume>"
+        } else {
+            "--resume <resume>"
+        };
         next_action(
             format!(
-                "hosting {} {} --app-id <app-id> --resume <resume>",
+                "hosting {} {} --app-id <app-id> {resume_arg}",
                 self.action.group, self.action.name
             ),
-            "Continue this WordPress run and get its output",
+            format!(
+                "Continue this WordPress run in the {} environment",
+                self.ctx.middleware.env
+            ),
         )
         .with_param("app-id", required_value(self.app))
         .with_param("resume", required_value(id))
@@ -413,8 +435,9 @@ fn terminal(run: &Execution) -> bool {
 }
 
 fn accepted_result(id: &str, last: Option<&Execution>, resume: NextAction) -> CommandResult {
-    CommandResult::new(json!({"executionId": id, "status": last.and_then(|r| r.status.as_ref())}))
-        .with_next_actions(vec![resume])
+    let mut data = json!({"executionId": id, "status": last.and_then(|r| r.status.as_ref())});
+    output::escape_for_stdout_terminal(&mut data);
+    CommandResult::new(data).with_next_actions(vec![resume])
 }
 
 fn announce(id: &str, action: &NextAction) -> cli_engine::Result<()> {

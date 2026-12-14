@@ -36,14 +36,12 @@ pub(crate) async fn execute(cli: &Cli) -> io::Result<ExitCode> {
             let engine_code = cli
                 .execute_from(std::env::args_os(), &mut ProcessStdout, &mut stderr)
                 .await?;
-            if engine_code == ExitCode::from(130) {
+            if engine_code != ExitCode::SUCCESS {
                 return Ok(engine_code);
             }
             let (exit, human) =
                 PROCESS_OUTPUT.with(|process| (process.exit.get(), process.human.take()));
-            if engine_code == ExitCode::SUCCESS
-                && let Some(human) = human
-            {
+            if let Some(human) = human {
                 let mut stdout = io::stdout();
                 if let Some(text) = human.stdout {
                     write_captured(&mut stdout, &text, stdout_is_terminal())?;
@@ -112,7 +110,16 @@ pub(super) fn terminal(
     };
     let actions: Vec<_> = resume.into_iter().collect();
     let [stdout, stderr] = captured;
-    if ctx.middleware.output_format == "human" && PROCESS_OUTPUT.try_with(|process| {
+    // An explicit projection uses the same result as structured output.
+    // Raw pipes are for the ordinary human view of the whole run.
+    let middleware = &ctx.middleware;
+    let fields = middleware.fields.trim();
+    let projected = !fields.is_empty() && !matches!(fields, "all" | "*")
+        || !middleware.expr.is_empty()
+        || !middleware.filter.is_empty()
+        || middleware.limit > 0
+        || middleware.offset > 0;
+    if middleware.output_format == "human" && !projected && PROCESS_OUTPUT.try_with(|process| {
         let diagnostics = render_diagnostic(json!({
             "executionId": run.execution_id, "status": run.status, "exitCode": run.exit_code,
             "issue": issue,

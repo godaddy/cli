@@ -17,6 +17,8 @@ mod schema_tree;
 mod search;
 mod summary;
 
+pub(crate) use call::is_execution_call;
+
 pub fn module() -> Module {
     Module::new("API", |_ctx| {
         RuntimeGroupSpec::new(

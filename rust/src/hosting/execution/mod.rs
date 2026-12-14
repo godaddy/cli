@@ -20,6 +20,40 @@ use hosting_client::types::{Execution, ExecutionRunnerType};
 use crate::{error::GddyError, hosting::common::is_wordpress_site_id, scopes};
 
 pub(crate) const FLAG: &str = "hosting-execution";
+/// Keep execution arguments out of the engine's verbose result and error metadata.
+pub(crate) fn protect_argument_metadata(
+    middleware: &mut cli_engine::Middleware,
+    command: &str,
+    args: &serde_json::Map<String, serde_json::Value>,
+) {
+    let verbose = &middleware.verbose;
+    let omit_args = |field: &str| !matches!(field, "args" | "effective_args");
+    if verbose != "all" && verbose.split(',').map(str::trim).all(omit_args) {
+        return;
+    }
+    let is_named = matches!(
+        command.split(':').collect::<Vec<_>>().as_slice(),
+        ["hosting", "plugin" | "theme" | "core" | "cache", _]
+    );
+    let arg = |name| args.get(name).and_then(serde_json::Value::as_str);
+    let is_generic = command == "api:call"
+        && arg("endpoint").is_some_and(|endpoint| {
+            crate::api::is_execution_call(endpoint, arg("method").unwrap_or("GET"))
+        });
+    if is_named || is_generic {
+        middleware.verbose = if verbose == "all" {
+            "system,timestamp,request_id,dry_run,command,duration,env,identity".to_owned()
+        } else {
+            verbose
+                .split(',')
+                .map(str::trim)
+                .filter(|field| omit_args(field))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+    }
+}
+
 const RUNNER: &str = "WP_CLI";
 const BODY_LIMIT: usize = 16 * 1024;
 const DEFAULT_WAIT: &str = "120";
@@ -122,7 +156,6 @@ pub(super) fn command(action: Action, description: &'static str) -> RuntimeComma
         .with_arg(
             Arg::new("resume")
                 .long("resume")
-                .allow_hyphen_values(true)
                 .value_name("RUN_ID")
                 .help("Continue a run using the ID from an earlier invocation"),
         )

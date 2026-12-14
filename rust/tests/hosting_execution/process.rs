@@ -225,6 +225,7 @@ fn no_wait_returns_a_run_that_a_read_only_credential_can_resume() {
     assert_eq!(acceptance["data"]["executionId"], ID);
     assert_eq!(acceptance["data"]["status"], "PENDING");
     assert!(text(&out.stdout).contains("--resume"));
+    assert!(text(&out.stdout).contains("in the mock environment"));
     detail.assert_calls(0);
     f.scopes(&[READ]);
     let out = f.named(&[
@@ -261,4 +262,92 @@ fn terminal_policy_and_platform_failures_have_distinct_exits() {
         assert_eq!(result(&out, exit)["data"]["execution"]["status"], "FAILED");
         detail.assert();
     }
+}
+
+#[test]
+fn a_rendering_error_does_not_look_like_success_and_human_projection_uses_the_run() {
+    let f = Fixture::new();
+    f.scopes(&[READ]);
+    let detail = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{ID}"));
+        then.status(200)
+            .json_body(execution("plugin.list", "COMPLETED", true));
+    });
+    let stdout = f.output("STDOUT", CAPTURE);
+    let stderr = f.output("STDERR", "hidden-by-projection");
+    let named = ["hosting", "plugin", "list", "--app-id", APP, "--resume", ID];
+    let invalid = f.named(
+        &[
+            named.as_slice(),
+            &["--output", "json", "--fields", "unknown"],
+        ]
+        .concat(),
+    );
+    assert!(!invalid.status.success());
+    assert!(invalid.stdout.is_empty());
+    assert!(
+        text(&invalid.stderr).contains("unknown"),
+        "{}",
+        text(&invalid.stderr)
+    );
+
+    let projected =
+        f.named(&[named.as_slice(), &["--output", "human", "--expr", "stdout"]].concat());
+    assert!(projected.status.success(), "{}", text(&projected.stderr));
+    assert!(
+        text(&projected.stdout).contains(CAPTURE),
+        "{}",
+        text(&projected.stdout)
+    );
+    assert!(!text(&projected.stderr).contains("hidden-by-projection"));
+    for mock in [detail, stdout, stderr] {
+        mock.assert_calls(2);
+    }
+}
+
+#[test]
+fn a_missing_resume_id_cannot_consume_a_flag() {
+    let f = Fixture::new();
+    let unexpected = f.server.mock(|_, then| {
+        then.status(500);
+    });
+    for flag in ["--no-wait", "--dry-run"] {
+        let out = f.named(&[
+            "hosting", "plugin", "update", "--app-id", APP, "--resume", flag, "--output", "json",
+        ]);
+        assert!(!out.status.success());
+        let diagnostics = [text(&out.stdout), text(&out.stderr)].concat();
+        assert!(
+            diagnostics.contains("--resume") && diagnostics.contains("RUN_ID"),
+            "{diagnostics}"
+        );
+    }
+    unexpected.assert_calls(0);
+    assert!(!f.journal().exists());
+}
+
+#[test]
+fn resume_supports_a_hyphen_prefixed_id_using_equals() {
+    let f = Fixture::new();
+    f.scopes(&[READ]);
+    let id = "-fixture-run";
+    let detail = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{id}"));
+        let mut run = execution("plugin.list", "COMPLETED", false);
+        run["executionId"] = json!(id);
+        then.status(200).json_body(run);
+    });
+    let out = f.named(&[
+        "hosting",
+        "plugin",
+        "list",
+        "--app-id",
+        APP,
+        "--resume=-fixture-run",
+        "--output",
+        "json",
+    ]);
+    assert_eq!(result(&out, 0)["data"]["execution"]["executionId"], id);
+    assert!(text(&out.stderr).contains("--resume=-fixture-run"));
+    detail.assert();
 }
