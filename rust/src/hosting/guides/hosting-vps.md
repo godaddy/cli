@@ -10,7 +10,7 @@ A virtual private server (VPS) is a server you rent and control. Unlike a hosted
 
 The following terms and concepts are relevant to working with servers:
 
-**Server ID**: the identifier of one server, shown as `id` by `hosting vps list`. It has the form `VPS-<datacenter>-<uuid>`, for example `VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001`. Copy it exactly as shown. Every server command takes it as `--server-id`. The CLI doesn't remember a server for you.
+**Server ID**: the identifier of one server, shown as `id` by `hosting vps list`. It has the form `VPS-<datacenter>-<uuid>`, for example `VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001`. Copy it exactly as shown. Every server command takes it as `--server-id`, and the CLI rejects a value in any other form before it sends anything. The CLI doesn't remember a server for you.
 
 **Data center**: where the server runs: `phx3`, `ams3` or `sin2`. One list shows servers from every data center, and the server ID already carries it.
 
@@ -53,6 +53,8 @@ Stopping takes the server, and everything running on it, offline until you start
 ```sh
 gddy hosting vps operation get --server-id <server-id> --operation-id <operation-id>
 ```
+
+The operation ID is the number that `start`, `stop` and `restart` return. Note it when you use `--no-wait`, because there's no command yet to list a server's operations.
 
 ## Related
 

@@ -10,7 +10,7 @@ use crate::scopes::HOSTING_SERVER_READ as SERVER_READ;
 #[derive(Debug, Clone, clap::Args)]
 pub(super) struct ServerIdArgs {
     /// Server ID, as shown by `hosting vps list`.
-    #[arg(long = "server-id", value_name = "SERVER_ID")]
+    #[arg(long = "server-id", value_name = "SERVER_ID", value_parser = super::input::server_id)]
     pub server_id: String,
 }
 
@@ -33,7 +33,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .get_server(&args.server_id)
                 .await
                 .map_err(|e| server_client_err(e, &args.server_id))?;
-            let actions = next_actions(&data, &args.server_id);
+            let actions = next_actions(&data, data["id"].as_str().unwrap_or(&args.server_id));
             Ok(CommandResult::new(data).with_next_actions(actions))
         },
     )
@@ -64,6 +64,7 @@ mod tests {
     use crate::hosting::client::ClientError;
     use crate::hosting::common::{client_err, server_client_err};
     use crate::hosting::test_support::run_hosting;
+    use cli_engine::NextActionParam;
     use cli_engine::build_error_envelope;
 
     fn commands(status: serde_json::Value) -> Vec<String> {
@@ -116,7 +117,7 @@ mod tests {
         let fix = |e| build_error_envelope(&e, "hosting").fix;
         assert_eq!(
             fix(server_client_err(http(), "VPS-phx3-a")).as_deref(),
-            Some("Use: gddy hosting vps list")
+            Some("Run: gddy hosting vps list")
         );
         assert_eq!(
             fix(client_err(http())).as_deref(),
@@ -165,6 +166,54 @@ mod tests {
                 .unwrap_or_default()
                 .contains("gddy auth login")
         );
+    }
+
+    #[test]
+    fn a_missing_server_is_named_in_the_message() {
+        let env = envelope(404, "{}");
+        let error = env.error.as_ref().expect("error");
+        assert_eq!(error.code, "NOT_FOUND");
+        assert_eq!(error.message, "No server VPS-phx3-a in your account.");
+    }
+
+    #[test]
+    fn next_steps_use_the_id_the_api_returned() {
+        let data = json!({ "id": "VPS-sin2-a", "status": "ACTIVE" });
+        let id = NextActionParam::value("VPS-sin2-a");
+        let actions = next_actions(&data, "VPS-sin2-a");
+        assert!(
+            actions
+                .iter()
+                .all(|a| a.params.get("server-id") == Some(&id))
+        );
+    }
+
+    #[tokio::test]
+    async fn bad_ids_and_limits_are_rejected_before_any_request() {
+        let cli = super::super::tests::cli_with_vps();
+        for args in [
+            vec!["vps", "get", "--server-id", "VPS-xyz-123"],
+            vec!["vps", "get", "--server-id", ""],
+            vec![
+                "vps",
+                "operation",
+                "get",
+                "--server-id",
+                "VPS-ams3-97dfed08-93bb-484c-b213-11f0f12d022e",
+                "--operation-id",
+                "abc",
+            ],
+            vec!["vps", "list", "--limit", "0"],
+        ] {
+            let out = run_hosting(&cli, &args).await;
+            assert!(
+                out.contains("not a server ID")
+                    || out.contains("can't be empty")
+                    || out.contains("not an operation ID")
+                    || out.contains("must be 1 or more"),
+                "{args:?}: {out}"
+            );
+        }
     }
 
     #[tokio::test]

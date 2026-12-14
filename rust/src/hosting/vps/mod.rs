@@ -1,4 +1,5 @@
 mod get;
+mod input;
 mod list;
 mod operation;
 mod power;
@@ -108,11 +109,7 @@ mod tests {
     async fn stop_and_restart_refuse_to_run_without_confirm() {
         let cli = cli_with_vps();
         for command in ["stop", "restart"] {
-            let out = run_hosting(
-                &cli,
-                &["vps", command, "--server-id", "VPS-phx3-a", "--help"],
-            )
-            .await;
+            let out = run_hosting(&cli, &["vps", command, "--help"]).await;
             assert!(out.contains("--confirm"), "{command}: {out}");
             assert!(out.contains("--no-wait"), "{command}: {out}");
         }

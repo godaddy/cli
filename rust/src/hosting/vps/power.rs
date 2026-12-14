@@ -339,7 +339,7 @@ mod tests {
             .await
             .expect_err("a missing server fails");
         let envelope = cli_engine::build_error_envelope(&err, "hosting");
-        assert_eq!(envelope.fix.as_deref(), Some("Use: gddy hosting vps list"));
+        assert_eq!(envelope.fix.as_deref(), Some("Run: gddy hosting vps list"));
     }
 
     #[test]

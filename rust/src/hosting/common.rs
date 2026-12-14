@@ -201,7 +201,10 @@ pub fn server_client_err(e: ClientError, server_id: &str) -> CliCoreError {
     };
     let empty_body = matches!(&e, ClientError::Http { body, .. } if body.trim().is_empty());
     match *status {
-        404 => client_err_with_fix(e, "Use: gddy hosting vps list"),
+        404 => GddyError::not_found(format!("No server {server_id} in your account."))
+            .with_fix("Run: gddy hosting vps list")
+            .with_system("hosting")
+            .into_cli_error(),
         409 => {
             let busy = error_issues(&e)
                 .iter()

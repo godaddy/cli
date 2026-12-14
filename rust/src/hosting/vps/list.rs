@@ -9,7 +9,7 @@ use crate::scopes::HOSTING_SERVER_READ as SERVER_READ;
 #[derive(Debug, Clone, clap::Args)]
 struct VpsListArgs {
     /// Maximum number of servers to return. Omit to return all.
-    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    #[arg(long, value_name = "N", value_parser = super::input::limit)]
     limit: Option<u32>,
 }
 

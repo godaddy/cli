@@ -7,7 +7,7 @@ use crate::scopes::{HOSTING_SERVER_EXECUTE as SERVER_EXECUTE, HOSTING_SERVER_REA
 #[derive(Debug, Clone, clap::Args)]
 struct RestartArgs {
     /// Server ID, as shown by `hosting vps list`.
-    #[arg(long = "server-id", value_name = "SERVER_ID")]
+    #[arg(long = "server-id", value_name = "SERVER_ID", value_parser = super::input::server_id)]
     server_id: String,
 
     /// Confirm the action; without it nothing is sent.
