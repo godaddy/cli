@@ -48,7 +48,7 @@ gddy hosting vps restart --server-id <server-id> --confirm
 
 Stopping takes the server, and everything running on it, offline until you start it again. Restarting takes it offline for a short time. Both `stop` and `restart` require a `--confirm` option, and without it the command sends nothing. `start` needs no confirmation.
 
-`start`, `stop` and `restart` check the operation every 5 seconds and give up after 15 minutes. If the operation fails, it prints the reason and exits with an error. To check an operation later, run:
+`start`, `stop` and `restart` check the operation every five seconds and give up after 15 minutes. If the operation fails, the command prints the reason and exits with an error. To check an operation later, run:
 
 ```sh
 gddy hosting vps operation get --server-id <server-id> --operation-id <operation-id>
