@@ -350,6 +350,78 @@ fn waiting_honors_202_retry_after_and_bodyless_rate_limit_reset() {
 }
 
 #[test]
+fn a_new_submit_prunes_old_reported_runs_and_empty_reservations() {
+    let f = Fixture::new();
+    let runner = f.runners("plugin.list");
+    let submit = f.submit("plugin.list", &["plugin", "list"], "PENDING", false);
+    let mut args = LIST.to_vec();
+    args.push("--no-wait");
+    assert_eq!(result(&f.named(&args), 0)["data"]["executionId"], ID);
+
+    let read = || {
+        serde_json::from_slice::<Value>(&fs::read(f.journal()).expect("read journal"))
+            .expect("valid journal")
+    };
+    let mut journal = read();
+    let original = record(&f);
+    let old = chrono::Utc::now() - chrono::TimeDelta::days(2);
+    let current = journal["records"]
+        .as_object_mut()
+        .expect("active records")
+        .values_mut()
+        .next()
+        .expect("reported run");
+    current["first_attempt"] = json!(old);
+    current["reported_at"] = json!(old);
+    let next_record = |attempts, accepted, reported| {
+        let mut entry = original.clone();
+        entry["key"] = json!(uuid::Uuid::new_v4());
+        entry["first_attempt"] = json!(old);
+        entry["attempts"] = json!(attempts);
+        entry["accepted_id"] = json!(accepted);
+        entry["reported_at"] = json!(reported);
+        entry
+    };
+    for (name, attempts, accepted, reported) in [
+        ("old-report", 1, Some(ID), Some(old)),
+        ("old-empty-reservation", 0, None, None),
+        ("pending-acceptance", 1, None, None),
+        ("unreported-acceptance", 1, Some(ID), None),
+        ("recent-report", 1, Some(ID), Some(chrono::Utc::now())),
+    ] {
+        journal["records"][name] = next_record(attempts, accepted, reported);
+    }
+    let archived = next_record(1, Some(ID), Some(old));
+    let archived_key = archived["key"].as_str().expect("archive key").to_owned();
+    journal["reported"] = json!({archived_key: {"request": "replaced", "record": archived}});
+    fs::write(f.journal(), journal.to_string()).expect("seed recovery journal");
+
+    assert_eq!(result(&f.named(&args), 0)["data"]["executionId"], ID);
+    let mut journal = read();
+    let records = journal["records"].as_object().expect("retained records");
+    assert_eq!(records.len(), 4);
+    for name in [
+        "pending-acceptance",
+        "unreported-acceptance",
+        "recent-report",
+    ] {
+        assert!(records.contains_key(name), "missing {name}");
+    }
+    assert!(journal["reported"].as_object().expect("archive").is_empty());
+    assert_eq!(journal["pruned_reported_through"], json!(old));
+
+    // An invocation that predates a pruned report must fail even if the
+    // record is gone. Simulate that ordering without waiting for the clock.
+    journal["pruned_reported_through"] = json!(chrono::Utc::now() + chrono::TimeDelta::hours(1));
+    fs::write(f.journal(), journal.to_string()).expect("simulate a newer retired run");
+    let retry = f.named(&args);
+    assert_eq!(retry.status.code(), Some(1));
+    assert!(text(&retry.stderr).contains("An earlier WordPress run may already have finished."));
+    runner.assert_calls(3);
+    submit.assert_calls(2);
+}
+
+#[test]
 fn an_inflight_retry_returns_the_original_id_after_the_journal_rotates() {
     let f = Fixture::new();
     let runners = f.runners("plugin.list");

@@ -34,9 +34,34 @@ struct Journal {
     records: HashMap<String, Record>,
     #[serde(default)]
     reported: HashMap<Uuid, ReportedRecord>,
+    #[serde(default)]
+    pruned_reported_through: Option<DateTime<Utc>>,
 }
 
 impl Journal {
+    fn prune(&mut self, now: DateTime<Utc>) {
+        let pruned = &mut self.pruned_reported_through;
+        let mut keep_recent = |at| {
+            let keep = now - at < WINDOW;
+            if !keep {
+                *pruned = (*pruned).max(Some(at));
+            }
+            keep
+        };
+        // Unreported acceptances and expired, unresolved requests still
+        // prevent an accidental new POST.
+        self.records.retain(|_, record| match record.reported_at {
+            Some(at) => keep_recent(at),
+            None => {
+                record.attempts > 0
+                    || record.accepted_id.is_some()
+                    || now - record.first_attempt < WINDOW - DELIVERY_MARGIN
+            }
+        });
+        self.reported
+            .retain(|_, entry| entry.record.reported_at.is_some_and(&mut keep_recent));
+    }
+
     fn by_key(&self, request: &str, key: Uuid) -> Option<&Record> {
         self.records
             .get(request)
@@ -97,6 +122,7 @@ impl Default for Journal {
             secret,
             records: HashMap::new(),
             reported: HashMap::new(),
+            pruned_reported_through: None,
         }
     }
 }
@@ -400,6 +426,11 @@ impl Store {
                 return Err(GddyError::config("An earlier WordPress run needs its original configuration to recover.")
                     .with_fix("Restore the original environment settings and retry the earlier command with the same credential. If you have the run ID, verify it with --resume."));
             }
+            // An invocation that predates a pruned report could otherwise start a duplicate.
+            if existing.is_none() && journal.pruned_reported_through.is_some_and(|at| at > self.started_at) {
+                return Err(GddyError::validation("An earlier WordPress run may already have finished.")
+                    .with_fix("Check the original run before retrying. Use --resume if you have its ID."));
+            }
             let mut record = existing.cloned().unwrap_or_else(|| Record {
                 key: Uuid::new_v4(),
                 account,
@@ -416,9 +447,7 @@ impl Store {
                 return Err(expired());
             }
             record.attempts = record.attempts.saturating_add(1);
-            journal.reported.retain(|_, entry| {
-                entry.record.reported_at.is_some_and(|at| now - at < WINDOW)
-            });
+            journal.prune(now);
             if let Some(previous) = journal.records.insert(fingerprint.clone(), record.clone())
                 && previous.reported_at.is_some()
             {
