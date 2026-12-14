@@ -10,6 +10,8 @@ use cli_engine::CommandResult;
 use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
+use super::execution::ExecutionRoutes;
+
 /// Split a `--header` value of the form `KEY:VALUE` into trimmed parts.
 /// Splits on the first colon only, so values may themselves contain colons
 /// (e.g. a URL). Returns None when there is no colon or the key is empty
@@ -127,25 +129,23 @@ pub(super) async fn send_and_report(
     is_graphql: bool,
     required: &[String],
     endpoint: &str,
-    catalog_execution_route: Option<hosting_client::execution_transport::Route>,
+    execution_routes: ExecutionRoutes,
     output_format: &str,
 ) -> Result<CommandResult, cli_engine::CliCoreError> {
     use cli_engine::transport::{debug_log_reqwest_request, default_transport_logger};
     use hosting_client::execution_transport as execution;
     use reqwest::{Method, StatusCode, redirect::Policy};
 
-    use super::execution::request_execution_route;
-
     let parsed_url = reqwest::Url::parse(url)
         .map_err(|_| crate::error::GddyError::validation("Invalid API request URL."))?;
-    let protected =
-        request_execution_route(&parsed_method, parsed_url.path()).or(catalog_execution_route);
+    let protected = execution_routes.initial_route(&parsed_method, &parsed_url);
     // Track the effective method and any execution route in the redirect
     // chain while leaving the redirect limit and credential policy to reqwest.
     let redirects = Arc::new(Mutex::new(RedirectState::default()));
     let client = crate::http::api_client_builder()
         .redirect(Policy::custom({
             let redirects = redirects.clone();
+            let execution_routes = execution_routes.clone();
             let method = parsed_method.clone();
             let default = Policy::default();
             move |attempt| {
@@ -163,7 +163,7 @@ pub(super) async fn send_and_report(
                 } else {
                     &method
                 };
-                if let Some(route) = request_execution_route(current_method, attempt.url().path()) {
+                if let Some(route) = execution_routes.route(current_method, attempt.url()) {
                     state.execution_route = Some(route);
                 }
                 default.redirect(attempt)
@@ -219,7 +219,7 @@ pub(super) async fn send_and_report(
         route => route,
     };
     let protected_response = final_url
-        .and_then(|url| request_execution_route(final_method, url.path()))
+        .and_then(|url| execution_routes.route(final_method, url))
         .or(fallback_route);
     if let Some(request) = deferred_trace {
         if let Some(route) = protected_response {
@@ -455,8 +455,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        encode_path_segment, graphql_errors, is_mutating_method, merge_required_scopes,
-        parse_response_body, send_and_report, split_header,
+        ExecutionRoutes, encode_path_segment, graphql_errors, is_mutating_method,
+        merge_required_scopes, parse_response_body, send_and_report, split_header,
     };
     use crate::api::catalog::{catalog, find_endpoint};
 
@@ -601,7 +601,7 @@ mod tests {
             true,
             &[],
             "postTaxGraphql",
-            None,
+            ExecutionRoutes::default(),
             "json",
         )
         .await
@@ -632,7 +632,7 @@ mod tests {
             false,
             &v(&["commerce.order:write"]),
             "getThing",
-            None,
+            ExecutionRoutes::default(),
             "json",
         )
         .await
@@ -666,7 +666,7 @@ mod tests {
             false,
             &[],
             "getThing",
-            None,
+            ExecutionRoutes::default(),
             "json",
         )
         .await

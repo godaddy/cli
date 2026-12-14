@@ -3,7 +3,7 @@
 use std::{cell::RefCell, future::Future};
 
 use reqwest::{
-    Method, Request, StatusCode,
+    Method, Request, StatusCode, Url,
     header::{HeaderMap, HeaderValue},
 };
 
@@ -41,14 +41,46 @@ pub fn route(method: &Method, path: &str) -> Option<Route> {
     })
 }
 
+/// Recognize execution routes below a configured Hosting service base.
+pub fn route_at_base(method: &Method, url: &Url, base: &Url) -> Option<Route> {
+    if url.origin() != base.origin() {
+        return None;
+    }
+    let classify = |path: &str, prefix: &str| {
+        let mut remaining = path.split('/').filter(|part| !part.is_empty());
+        for part in prefix.split('/').filter(|part| !part.is_empty()) {
+            if remaining.next() != Some(part) {
+                return None;
+            }
+        }
+        relative_route(method, &remaining.collect::<Vec<_>>())
+    };
+    classify(url.path(), base.path()).or_else(|| {
+        let path = percent_encoding::percent_decode_str(url.path())
+            .decode_utf8()
+            .ok()?;
+        let prefix = percent_encoding::percent_decode_str(base.path())
+            .decode_utf8()
+            .ok()?;
+        classify(&path, &prefix)
+    })
+}
+
 fn route_segments(method: &Method, path: &str) -> Option<Route> {
     let segments: Vec<_> = path.split('/').filter(|part| !part.is_empty()).collect();
-    match (method.as_str(), segments.as_slice()) {
-        ("GET", [.., "v1", "hosting", "apps", _, "execution-runners"]) => Some(Route::Runners),
-        ("GET", [.., "v1", "hosting", "apps", _, "executions"]) => Some(Route::List),
-        ("POST", [.., "v1", "hosting", "apps", _, "executions"]) => Some(Route::Submit),
-        ("GET", [.., "v1", "hosting", "apps", _, "executions", _]) => Some(Route::Detail),
-        ("GET", [.., "v1", "hosting", "apps", _, "executions", _, "output"]) => Some(Route::Output),
+    let prefix = segments
+        .windows(2)
+        .rposition(|parts| parts == ["v1", "hosting"])?;
+    relative_route(method, &segments[prefix + 2..])
+}
+
+fn relative_route(method: &Method, parts: &[&str]) -> Option<Route> {
+    match (method.as_str(), parts) {
+        ("GET", ["apps", _, "execution-runners"]) => Some(Route::Runners),
+        ("GET", ["apps", _, "executions"]) => Some(Route::List),
+        ("POST", ["apps", _, "executions"]) => Some(Route::Submit),
+        ("GET", ["apps", _, "executions", _]) => Some(Route::Detail),
+        ("GET", ["apps", _, "executions", _, "output"]) => Some(Route::Output),
         _ => None,
     }
 }
@@ -146,4 +178,32 @@ pub(super) fn execution_response_headers(
         metadata.headers = headers.clone();
     });
     trace_headers(headers, sent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn configured_base_matches_execution_paths_on_its_own_origin() {
+        let base = Url::parse("https://hosting.example.test/proxy").unwrap();
+        for target in [
+            "https://hosting.example.test/proxy/apps/example/executions",
+            "https://hosting.example.test/pr%6fxy/apps/example/%65xecutions",
+        ] {
+            let url = Url::parse(target).unwrap();
+            assert!(matches!(
+                route_at_base(&Method::POST, &url, &base),
+                Some(Route::Submit)
+            ));
+        }
+        for target in [
+            "https://hosting.example.test/proxy-copy/apps/example/executions",
+            "https://other.example.test/proxy/apps/example/executions",
+            "https://hosting.example.test/proxy/archive/apps/example/executions",
+        ] {
+            let url = Url::parse(target).unwrap();
+            assert!(route_at_base(&Method::POST, &url, &base).is_none());
+        }
+    }
 }

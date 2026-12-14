@@ -97,6 +97,11 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .into_cli_error()
             })?;
 
+            let execution_routes = crate::api::execution::ExecutionRoutes::for_environment(
+                &ctx.middleware.env,
+                &method,
+                None,
+            );
             send_and_report(
                 method,
                 &g.parent.method,
@@ -108,7 +113,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 true,
                 &required,
                 id,
-                None,
+                execution_routes,
                 &ctx.middleware.output_format,
             )
             .await

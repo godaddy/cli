@@ -10,7 +10,7 @@ use super::catalog::{
     Endpoint, catalog, graphql_operation_redirect_error, locate_by_path, resolve_graphql_operation,
     resolve_operation,
 };
-use super::execution::hosting_catalog_route;
+use super::execution::ExecutionRoutes;
 use super::http::{
     encode_path_segment, is_mutating_method, merge_required_scopes, parsed_extra_headers,
     send_and_report, split_kv,
@@ -193,7 +193,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
             // path and surface those errors instead of reporting a false success.
             let is_graphql = path.contains("graphql") || path.contains("subgraph");
 
-            let catalog_execution_route = hosting_catalog_route(&parsed_method, matched);
+            let execution_routes =
+                ExecutionRoutes::for_environment(&ctx.middleware.env, &parsed_method, matched);
 
             send_and_report(
                 parsed_method,
@@ -206,7 +207,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 is_graphql,
                 &required,
                 endpoint,
-                catalog_execution_route,
+                execution_routes,
                 &ctx.middleware.output_format,
             )
             .await

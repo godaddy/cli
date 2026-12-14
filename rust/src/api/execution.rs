@@ -1,7 +1,7 @@
 //! Identify Hosting execution requests before rendering or transport logging.
 
-use hosting_client::execution_transport::{Route, route};
-use reqwest::Method;
+use hosting_client::execution_transport::{Route, route, route_at_base};
+use reqwest::{Method, Url};
 use serde_json::Value;
 
 use super::catalog::{Domain, Endpoint, catalog, resolve_operation};
@@ -32,21 +32,59 @@ pub(crate) fn should_redact_call_arguments(
     })
 }
 
-pub(super) fn request_execution_route(method: &Method, path: &str) -> Option<Route> {
-    // HEAD and other method overrides on execution routes still need redaction.
-    route(method, path).or_else(|| route(&Method::GET, path))
+#[derive(Clone, Default)]
+pub(super) struct ExecutionRoutes {
+    hosting_base: Option<Url>,
+    catalog_route: Option<Route>,
 }
 
-pub(super) fn hosting_catalog_route(
-    method: &Method,
-    matched: Option<(&Domain, &Endpoint)>,
-) -> Option<Route> {
+impl ExecutionRoutes {
+    pub(super) fn for_environment(
+        env: &str,
+        method: &Method,
+        matched: Option<(&Domain, &Endpoint)>,
+    ) -> Self {
+        let hosting_base = catalog()
+            .iter()
+            .find(|domain| domain.name == "hosting")
+            .and_then(|domain| {
+                let base = crate::environments::resolve_catalog_base_url(
+                    &domain.name,
+                    &domain.base_url,
+                    env,
+                );
+                Url::parse(&base).ok()
+            });
+        Self {
+            hosting_base,
+            catalog_route: hosting_catalog_route(method, matched),
+        }
+    }
+
+    pub(super) fn initial_route(&self, method: &Method, url: &Url) -> Option<Route> {
+        self.route(method, url).or(self.catalog_route)
+    }
+
+    pub(super) fn route(&self, method: &Method, url: &Url) -> Option<Route> {
+        let classify = |method| {
+            route(method, url.path()).or_else(|| {
+                self.hosting_base
+                    .as_ref()
+                    .and_then(|base| route_at_base(method, url, base))
+            })
+        };
+        classify(method).or_else(|| classify(&Method::GET))
+    }
+}
+
+fn hosting_catalog_route(method: &Method, matched: Option<(&Domain, &Endpoint)>) -> Option<Route> {
     // A Hosting catalog path is relative to its service base. Use its
     // canonical prefix even when a local override uses a different prefix.
     matched
         .filter(|(domain, _)| domain.name == "hosting")
         .and_then(|(_, op)| {
             let path = format!("/v1/hosting{}", op.path);
-            request_execution_route(method, &path)
+            // HEAD and other method overrides on execution routes still need redaction.
+            route(method, &path).or_else(|| route(&Method::GET, &path))
         })
 }

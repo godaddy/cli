@@ -380,87 +380,94 @@ fn assert_execution_head_tracing(f: &Fixture, path: &str, endpoint_args: &[&str]
 
 #[test]
 fn generic_post_redirect_to_execution_output_withholds_the_response_body_from_trace() {
-    let f = Fixture::new();
-    let output_path = format!("{APPS}/executions/{ID}/output");
-    let redirect = f.server.mock(|when, then| {
-        when.method(POST).path("/review-redirect");
-        then.status(303).header("location", &output_path);
-    });
-    let output = f.server.mock(|when, then| {
-        when.method(GET).path(&output_path);
-        then.status(200)
-            .header("x-request-id", "redirected-output")
-            .json_body(json!({"executionId": ID, "stream": "STDOUT", "content": CAPTURE}));
-    });
-    let out = f.named(&[
-        "api",
-        "call",
-        "/review-redirect",
-        "--method",
-        "POST",
-        "--output",
-        "json",
-        "--debug",
-        "transport",
-    ]);
-    assert_eq!(result(&out, 0)["data"]["data"]["content"], CAPTURE);
-    assert_metadata(text(&out.stderr), "200", "redirected-output");
-    redirect.assert();
-    output.assert();
+    for base_path in ["/v1/hosting", "/proxy"] {
+        let f = Fixture::with_base_paths("", base_path);
+        let output_path = format!("{base_path}/apps/{APP}/executions/{ID}/output");
+        let redirect = f.server.mock(|when, then| {
+            when.method(POST).path("/review-redirect");
+            then.status(303).header("location", &output_path);
+        });
+        let output = f.server.mock(|when, then| {
+            when.method(GET).path(&output_path);
+            then.status(200)
+                .header("x-request-id", "redirected-output")
+                .json_body(json!({"executionId": ID, "stream": "STDOUT", "content": CAPTURE}));
+        });
+        let out = f.named(&[
+            "api",
+            "call",
+            "/review-redirect",
+            "--method",
+            "POST",
+            "--output",
+            "json",
+            "--debug",
+            "transport",
+        ]);
+        assert_eq!(result(&out, 0)["data"]["data"]["content"], CAPTURE);
+        assert_metadata(text(&out.stderr), "200", "redirected-output");
+        redirect.assert();
+        output.assert();
 
-    let same_url_redirect = f.server.mock(|when, then| {
-        when.method(POST).path(&output_path);
-        then.status(303).header("location", &output_path);
-    });
-    let request_body = json!({"command": [ARGUMENT]}).to_string();
-    let out = f.named(&[
-        "api",
-        "call",
-        &output_path,
-        "--method",
-        "POST",
-        "--body",
-        &request_body,
-        "--output",
-        "json",
-        "--debug",
-        "transport",
-        "--verbose",
-        "all",
-    ]);
-    assert_eq!(result(&out, 0)["data"]["data"]["content"], CAPTURE);
-    assert_metadata(text(&out.stderr), "200", "redirected-output");
-    assert!(!text(&out.stdout).contains(ARGUMENT));
-    same_url_redirect.assert();
-    output.assert_calls(2);
+        let same_url_redirect = f.server.mock(|when, then| {
+            when.method(POST).path(&output_path);
+            then.status(303).header("location", &output_path);
+        });
+        let request_body = json!({"command": [ARGUMENT]}).to_string();
+        let out = f.named(&[
+            "api",
+            "call",
+            &output_path,
+            "--method",
+            "POST",
+            "--body",
+            &request_body,
+            "--output",
+            "json",
+            "--debug",
+            "transport",
+            "--verbose",
+            "all",
+        ]);
+        assert_eq!(result(&out, 0)["data"]["data"]["content"], CAPTURE);
+        assert_metadata(text(&out.stderr), "200", "redirected-output");
+        assert!(!text(&out.stdout).contains(ARGUMENT));
+        same_url_redirect.assert();
+        output.assert_calls(2);
+    }
 }
 
 #[test]
 fn generic_post_redirect_to_execution_submit_keeps_request_data_out_of_diagnostics() {
-    let f = Fixture::new();
-    let target = format!("{APPS}/executions");
     let body = json!({"command": ["plugin", "update", ARGUMENT]}).to_string();
     let param = format!("traceNote={CAPTURE}");
-    let args = |endpoint| {
-        [
-            "api",
-            "call",
-            endpoint,
-            "--method",
-            "POST",
-            "--body",
-            &body,
-            "--param",
-            &param,
-            "--output",
-            "json",
-            "--verbose",
-            "all",
-            "--debug",
-            "transport",
-        ]
-    };
-    for (endpoint, redirect_status) in [("/temporary-submit", 307), ("/permanent-submit", 308)] {
+    let endpoint = "/forward-submit";
+    let args = [
+        "api",
+        "call",
+        endpoint,
+        "--method",
+        "POST",
+        "--body",
+        &body,
+        "--param",
+        &param,
+        "--output",
+        "json",
+        "--verbose",
+        "all",
+        "--debug",
+        "transport",
+    ];
+    for (base_path, redirect_status) in [
+        ("/v1/hosting", 307),
+        ("/v1/hosting", 308),
+        ("/proxy", 307),
+        ("/proxy", 308),
+        ("", 307),
+    ] {
+        let f = Fixture::with_base_paths("", base_path);
+        let target = format!("{base_path}/apps/{APP}/executions");
         let redirect = f.server.mock(|when, then| {
             when.method(POST).path(endpoint);
             then.status(redirect_status).header("location", &target);
@@ -471,9 +478,10 @@ fn generic_post_redirect_to_execution_submit_keeps_request_data_out_of_diagnosti
             }));
             then.status(202)
                 .header("x-request-id", "redirect-accepted")
+                .header("x-private-echo", CAPTURE)
                 .json_body(execution("plugin.update", "PENDING", false));
         });
-        let output = f.named(&args(endpoint));
+        let output = f.named(&args);
         assert_eq!(result(&output, 0)["data"]["data"]["executionId"], ID);
         assert_metadata(text(&output.stderr), "202", "redirect-accepted");
         for marker in [ARGUMENT, CAPTURE] {
@@ -485,7 +493,7 @@ fn generic_post_redirect_to_execution_submit_keeps_request_data_out_of_diagnosti
         accept.assert();
         accept.delete();
 
-        let mut reject = f.server.mock(|when, then| {
+        let reject = f.server.mock(|when, then| {
             when.method(POST)
                 .path(&target)
                 .body_includes(ARGUMENT)
@@ -496,7 +504,7 @@ fn generic_post_redirect_to_execution_submit_keeps_request_data_out_of_diagnosti
                     {"issue": "IDEMPOTENCY_KEY_MISMATCH", "description": CAPTURE}
                 ]}));
         });
-        let output = f.named(&args(endpoint));
+        let output = f.named(&args);
         assert_eq!(output.status.code(), Some(1));
         assert!(output.stdout.is_empty());
         let diagnostics = text(&output.stderr);
@@ -504,7 +512,6 @@ fn generic_post_redirect_to_execution_submit_keeps_request_data_out_of_diagnosti
         assert!(diagnostics.contains("IDEMPOTENCY_KEY_MISMATCH"));
         assert!(!f.config.path().join("godaddy-cli").exists());
         reject.assert();
-        reject.delete();
         redirect.assert_calls(2);
     }
 }
