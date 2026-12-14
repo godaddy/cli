@@ -28,7 +28,6 @@ pub(crate) fn should_redact_call_arguments(endpoint: &str, method: &str) -> bool
         resolve_operation(catalog(), endpoint, None).ok()
     };
     hosting_catalog_route(&parsed_method, matched).is_some()
-        || hosting_catalog_route(&Method::GET, matched).is_some()
 }
 
 pub(super) fn hosting_catalog_route(
@@ -39,5 +38,9 @@ pub(super) fn hosting_catalog_route(
     // canonical prefix even when a local override uses a different prefix.
     matched
         .filter(|(domain, _)| domain.name == "hosting")
-        .and_then(|(_, op)| route(method, &format!("/v1/hosting{}", op.path)))
+        .and_then(|(_, op)| {
+            let path = format!("/v1/hosting{}", op.path);
+            // HEAD and other method overrides on execution routes still need redaction.
+            route(method, &path).or_else(|| route(&Method::GET, &path))
+        })
 }

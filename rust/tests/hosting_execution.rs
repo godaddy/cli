@@ -32,6 +32,10 @@ impl Fixture {
     }
 
     fn with_api_prefix(api_prefix: &str) -> Self {
+        Self::with_base_paths(api_prefix, &format!("{api_prefix}/v1/hosting"))
+    }
+
+    fn with_base_paths(api_prefix: &str, hosting_path: &str) -> Self {
         let fixture = Self {
             server: MockServer::start(),
             config: tempfile::tempdir().expect("temporary config directory"),
@@ -39,9 +43,9 @@ impl Fixture {
         };
         fs::create_dir_all(fixture.config.path().join("gddy/credentials"))
             .expect("credential directory");
-        let url = format!("{}{api_prefix}", fixture.server.base_url());
+        let origin = fixture.server.base_url();
         fs::write(fixture.config.path().join("gddy/environments.toml"), format!(
-            "[mock]\napi_url = {url:?}\nhosting_api_url = \"{url}/v1/hosting\"\nclient_id = \"mock-client\"\n\n[mock.feature_overrides]\nhosting-execution = \"ga\"\n"
+            "[mock]\napi_url = \"{origin}{api_prefix}\"\nhosting_api_url = \"{origin}{hosting_path}\"\nclient_id = \"mock-client\"\n\n[mock.feature_overrides]\nhosting-execution = \"ga\"\n"
         )).expect("configure the loopback environment");
         fixture.scopes(&[READ, EXECUTE]);
         fixture

@@ -283,29 +283,53 @@ fn execution_errors_with_or_without_graphql_in_the_path_use_safe_diagnostics() {
 fn generic_execution_head_returns_null_data_with_metadata_only_tracing() {
     let f = Fixture::new();
     let path = format!("{APPS}/executions/{ID}");
+    assert_execution_head_tracing(&f, &path, &[&path]);
+}
+
+#[test]
+fn generic_execution_head_by_operation_id_redacts_traces_with_a_hosting_url_override() {
+    let f = Fixture::with_base_paths("", "/proxy");
+    f.scopes(&[READ]);
+    assert_execution_head_tracing(
+        &f,
+        &format!("/proxy/apps/{APP}/executions/{ID}"),
+        &[
+            "getExecution",
+            "--param",
+            &format!("appId={APP}"),
+            "--param",
+            &format!("executionId={ID}"),
+        ],
+    );
+}
+
+fn assert_execution_head_tracing(f: &Fixture, path: &str, endpoint_args: &[&str]) {
     let header = format!("x-review-argument:{ARGUMENT}");
+    let body = json!({"command": [ARGUMENT]}).to_string();
     let mut head = f.server.mock(|when, then| {
         when.method(HEAD)
-            .path(&path)
-            .header("x-review-argument", ARGUMENT);
+            .path(path)
+            .header("x-review-argument", ARGUMENT)
+            .body_includes(ARGUMENT);
         then.status(200)
             .header("x-request-id", "execution-head")
             .header("x-echo", CAPTURE);
     });
-    let args = [
-        "api",
-        "call",
-        &path,
+    let mut args = vec!["api", "call"];
+    args.extend_from_slice(endpoint_args);
+    args.extend([
         "--method",
         "HEAD",
         "--header",
         &header,
+        "--body",
+        &body,
         "--include",
         "--output",
         "json",
         "--debug",
         "transport",
-    ];
+    ]);
     for extra_args in [&[][..], &["--dry-run"][..]] {
         let out = f.named(&[args.as_slice(), extra_args].concat());
         let response = &result(&out, 0)["data"];
@@ -318,7 +342,7 @@ fn generic_execution_head_returns_null_data_with_metadata_only_tracing() {
     head.delete();
 
     let not_found = f.server.mock(|when, then| {
-        when.method(HEAD).path(&path);
+        when.method(HEAD).path(path);
         then.status(404)
             .header("x-request-id", "execution-head-missing")
             .header("x-echo", CAPTURE);
