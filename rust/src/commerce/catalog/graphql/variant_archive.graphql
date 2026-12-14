@@ -1,0 +1,19 @@
+mutation VariantArchive($id: String!) {
+  archiveSku(id: $id) {
+    id
+    name
+    label
+    code
+    status
+    description
+    weight
+    unitOfWeight
+    disableShipping
+    createdAt
+    updatedAt
+    archivedAt
+    skuGroup {
+      id
+    }
+  }
+}

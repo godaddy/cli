@@ -6,7 +6,7 @@ use cli_engine::{CommandResult, CommandSpec, Result, RuntimeCommandSpec, Tier};
 use serde_json::to_value;
 
 use super::{
-    fields::{parse_handle, parse_label, parse_status},
+    fields::{parse_handle, parse_name, parse_status},
     get::{parse_product_id, product_not_found},
     output::ProductDetail,
     result::{ChangeResult, change_columns, changed, preview},
@@ -32,8 +32,8 @@ struct UpdateArgs {
     product_id: String,
 
     /// A new name, as customers see it.
-    #[arg(long, value_name = "LABEL", value_parser = parse_label)]
-    label: Option<String>,
+    #[arg(long, value_name = "NAME", value_parser = parse_name)]
+    name: Option<String>,
 
     /// A new description.
     #[arg(long, value_name = "TEXT")]
@@ -45,7 +45,7 @@ struct UpdateArgs {
 
     /// A new short handle: lowercase letters, digits, `-` and `_`.
     #[arg(long, value_name = "HANDLE", value_parser = parse_handle)]
-    name: Option<String>,
+    handle: Option<String>,
 }
 
 pub(super) fn command() -> RuntimeCommandSpec {
@@ -53,12 +53,12 @@ pub(super) fn command() -> RuntimeCommandSpec {
         CommandSpec::from_args::<UpdateArgs>("update", "Change a product's details")
             .with_long(
                 "Changes the details you name and leaves the rest as they are. At \
-                 least one of --label, --description, --status or --name is \
+                 least one of --name, --description, --status or --handle is \
                  required. Find a product's id with `gddy commerce catalog product \
                  list`. To archive a product, use `product archive`.\n\
                  \n\
                  Examples:\n  \
-                 gddy commerce catalog product update 6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b --label \"Classic T-Shirt\"\n  \
+                 gddy commerce catalog product update 6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b --name \"Classic T-Shirt\"\n  \
                  gddy commerce catalog product update 6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b --status active",
             )
             .with_system("commerce")
@@ -81,16 +81,16 @@ pub(super) fn command() -> RuntimeCommandSpec {
 /// as it is. `None` when nothing was given, since there is then nothing to change.
 fn input(args: &UpdateArgs) -> Option<MutationUpdateSkuGroupInput> {
     let input = MutationUpdateSkuGroupInput {
-        label: args.label.clone(),
+        label: args.name.clone(),
         description: args.description.clone(),
         status: args.status.clone(),
-        name: args.name.clone(),
+        name: args.handle.clone(),
         ..MutationUpdateSkuGroupInput::default()
     };
-    let nothing = args.label.is_none()
+    let nothing = args.name.is_none()
         && args.description.is_none()
         && args.status.is_none()
-        && args.name.is_none();
+        && args.handle.is_none();
     (!nothing).then_some(input)
 }
 
@@ -112,8 +112,8 @@ where
     let input = input(args).ok_or_else(|| {
         GddyError::validation("nothing to change: no new details were given")
             .with_fix(
-                "Give at least one of --label, --description, --status or --name, \
-                 for example: gddy commerce catalog product update <product-id> --label \"New name\"",
+                "Give at least one of --name, --description, --status or --handle, \
+                 for example: gddy commerce catalog product update <product-id> --name \"New name\"",
             )
             .with_system("commerce")
             .into_cli_error()
@@ -129,10 +129,10 @@ where
             "dry-run: would update product",
             Some(&product_id),
             &[
-                ("label", args.label.as_deref()),
+                ("name", args.name.as_deref()),
                 ("description", args.description.as_deref()),
                 ("status", args.status.as_deref()),
-                ("name", args.name.as_deref()),
+                ("handle", args.handle.as_deref()),
             ],
         ));
     }

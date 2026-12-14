@@ -5,7 +5,9 @@
 
 use serde::Serialize;
 
-use crate::commerce::catalog::operations::{variant, variant_list};
+use crate::commerce::catalog::operations::{
+    variant, variant_archive, variant_create, variant_list, variant_update,
+};
 
 /// One variant as `variant list` shows it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -13,8 +15,8 @@ use crate::commerce::catalog::operations::{variant, variant_list};
 pub(in crate::commerce::catalog::product) struct VariantSummary {
     pub(super) id: String,
     pub(super) code: String,
-    pub(super) label: String,
     pub(super) name: String,
+    pub(super) handle: String,
     pub(super) status: Option<String>,
     pub(super) weight: Option<f64>,
     pub(super) unit_of_weight: Option<String>,
@@ -42,8 +44,8 @@ macro_rules! summary_from {
         VariantSummary {
             id: $node.id,
             code: $node.code,
-            label: $node.label,
-            name: $node.name,
+            name: $node.label,
+            handle: $node.name,
             status: $node.status,
             weight: $node.weight,
             unit_of_weight: $node.unit_of_weight,
@@ -60,13 +62,26 @@ impl From<variant_list::VariantListSkuGroupSkusEdgesNode> for VariantSummary {
     }
 }
 
-impl From<variant::VariantSku> for VariantDetail {
-    fn from(node: variant::VariantSku) -> Self {
-        Self {
-            product_id: node.sku_group.map(|group| group.id),
-            description: node.description,
-            archived_at: node.archived_at,
-            summary: summary_from!(node),
+/// `VariantDetail` from the variant each operation answers with. The operations
+/// each have a type of their own for the same selection, with the same fields.
+macro_rules! detail_from {
+    ($($node:ty),+ $(,)?) => {$(
+        impl From<$node> for VariantDetail {
+            fn from(node: $node) -> Self {
+                Self {
+                    product_id: node.sku_group.map(|group| group.id),
+                    description: node.description,
+                    archived_at: node.archived_at,
+                    summary: summary_from!(node),
+                }
+            }
         }
-    }
+    )+};
 }
+
+detail_from!(
+    variant::VariantSku,
+    variant_create::VariantCreateCreateSkus,
+    variant_update::VariantUpdateUpdateSku,
+    variant_archive::VariantArchiveArchiveSku,
+);

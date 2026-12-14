@@ -6,7 +6,7 @@ use cli_engine::{CommandResult, CommandSpec, Result, RuntimeCommandSpec, Tier};
 use serde_json::to_value;
 
 use super::{
-    fields::{parse_handle, parse_kind, parse_label, parse_status},
+    fields::{parse_handle, parse_kind, parse_name, parse_status},
     output::ProductDetail,
     result::{ChangeResult, change_columns, changed, preview},
 };
@@ -26,8 +26,8 @@ struct CreateArgs {
     store: StoreIdArg,
 
     /// The product's name, as customers see it.
-    #[arg(long, value_name = "LABEL", value_parser = parse_label)]
-    label: String,
+    #[arg(long, value_name = "NAME", value_parser = parse_name)]
+    name: String,
 
     /// What kind of product it is: physical or digital.
     #[arg(long = "type", value_name = "TYPE", value_parser = parse_kind)]
@@ -43,22 +43,22 @@ struct CreateArgs {
     status: Option<String>,
 
     /// A short handle for the product: lowercase letters, digits, `-` and `_`.
-    /// The API makes one from the label when this is left off.
+    /// One is made from the name when this is left off.
     #[arg(long, value_name = "HANDLE", value_parser = parse_handle)]
-    name: Option<String>,
+    handle: Option<String>,
 }
 
 pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<CreateArgs, _, _, _>(
         CommandSpec::from_args::<CreateArgs>("create", "Add a product to your store")
             .with_long(
-                "Adds a product to your store. A product needs a label (its name \
-                 as customers see it) and a type, physical or digital. Prices, \
+                "Adds a product to your store. A product needs a name (as customers \
+                 see it) and a type, physical or digital. Prices, \
                  variants and images are added separately.\n\
                  \n\
                  Examples:\n  \
-                 gddy commerce catalog product create --label \"Classic Tee\" --type physical\n  \
-                 gddy commerce catalog product create --label \"Guide\" --type digital --status active",
+                 gddy commerce catalog product create --name \"Classic Tee\" --type physical\n  \
+                 gddy commerce catalog product create --name \"Guide\" --type digital --status active",
             )
             .with_system("commerce")
             .with_tier(Tier::Mutate)
@@ -80,11 +80,11 @@ pub(super) fn command() -> RuntimeCommandSpec {
 /// apply to everything else.
 fn input(args: &CreateArgs) -> MutationCreateSkuGroupInput {
     MutationCreateSkuGroupInput {
-        label: args.label.clone(),
+        label: args.name.clone(),
         type_: args.kind.clone(),
         description: args.description.clone(),
         status: args.status.clone(),
-        name: args.name.clone(),
+        name: args.handle.clone(),
         ..MutationCreateSkuGroupInput::default()
     }
 }
@@ -104,11 +104,11 @@ where
             "dry-run: would create product",
             None,
             &[
-                ("label", Some(&args.label)),
+                ("name", Some(&args.name)),
                 ("type", Some(&args.kind)),
                 ("description", args.description.as_deref()),
                 ("status", args.status.as_deref()),
-                ("name", args.name.as_deref()),
+                ("handle", args.handle.as_deref()),
             ],
         ));
     }

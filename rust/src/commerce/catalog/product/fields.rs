@@ -26,20 +26,20 @@ pub(super) fn parse_status(value: &str) -> Result<String, String> {
     )
 }
 
-/// A `--label` value: the name shown to customers, which cannot be blank.
-pub(super) fn parse_label(value: &str) -> Result<String, String> {
-    let label = value.trim();
-    if label.is_empty() {
-        Err("the label cannot be blank".to_owned())
+/// A `--name` value: what customers see, which cannot be blank.
+pub(super) fn parse_name(value: &str) -> Result<String, String> {
+    let name = value.trim();
+    if name.is_empty() {
+        Err("the name cannot be blank".to_owned())
     } else {
-        Ok(label.to_owned())
+        Ok(name.to_owned())
     }
 }
 
 /// The longest handle the API accepts.
 const MAX_HANDLE: usize = 255;
 
-/// A `--name` value: the product's short handle. The API takes 1 to 255 lowercase
+/// A `--handle` value: the product's short handle. The API takes 1 to 255 lowercase
 /// letters, digits, `-` and `_`, and refuses anything else, so it is checked here
 /// and a handle that would be refused is named before anything is sent, in a
 /// preview as in a real run. Case is not changed for the person: a handle that

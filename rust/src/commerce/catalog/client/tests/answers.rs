@@ -505,3 +505,45 @@ async fn a_product_page_without_edges_is_refused_and_null_edges_is_not() {
     .expect("an explicit null is nothing there");
     assert!(explicit.is_some());
 }
+
+// --- naming a refused field ----------------------------------------------
+
+/// A refusal names the field as the CLI does, not as the API does: the API's `label`
+/// is the CLI's name and its `name` is the CLI's handle, so the words in the error
+/// are the words of the flag a person would change. The API's `input` wrapper is
+/// not something they typed, and is left off.
+#[tokio::test]
+async fn a_refused_field_is_named_as_the_cli_names_it() {
+    for (path, wanted) in [
+        (json!(["input", "label"]), "name (invalid_string)"),
+        (json!(["input", "name"]), "handle (invalid_string)"),
+        (
+            json!(["input", "unitOfWeight"]),
+            "weightUnit (invalid_string)",
+        ),
+        (
+            json!(["input", "disableShipping"]),
+            "ships (invalid_string)",
+        ),
+        (json!(["input", "weight"]), "weight (invalid_string)"),
+        (json!(["input", 0, "label"]), "0.name (invalid_string)"),
+        (json!(["limit"]), "limit (invalid_string)"),
+    ] {
+        let body = json!({ "errors": [{
+            "message": "SECRET-VALUE-FROM-THE-API",
+            "extensions": { "code": "VALIDATION_ERROR", "fields": [
+                { "code": "invalid_string", "path": path }
+            ] }
+        }], "data": null });
+
+        let error = list_with_body(body).await.expect_err("refused");
+
+        let text = text_of(&error);
+        assert!(text.contains(wanted), "{path}: {text}");
+        assert!(
+            !text.contains("input."),
+            "{path}: the wrapper is shown: {text}"
+        );
+        assert!(!text.contains("SECRET-VALUE"), "{path}: {text}");
+    }
+}
