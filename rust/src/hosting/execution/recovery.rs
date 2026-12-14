@@ -127,8 +127,8 @@ impl Default for Journal {
     }
 }
 
-// Keep the prior acceptance available to invocations that already used
-// its key when a later invocation replaces the active record.
+// Keep the original acceptance available to overlapping invocations
+// after a later command replaces the active record.
 #[derive(Serialize, Deserialize)]
 struct ReportedRecord {
     request: String,
@@ -361,22 +361,30 @@ impl Store {
 
     fn active<'a>(
         &self,
-        record: Option<&'a Record>,
+        journal: &'a Journal,
+        fingerprint: &str,
         account: &str,
         now: DateTime<Utc>,
     ) -> Result<Option<&'a Record>, GddyError> {
-        match record {
-            Some(record)
-                if !record.expired_reservation(now)
-                    && record.reported_at.is_none_or(|at| at > self.started_at) =>
-            {
-                if record.account != account {
-                    return Err(account_changed());
-                }
-                Ok(Some(record))
-            }
-            _ => Ok(None),
+        // A command that started before a report may not have claimed a key
+        // yet. Prefer that run even if a newer command rotated it out.
+        let archived = journal
+            .reported
+            .values()
+            .filter(|entry| entry.request == fingerprint)
+            .map(|entry| &entry.record)
+            .filter(|record| record.reported_at.is_some_and(|at| at > self.started_at))
+            .min_by_key(|record| (record.reported_at, record.key));
+        let record = archived.or_else(|| {
+            journal.records.get(fingerprint).filter(|record| {
+                !record.expired_reservation(now)
+                    && record.reported_at.is_none_or(|at| at > self.started_at)
+            })
+        });
+        if record.is_some_and(|record| record.account != account) {
+            return Err(account_changed());
         }
+        Ok(record)
     }
 
     pub(super) async fn lookup(
@@ -385,7 +393,7 @@ impl Store {
         now: DateTime<Utc>,
     ) -> Result<Option<Record>, GddyError> {
         self.transaction(request, |journal, fingerprint, account| {
-            let record = self.active(journal.records.get(&fingerprint), &account, now)?;
+            let record = self.active(journal, &fingerprint, &account, now)?;
             if record.is_some_and(|r| r.accepted_id.is_none() && !r.can_send(now)) {
                 return Err(expired());
             }
@@ -403,7 +411,6 @@ impl Store {
         expected_key: Option<Uuid>,
     ) -> Result<Record, GddyError> {
         self.transaction(request, |journal, fingerprint, account| {
-            let current = journal.records.get(&fingerprint);
             let existing = if let Some(key) = expected_key {
                 let Some(record) = journal.by_key(&fingerprint, key) else {
                     return Err(GddyError::validation(
@@ -417,7 +424,7 @@ impl Store {
                 }
                 Some(record)
             } else {
-                self.active(current, &account, now)?
+                self.active(journal, &fingerprint, &account, now)?
             };
             if existing.is_none() && journal.records.values().any(|record| {
                 !record.canonical_endpoint && record.reported_at.is_none()
@@ -426,8 +433,12 @@ impl Store {
                 return Err(GddyError::config("An earlier WordPress run needs its original configuration to recover.")
                     .with_fix("Restore the original environment settings and retry the earlier command with the same credential. If you have the run ID, verify it with --resume."));
             }
-            // An invocation that predates a pruned report could otherwise start a duplicate.
-            if existing.is_none() && journal.pruned_reported_through.is_some_and(|at| at > self.started_at) {
+            // An unpinned invocation could otherwise submit again after its
+            // acceptance was pruned, even if a newer request already has a key.
+            if expected_key.is_none()
+                && existing.is_none_or(|record| record.accepted_id.is_none())
+                && journal.pruned_reported_through.is_some_and(|at| at > self.started_at)
+            {
                 return Err(GddyError::validation("An earlier WordPress run may already have finished.")
                     .with_fix("Check the original run before retrying. Use --resume if you have its ID."));
             }
@@ -670,329 +681,4 @@ fn save(path: &Path, journal: &Journal) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn env() -> GddyEnvConfig {
-        GddyEnvConfig {
-            name: "mock".to_owned(),
-            api_url: "https://example.test".to_owned(),
-            ..Default::default()
-        }
-    }
-
-    fn request(env: &GddyEnvConfig) -> Request<'_> {
-        Request {
-            env,
-            app: "MHWP-a1b2c3d4e5",
-            body: b"secret-plugin-slug",
-            account: Account::Pat("private-token"),
-        }
-    }
-
-    fn store(now: DateTime<Utc>) -> (tempfile::TempDir, Store) {
-        let temp = tempfile::tempdir().expect("temp dir");
-        let store = Store {
-            dir: temp.path().join("recovery"),
-            started_at: now,
-        };
-        (temp, store)
-    }
-
-    #[tokio::test]
-    async fn cutoff_blocks_at_and_after_the_delivery_margin_and_survives_restart() {
-        let now = Utc::now();
-        let (_temp, store) = store(now);
-        let env = env();
-        let request = request(&env);
-        let first = store
-            .claim(&request, now, None)
-            .await
-            .expect("save first key");
-        let deadline = now + WINDOW - DELIVERY_MARGIN;
-        let restarted = Store {
-            dir: store.dir.clone(),
-            started_at: deadline,
-        };
-        let record = restarted
-            .claim(
-                &request,
-                deadline - TimeDelta::milliseconds(1),
-                Some(first.key),
-            )
-            .await
-            .expect("still safe");
-        assert_eq!(record.key, first.key);
-        for time in [
-            deadline,
-            deadline + TimeDelta::minutes(1),
-            now + TimeDelta::hours(48),
-        ] {
-            assert!(restarted.lookup(&request, time).await.is_err());
-            assert!(restarted.claim(&request, time, None).await.is_err());
-        }
-        assert_eq!(
-            load(&store.dir.join("recovery.json"))
-                .expect("saved data")
-                .records
-                .values()
-                .next()
-                .expect("retained marker")
-                .key,
-            first.key
-        );
-    }
-
-    #[tokio::test]
-    async fn fingerprints_bind_app_environment_body_and_the_authenticated_account() {
-        let now = Utc::now();
-        let (_temp, store) = store(now);
-        let env = env();
-        let request = request(&env);
-        let first = store.claim(&request, now, None).await.expect("first claim");
-
-        let changed = Request {
-            account: Account::Pat("new-token"),
-            ..request
-        };
-        assert!(store.claim(&changed, now, None).await.is_err());
-        let env_b = GddyEnvConfig {
-            name: "other".to_owned(),
-            ..env.clone()
-        };
-        for variant in [
-            Request {
-                env: &env_b,
-                account: request.account.clone(),
-                ..request
-            },
-            Request {
-                app: "MHWP-b2c3d4e5f6",
-                account: request.account.clone(),
-                ..request
-            },
-            Request {
-                body: b"other-plugin",
-                account: request.account.clone(),
-                ..request
-            },
-        ] {
-            assert_ne!(
-                store
-                    .claim(&variant, now, None)
-                    .await
-                    .expect("independent claim")
-                    .key,
-                first.key
-            );
-        }
-        let stored = fs::read_to_string(store.dir.join("recovery.json")).expect("read recovery");
-        for marker in [
-            "secret-plugin-slug",
-            "private-token",
-            "a1b2c3d4e5",
-            "other-plugin",
-        ] {
-            assert!(!stored.contains(marker));
-        }
-    }
-
-    #[tokio::test]
-    async fn concurrent_claims_share_a_key_and_refusal_cannot_clear_an_uncertain_attempt() {
-        let now = Utc::now();
-        let (_temp, store) = store(now);
-        let env = env();
-        let request = request(&env);
-        let barrier = std::sync::Barrier::new(2);
-        let (first, second) = std::thread::scope(|scope| {
-            let claim = || {
-                barrier.wait();
-                tokio::runtime::Builder::new_current_thread()
-                    .enable_time()
-                    .build()
-                    .expect("runtime")
-                    .block_on(store.claim(&request, now, None))
-                    .expect("claim")
-            };
-            let a = scope.spawn(claim);
-            let b = scope.spawn(claim);
-            (
-                a.join().expect("first claim"),
-                b.join().expect("second claim"),
-            )
-        });
-        assert_eq!(first.key, second.key);
-        let failure = store
-            .submit_failure(&request, first.key, true, false)
-            .await
-            .expect("refusal");
-        assert!(matches!(failure, SubmitFailure::Unconfirmed));
-        assert!(store.lookup(&request, now).await.expect("read").is_some());
-        store
-            .accepted(&request, first.key, "run-id")
-            .await
-            .expect("persist acceptance");
-        let restart = Store {
-            dir: store.dir.clone(),
-            started_at: now + TimeDelta::seconds(1),
-        };
-        assert_eq!(
-            restart
-                .claim(&request, now, None)
-                .await
-                .expect("known record")
-                .accepted_id
-                .as_deref(),
-            Some("run-id")
-        );
-        store.reported(&request, first.key).await.expect("report");
-        assert_eq!(
-            store
-                .claim(&request, now, None)
-                .await
-                .expect("concurrent invocation")
-                .key,
-            first.key
-        );
-        assert_ne!(
-            restart
-                .claim(&request, restart.started_at, None)
-                .await
-                .expect("new invocation")
-                .key,
-            first.key
-        );
-        let late_failure = store
-            .submit_failure(&request, first.key, false, false)
-            .await
-            .expect("find the reported run for this key");
-        assert!(matches!(late_failure, SubmitFailure::Accepted(id) if id == "run-id"));
-    }
-
-    #[tokio::test]
-    async fn a_pinned_key_cannot_allocate_a_new_record_after_a_refusal() {
-        let now = Utc::now();
-        let (_temp, store) = store(now);
-        let env = env();
-        let request = request(&env);
-        let claim = store.claim(&request, now, None).await.expect("first key");
-        store
-            .submit_failure(&request, claim.key, true, false)
-            .await
-            .expect("definite refusal");
-        assert!(store.claim(&request, now, Some(claim.key)).await.is_err());
-        assert!(store.lookup(&request, now).await.expect("lookup").is_none());
-    }
-
-    #[tokio::test]
-    async fn expired_reservations_with_only_definite_refusals_can_be_reclaimed() {
-        let now = Utc::now();
-        let (_temp, store) = store(now);
-        let env = env();
-        let request = request(&env);
-        let key = store
-            .claim(&request, now, None)
-            .await
-            .expect("first claim")
-            .key;
-        store
-            .claim(&request, now, Some(key))
-            .await
-            .expect("concurrent claim");
-        let first = store
-            .submit_failure(&request, key, true, false)
-            .await
-            .expect("first refusal");
-        assert!(matches!(first, SubmitFailure::Unconfirmed));
-        let last = store
-            .submit_failure(&request, key, true, true)
-            .await
-            .expect("last refusal");
-        assert!(matches!(last, SubmitFailure::Refused));
-        let later = now + WINDOW;
-        let changed = Request {
-            account: Account::Pat("second-pat"),
-            ..request
-        };
-        assert!(
-            store
-                .lookup(&changed, later)
-                .await
-                .expect("past reservation cutoff")
-                .is_none()
-        );
-        assert_ne!(
-            store
-                .claim(&changed, later, None)
-                .await
-                .expect("fresh reservation")
-                .key,
-            key
-        );
-    }
-
-    #[tokio::test]
-    async fn migrates_legacy_fingerprints_and_recovers_after_an_equivalent_url_change() {
-        let now = Utc::now();
-        let (_temp, store) = store(now);
-        let mut env = env();
-        env.api_url = "HTTPS://EXAMPLE.TEST:443/proxy".to_owned();
-        let request = request(&env);
-        let key = store
-            .claim(&request, now, None)
-            .await
-            .expect("first claim")
-            .key;
-        let path = store.dir.join("recovery.json");
-        let mut journal = load(&path).expect("read journal");
-        let (_, mut record) = journal.records.drain().next().expect("saved record");
-        record.canonical_endpoint = false;
-        journal
-            .records
-            .insert(request.fingerprint(&journal.secret, &env.api_url), record);
-        save(&path, &journal).expect("write legacy record");
-
-        assert_eq!(
-            store
-                .lookup(&request, now)
-                .await
-                .expect("normalize old journal")
-                .expect("found key")
-                .key,
-            key
-        );
-        let canonical = GddyEnvConfig {
-            api_url: "https://example.test/proxy".to_owned(),
-            ..env.clone()
-        };
-        let resumed = Request {
-            env: &canonical,
-            ..request
-        };
-        assert_eq!(
-            store
-                .claim(&resumed, now, None)
-                .await
-                .expect("replay same endpoint")
-                .key,
-            key
-        );
-    }
-
-    #[tokio::test]
-    async fn unreadable_or_invalid_storage_fails_closed() {
-        let now = Utc::now();
-        let (_temp, store) = store(now);
-        let env = env();
-        let request = request(&env);
-        fs::write(&store.dir, "blocking entry").expect("block directory creation");
-        assert!(store.claim(&request, now, None).await.is_err());
-        fs::remove_file(&store.dir).expect("remove blocker");
-        store
-            .claim(&request, now, None)
-            .await
-            .expect("create journal");
-        fs::write(store.dir.join("recovery.json"), "{").expect("corrupt journal");
-        assert!(store.claim(&request, now, None).await.is_err());
-    }
-}
+mod tests;
