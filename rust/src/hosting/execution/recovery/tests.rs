@@ -389,6 +389,52 @@ async fn migrates_legacy_fingerprints_and_recovers_after_an_equivalent_url_chang
     );
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn recovery_saves_work_below_a_search_only_ancestor() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let temp = tempfile::tempdir().expect("temp dir");
+    let ancestor = temp.path().join("search-only");
+    let config = ancestor.join("config");
+    fs::create_dir_all(&config).expect("create configuration directory");
+    fs::set_permissions(&config, fs::Permissions::from_mode(0o700))
+        .expect("private configuration directory");
+    let now = Utc::now();
+    let env = env();
+    let request = request(&env);
+    let existing = Store {
+        dir: config.join("existing"),
+        started_at: now,
+    };
+    let key = existing
+        .claim(&request, now, None)
+        .await
+        .expect("initialize journal")
+        .key;
+    let new = Store {
+        dir: config.join("new/gddy/hosting-execution"),
+        started_at: now,
+    };
+
+    let original = fs::metadata(&ancestor)
+        .expect("ancestor metadata")
+        .permissions();
+    fs::set_permissions(&ancestor, fs::Permissions::from_mode(0o111))
+        .expect("retain search access");
+    let update = existing.claim(&request, now, Some(key)).await;
+    let initialize = new.claim(&request, now, None).await;
+    fs::set_permissions(&ancestor, original).expect("restore permissions for cleanup");
+
+    assert_eq!(update.expect("update the existing journal").key, key);
+    let initialized = initialize.expect("initialize below the existing ancestor");
+    let journal = load(&new.dir.join("recovery.json")).expect("read new journal");
+    assert_eq!(
+        journal.records.values().next().expect("saved run").key,
+        initialized.key
+    );
+}
+
 #[tokio::test]
 async fn unreadable_or_invalid_storage_fails_closed() {
     let now = Utc::now();

@@ -578,17 +578,10 @@ fn storage(error: impl std::fmt::Display) -> GddyError {
 fn private_dir(dir: &Path) -> io::Result<()> {
     #[cfg(windows)]
     windows::create_private_dir(dir)?;
-    #[cfg(not(windows))]
-    {
-        let mut builder = fs::DirBuilder::new();
-        builder.recursive(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt as _;
-            builder.mode(0o700);
-        }
-        builder.create(dir)?;
-    }
+    #[cfg(unix)]
+    create_durable_dir(dir)?;
+    #[cfg(not(any(unix, windows)))]
+    fs::create_dir_all(dir)?;
     let metadata = dir.symlink_metadata()?;
     if !metadata.is_dir() {
         return Err(io::Error::new(
@@ -597,6 +590,51 @@ fn private_dir(dir: &Path) -> io::Result<()> {
         ));
     }
     check_private(dir, &metadata)
+}
+
+#[cfg(unix)]
+fn create_durable_dir(dir: &Path) -> io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt as _;
+
+    if dir.try_exists()? {
+        return Ok(());
+    }
+    let parent = dir
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    create_durable_dir(parent)?;
+    // Open the parent before creating an entry that needs to be synced.
+    let parent = fs::File::open(parent)?;
+    if let Err(error) = fs::DirBuilder::new().mode(0o700).create(dir)
+        && error.kind() != io::ErrorKind::AlreadyExists
+    {
+        return Err(error);
+    }
+    parent.sync_all()
+}
+
+#[cfg(unix)]
+fn sync_initial_parents(dir: &Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    // On the first write, an overlapping initializer may have created
+    // private directories without yet syncing their entries. It must have
+    // opened each parent before creating its child.
+    for child in dir.ancestors() {
+        if fs::metadata(child)?.permissions().mode() & 0o077 != 0 {
+            break;
+        }
+        let Some(parent) = child.parent().filter(|p| !p.as_os_str().is_empty()) else {
+            break;
+        };
+        match fs::File::open(parent) {
+            Ok(parent) => parent.sync_all()?,
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => break,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
 }
 
 fn check_private(path: &Path, metadata: &fs::Metadata) -> io::Result<()> {
@@ -665,12 +703,11 @@ fn save(path: &Path, journal: &Journal) -> io::Result<()> {
     tmp.as_file().sync_all()?;
     #[cfg(unix)]
     {
-        tmp.persist(path)?;
-        // Any missing component of a configured base can have been created
-        // for this first write. Sync all directory entries leading to it.
-        for parent in dir.ancestors() {
-            fs::File::open(parent)?.sync_all()?;
+        if !path.try_exists()? {
+            sync_initial_parents(dir)?;
         }
+        tmp.persist(path)?;
+        fs::File::open(dir)?.sync_all()?;
     }
     #[cfg(windows)]
     {
