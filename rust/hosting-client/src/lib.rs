@@ -36,18 +36,24 @@ impl progenitor_client::ClientHooks<()> for Client {
         request: reqwest::Request,
         _info: &progenitor_client::OperationInfo,
     ) -> reqwest::Result<reqwest::Response> {
-        if execution_transport::route(request.method(), request.url().path()).is_some() {
-            let sent = request
-                .headers()
-                .get(execution_transport::REQUEST_ID)
-                .cloned();
-            let response = self.client().execute(request).await?;
-            execution_transport::observe(&response, sent.as_ref());
-            return Ok(response);
-        }
-        // Hosting responses carry free-form log lines and minted credentials, so
-        // traces get status and headers only, never the body.
-        generated_client_support::execute_and_observe_metadata_only(self.client(), request).await
+        let execution_route =
+            execution_transport::route(request.method(), request.url().path()).is_some();
+        let sent = request
+            .headers()
+            .get(execution_transport::REQUEST_ID)
+            .cloned();
+        // Free-form output and secret data stay in the response returned to
+        // the generated operation. The observer receives metadata only.
+        generated_client_support::execute_and_observe_metadata_only_with_headers(
+            self.client(),
+            request,
+            |status, headers| {
+                execution_route.then(|| {
+                    execution_transport::execution_response_headers(status, headers, sent.as_ref())
+                })
+            },
+        )
+        .await
     }
 }
 

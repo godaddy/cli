@@ -127,13 +127,6 @@ pub fn notify_request(request: &reqwest::Request) {
     }
 }
 
-/// Forwards response metadata or a redacted payload to the observer.
-pub fn notify_response(status: reqwest::StatusCode, headers: &HeaderMap, body: &[u8]) {
-    if let Some(observer) = current_observer() {
-        observer.on_response(status, headers, body);
-    }
-}
-
 /// Reported to the [`TransportObserver`] in place of a request body that
 /// [`notify_request_metadata_only`] withholds.
 pub const WITHHELD_REQUEST_BODY: &[u8] = b"<redacted: request body withheld>";
@@ -217,8 +210,24 @@ pub async fn execute_and_observe_metadata_only(
     client: &reqwest::Client,
     request: reqwest::Request,
 ) -> reqwest::Result<reqwest::Response> {
+    execute_and_observe_metadata_only_with_headers(client, request, |_, _| None).await
+}
+
+/// Uses the supplied header projection for the observer. The projection can
+/// inspect the status and headers, but has no access to the response body.
+/// Returning `None` retains the original trace headers.
+pub async fn execute_and_observe_metadata_only_with_headers(
+    client: &reqwest::Client,
+    request: reqwest::Request,
+    project_headers: impl FnOnce(reqwest::StatusCode, &HeaderMap) -> Option<HeaderMap>,
+) -> reqwest::Result<reqwest::Response> {
     let response = client.execute(request).await?;
-    notify_response(response.status(), response.headers(), WITHHELD_BODY);
+    let status = response.status();
+    let headers = response.headers();
+    let projected = project_headers(status, headers);
+    if let Some(observer) = current_observer() {
+        observer.on_response(status, projected.as_ref().unwrap_or(headers), WITHHELD_BODY);
+    }
     Ok(response)
 }
 

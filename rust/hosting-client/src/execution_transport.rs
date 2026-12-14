@@ -3,7 +3,7 @@
 use std::{cell::RefCell, future::Future};
 
 use reqwest::{
-    Method, Request, Response, StatusCode,
+    Method, Request, StatusCode,
     header::{HeaderMap, HeaderValue},
 };
 
@@ -134,15 +134,15 @@ pub(super) fn prepare(request: &mut Request, template: &str) {
     generated_client_support::notify_request(&trace_request(request, template));
 }
 
-pub(super) fn observe(response: &Response, sent: Option<&HeaderValue>) {
+pub(super) fn execution_response_headers(
+    status: StatusCode,
+    headers: &HeaderMap,
+    sent: Option<&HeaderValue>,
+) -> HeaderMap {
     let _ = METADATA.try_with(|metadata| {
         let mut metadata = metadata.borrow_mut();
-        metadata.status = Some(response.status());
-        metadata.headers = response.headers().clone();
+        metadata.status = Some(status);
+        metadata.headers = headers.clone();
     });
-    generated_client_support::notify_response(
-        response.status(),
-        &trace_headers(response.headers(), sent),
-        generated_client_support::WITHHELD_BODY,
-    );
+    trace_headers(headers, sent)
 }

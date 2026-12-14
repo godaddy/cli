@@ -7,9 +7,10 @@ use serde_json::{Value, json};
 
 use super::call_body::build_request_body;
 use super::catalog::{
-    Domain, Endpoint, catalog, graphql_operation_redirect_error, locate_by_path,
-    resolve_graphql_operation, resolve_operation,
+    Endpoint, catalog, graphql_operation_redirect_error, locate_by_path, resolve_graphql_operation,
+    resolve_operation,
 };
+use super::execution::hosting_catalog_route;
 use super::http::{
     encode_path_segment, is_mutating_method, merge_required_scopes, parsed_extra_headers,
     send_and_report, split_kv,
@@ -214,38 +215,6 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .await
         },
     )
-}
-
-/// Used before dispatch so verbose metadata never captures sensitive call args.
-pub(crate) fn is_execution_call(endpoint: &str, method: &str) -> bool {
-    let Ok(method_parsed) = method.parse() else {
-        return false;
-    };
-    let matched = if endpoint.starts_with('/') {
-        let path = endpoint.split_once('?').map_or(endpoint, |(path, _)| path);
-        if hosting_client::execution_transport::route(&method_parsed, path).is_some()
-            || hosting_client::execution_transport::route(&reqwest::Method::GET, path).is_some()
-        {
-            return true;
-        }
-        locate_by_path(catalog(), path, method).ok().flatten()
-    } else {
-        resolve_operation(catalog(), endpoint, None).ok()
-    };
-    hosting_catalog_route(&method_parsed, matched).is_some()
-}
-
-fn hosting_catalog_route(
-    method: &reqwest::Method,
-    matched: Option<(&Domain, &Endpoint)>,
-) -> Option<hosting_client::execution_transport::Route> {
-    // A Hosting catalog path is relative to its service base. Use its
-    // canonical prefix even when a local override uses a different prefix.
-    matched
-        .filter(|(domain, _)| domain.name == "hosting")
-        .and_then(|(_, op)| {
-            hosting_client::execution_transport::route(method, &format!("/v1/hosting{}", op.path))
-        })
 }
 
 /// `--param name=value` pairs partitioned by where they belong in the request,

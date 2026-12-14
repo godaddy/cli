@@ -355,3 +355,142 @@ fn malformed_runner_list_preserves_request_id_without_exposing_the_body() {
     malformed.assert();
     post.assert_calls(0);
 }
+
+#[test]
+fn invalid_execution_method_withholds_body_and_params_from_verbose_errors() {
+    let f = Fixture::new();
+    let unexpected = f.server.mock(|_, then| {
+        then.status(500);
+    });
+    let body = json!({"runner": "WP_CLI", "command": ["plugin", "update", ARGUMENT]}).to_string();
+    let app_param = format!("appId={CAPTURE}");
+    let out = f.named(&[
+        "api",
+        "call",
+        "createExecution",
+        "--method",
+        "POST ",
+        "--body",
+        &body,
+        "--param",
+        &app_param,
+        "--output",
+        "json",
+        "--verbose",
+        "all",
+    ]);
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    let diagnostic = text(&out.stderr);
+    assert!(diagnostic.contains("invalid HTTP method"), "{diagnostic}");
+    for marker in [ARGUMENT, CAPTURE] {
+        assert!(
+            !diagnostic.contains(marker),
+            "invalid method exposed {marker}"
+        );
+    }
+    unexpected.assert_calls(0);
+}
+
+#[test]
+fn literal_execution_paths_are_normalized_before_verbose_metadata_is_selected() {
+    let f = Fixture::new();
+    let route = format!("{APPS}/executions");
+    let mut refused = f.server.mock(|when, then| {
+        when.method(POST).path(&route).body_includes(ARGUMENT);
+        then.status(422)
+            .header("x-request-id", "normalized-request")
+            .json_body(json!({"details": [{"issue": "VALIDATION_ERROR"}]}));
+    });
+    let body = json!({"runner": "WP_CLI", "command": ["plugin", "update", ARGUMENT]}).to_string();
+    let param = format!("note={CAPTURE}");
+    for endpoint in [
+        format!("{route}#note"),
+        format!("{APPS}/ignored/../executions"),
+        format!("{APPS}/ignored/%2e%2e/executions#note"),
+    ] {
+        let out = f.named(&[
+            "api",
+            "call",
+            &endpoint,
+            "--method",
+            "POST",
+            "--body",
+            &body,
+            "--param",
+            &param,
+            "--output",
+            "json",
+            "--verbose",
+            "all",
+            "--debug",
+            "transport",
+        ]);
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        assert_metadata(text(&out.stderr), "422", "normalized-request");
+    }
+    refused.assert_calls(3);
+    refused.delete();
+
+    let accepted = f.server.mock(|when, then| {
+        when.method(POST).path(&route).body_includes(ARGUMENT);
+        then.status(202)
+            .header("x-request-id", "normalized-acceptance")
+            .json_body(execution("plugin.update", "PENDING", false));
+    });
+    let out = f.named(&[
+        "api",
+        "call",
+        &format!("{route}#note"),
+        "--method",
+        "POST",
+        "--body",
+        &body,
+        "--param",
+        &param,
+        "--output",
+        "json",
+        "--verbose",
+        "all",
+        "--debug",
+        "transport",
+    ]);
+    assert_eq!(result(&out, 0)["data"]["data"]["executionId"], ID);
+    assert_metadata(text(&out.stderr), "202", "normalized-acceptance");
+    for marker in [ARGUMENT, CAPTURE] {
+        assert!(
+            !text(&out.stdout).contains(marker),
+            "result exposed {marker}"
+        );
+    }
+    accepted.assert();
+}
+
+#[test]
+fn generated_hosting_secret_list_withholds_the_response_body_from_transport_debug() {
+    let f = Fixture::new();
+    f.scopes(&["hosting.secret:read"]);
+    let app = "NODEJS-local-test";
+    let secret_list = format!("/v1/hosting/apps/{app}/secrets");
+    let list = f.server.mock(|when, then| {
+        when.method(GET).path(&secret_list);
+        then.status(200)
+            .header("x-request-id", "secret-list-request")
+            .json_body(json!({"items": [{"name": CAPTURE, "systemManaged": false}]}));
+    });
+    let out = f.named(&[
+        "hosting",
+        "secret",
+        "list",
+        "--app-id",
+        app,
+        "--output",
+        "json",
+        "--debug",
+        "transport",
+    ]);
+    assert_eq!(result(&out, 0)["data"][0]["name"], CAPTURE);
+    assert_metadata(text(&out.stderr), "200", "secret-list-request");
+    list.assert();
+}
