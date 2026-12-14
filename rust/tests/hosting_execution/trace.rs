@@ -436,6 +436,80 @@ fn generic_post_redirect_to_execution_output_withholds_the_response_body_from_tr
 }
 
 #[test]
+fn generic_post_redirect_to_execution_submit_keeps_request_data_out_of_diagnostics() {
+    let f = Fixture::new();
+    let target = format!("{APPS}/executions");
+    let body = json!({"command": ["plugin", "update", ARGUMENT]}).to_string();
+    let param = format!("traceNote={CAPTURE}");
+    let args = |endpoint| {
+        [
+            "api",
+            "call",
+            endpoint,
+            "--method",
+            "POST",
+            "--body",
+            &body,
+            "--param",
+            &param,
+            "--output",
+            "json",
+            "--verbose",
+            "all",
+            "--debug",
+            "transport",
+        ]
+    };
+    for (endpoint, redirect_status) in [("/temporary-submit", 307), ("/permanent-submit", 308)] {
+        let redirect = f.server.mock(|when, then| {
+            when.method(POST).path(endpoint);
+            then.status(redirect_status).header("location", &target);
+        });
+        let mut accept = f.server.mock(|when, then| {
+            when.method(POST).path(&target).json_body(json!({
+                "command": ["plugin", "update", ARGUMENT], "traceNote": CAPTURE
+            }));
+            then.status(202)
+                .header("x-request-id", "redirect-accepted")
+                .json_body(execution("plugin.update", "PENDING", false));
+        });
+        let output = f.named(&args(endpoint));
+        assert_eq!(result(&output, 0)["data"]["data"]["executionId"], ID);
+        assert_metadata(text(&output.stderr), "202", "redirect-accepted");
+        for marker in [ARGUMENT, CAPTURE] {
+            assert!(
+                !text(&output.stdout).contains(marker),
+                "result exposed {marker}"
+            );
+        }
+        accept.assert();
+        accept.delete();
+
+        let mut reject = f.server.mock(|when, then| {
+            when.method(POST)
+                .path(&target)
+                .body_includes(ARGUMENT)
+                .body_includes(CAPTURE);
+            then.status(422)
+                .header("x-request-id", "redirect-refused")
+                .json_body(json!({"message": ARGUMENT, "details": [
+                    {"issue": "IDEMPOTENCY_KEY_MISMATCH", "description": CAPTURE}
+                ]}));
+        });
+        let output = f.named(&args(endpoint));
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        let diagnostics = text(&output.stderr);
+        assert_metadata(diagnostics, "422", "redirect-refused");
+        assert!(diagnostics.contains("IDEMPOTENCY_KEY_MISMATCH"));
+        assert!(!f.config.path().join("godaddy-cli").exists());
+        reject.assert();
+        reject.delete();
+        redirect.assert_calls(2);
+    }
+}
+
+#[test]
 fn a_same_url_redirect_from_submit_uses_the_list_response_contract() {
     for base_path in ["/v1/hosting", "/proxy"] {
         let f = Fixture::with_base_paths("", base_path);

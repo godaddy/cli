@@ -4,10 +4,7 @@
 //! `--dry-run` gating, response-body parsing, GraphQL error extraction, and
 //! OAuth scope merging.
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::{Arc, Mutex};
 
 use cli_engine::CommandResult;
 use serde::Deserialize as _;
@@ -133,31 +130,41 @@ pub(super) async fn send_and_report(
     catalog_execution_route: Option<hosting_client::execution_transport::Route>,
     output_format: &str,
 ) -> Result<CommandResult, cli_engine::CliCoreError> {
+    use cli_engine::transport::{debug_log_reqwest_request, default_transport_logger};
     use hosting_client::execution_transport as execution;
     use reqwest::{Method, StatusCode, redirect::Policy};
 
+    use super::execution::request_execution_route;
+
     let parsed_url = reqwest::Url::parse(url)
         .map_err(|_| crate::error::GddyError::validation("Invalid API request URL."))?;
-    let protected = execution::route(&parsed_method, parsed_url.path())
-        .or(catalog_execution_route)
-        .or_else(|| execution::route(&Method::GET, parsed_url.path()));
-    // Reqwest's final response exposes the URL, but a redirect can change
-    // the verb without changing the URL. Track those method changes while
-    // keeping reqwest's default redirect limit and credential policy.
-    let redirected_to_get = Arc::new(AtomicBool::new(false));
+    let protected =
+        request_execution_route(&parsed_method, parsed_url.path()).or(catalog_execution_route);
+    // Track the effective method and any execution route in the redirect
+    // chain while leaving the redirect limit and credential policy to reqwest.
+    let redirects = Arc::new(Mutex::new(RedirectState::default()));
     let client = crate::http::api_client_builder()
         .redirect(Policy::custom({
-            let redirected_to_get = redirected_to_get.clone();
+            let redirects = redirects.clone();
             let method = parsed_method.clone();
             let default = Policy::default();
             move |attempt| {
+                let mut state = redirects.lock().expect("redirect state lock");
                 if attempt.status() == StatusCode::SEE_OTHER && method != Method::HEAD
                     || matches!(
                         attempt.status(),
                         StatusCode::MOVED_PERMANENTLY | StatusCode::FOUND
                     ) && method == Method::POST
                 {
-                    redirected_to_get.store(true, Ordering::Relaxed);
+                    state.became_get = true;
+                }
+                let current_method = if state.became_get {
+                    &Method::GET
+                } else {
+                    &method
+                };
+                if let Some(route) = request_execution_route(current_method, attempt.url().path()) {
+                    state.execution_route = Some(route);
                 }
                 default.redirect(attempt)
             }
@@ -185,19 +192,45 @@ pub(super) async fn send_and_report(
         .build()
         .map_err(|e| crate::error::GddyError::validation(e.to_string()))?;
     let sent_header = request.headers().get(execution::REQUEST_ID).cloned();
-    if let Some(route) = protected {
-        cli_engine::transport::debug_log_reqwest_request(&execution::trace_request(
-            &request,
-            route.template(),
-        ));
+    let deferred_trace = if let Some(route) = protected {
+        debug_log_reqwest_request(&execution::trace_request(&request, route.template()));
+        None
+    } else if default_transport_logger().enabled() {
+        // Delay logging until redirects are known. A 307 or 308 can forward
+        // this request's body and headers into an execution route.
+        request.try_clone()
     } else {
-        cli_engine::transport::debug_log_reqwest_request(&request);
+        None
+    };
+
+    let response = client.execute(request).await;
+    let state = *redirects.lock().expect("redirect state lock");
+    let final_method = if state.became_get {
+        &Method::GET
+    } else {
+        &parsed_method
+    };
+    let final_url = match &response {
+        Ok(response) => Some(response.url()),
+        Err(error) => error.url(),
+    };
+    let fallback_route = match state.execution_route.or(protected) {
+        Some(execution::Route::Submit) if state.became_get => Some(execution::Route::List),
+        route => route,
+    };
+    let protected_response = final_url
+        .and_then(|url| request_execution_route(final_method, url.path()))
+        .or(fallback_route);
+    if let Some(request) = deferred_trace {
+        if let Some(route) = protected_response {
+            debug_log_reqwest_request(&execution::trace_request(&request, route.template()));
+        } else {
+            debug_log_reqwest_request(&request);
+        }
     }
-    let resp = client.execute(request).await.map_err(|e| {
-        if protected.is_some()
-            || e.url()
-                .is_some_and(|url| execution::route(&Method::GET, url.path()).is_some())
-        {
+
+    let resp = response.map_err(|e| {
+        if protected_response.is_some() {
             safe_execution_error(
                 None,
                 &reqwest::header::HeaderMap::new(),
@@ -211,23 +244,6 @@ pub(super) async fn send_and_report(
     })?;
 
     let status_code = resp.status();
-    // Redact an execution response even if the original request was for a
-    // different path or the catalog's base URL has a custom service path.
-    let final_path = resp.url().path();
-    let became_get = redirected_to_get.load(Ordering::Relaxed);
-    let final_method = if became_get {
-        &Method::GET
-    } else {
-        &parsed_method
-    };
-    let initial_route = if became_get && matches!(protected, Some(execution::Route::Submit)) {
-        Some(execution::Route::List)
-    } else {
-        protected
-    };
-    let protected_response = execution::route(final_method, final_path)
-        .or_else(|| execution::route(&Method::GET, final_path))
-        .or(initial_route);
     let status_text = status_code.canonical_reason().unwrap_or("").to_owned();
     let response_headers_raw = resp.headers().clone();
     if protected_response.is_some() {
@@ -372,6 +388,12 @@ pub(super) async fn send_and_report(
     }
 
     Ok(CommandResult::new(result))
+}
+
+#[derive(Clone, Copy, Default)]
+struct RedirectState {
+    became_get: bool,
+    execution_route: Option<hosting_client::execution_transport::Route>,
 }
 
 fn valid_execution_response(

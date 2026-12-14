@@ -39,20 +39,7 @@ pub(crate) fn protect_argument_metadata(
     let arg = |name| args.get(name).and_then(serde_json::Value::as_str);
     let is_generic = command == "api:call"
         && arg("endpoint").is_some_and(|endpoint| {
-            let params = args
-                .get("param")
-                .and_then(serde_json::Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(serde_json::Value::as_str)
-                .map(str::to_owned)
-                .collect::<Vec<_>>();
-            crate::api::should_redact_call_arguments(
-                endpoint,
-                arg("method").unwrap_or("GET"),
-                &params,
-                &middleware.env,
-            )
+            crate::api::should_redact_call_arguments(endpoint, arg("method").unwrap_or("GET"), args)
         });
     if is_named || is_generic {
         middleware.verbose = if verbose == "all" {
