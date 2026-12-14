@@ -275,26 +275,19 @@ impl Invocation<'_> {
         } else {
             "--resume <resume>"
         };
-        let env = &self.ctx.middleware.env;
-        let env_param = if env
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-        {
-            required_value(env)
+        let active = crate::environments::instance().effective_active(None, self.ctx.config());
+        let description = if self.ctx.middleware.env == active {
+            "Continue this WordPress run and get its output"
         } else {
-            cli_engine::NextActionParam::required()
+            "Select the original CLI environment before continuing this WordPress run"
         };
         next_action(
             format!(
-                "hosting {} {} --app-id <app-id> {resume_arg} --env=<env>",
+                "hosting {} {} --app-id <app-id> {resume_arg}",
                 self.action.group, self.action.name
             ),
-            format!(
-                "Continue this WordPress run in the {} environment",
-                env.escape_debug()
-            ),
+            description,
         )
-        .with_param("env", env_param)
         .with_param("app-id", required_value(self.app))
         .with_param("resume", required_value(id))
     }

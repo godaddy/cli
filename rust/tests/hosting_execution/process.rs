@@ -235,6 +235,11 @@ fn failed_streams_keep_the_verdict_and_the_other_stream() {
 #[test]
 fn no_wait_returns_a_run_that_a_read_only_credential_can_resume() {
     let f = Fixture::new();
+    fs::write(
+        f.config.path().join("gddy/config.toml"),
+        "[environment]\nactive = \"mock\"\n",
+    )
+    .expect("select the mock environment");
     let runner = f.runners("plugin.list");
     let submit = f.submit("plugin.list", &["plugin", "list"], "PENDING", false);
     let detail = f.server.mock(|when, then| {
@@ -257,11 +262,18 @@ fn no_wait_returns_a_run_that_a_read_only_credential_can_resume() {
     assert_eq!(acceptance["data"]["executionId"], ID);
     assert_eq!(acceptance["data"]["status"], "PENDING");
     assert!(text(&out.stdout).contains("--resume"));
-    assert!(text(&out.stdout).contains("in the mock environment"));
     detail.assert_calls(0);
     f.scopes(&[READ]);
     let action = &acceptance["next_actions"][0];
-    assert_eq!(action["params"]["env"]["value"], "mock");
+    assert!(action["params"].get("env").is_none());
+    assert_eq!(
+        action["command"],
+        "gddy hosting plugin list --app-id <app-id> --resume <resume>"
+    );
+    assert_eq!(
+        action["description"],
+        "Continue this WordPress run and get its output"
+    );
     let mut command = action["command"]
         .as_str()
         .expect("resume command")
@@ -277,7 +289,7 @@ fn no_wait_returns_a_run_that_a_read_only_credential_can_resume() {
         .args(command.split_ascii_whitespace().skip(1))
         .args(["--output", "json"])
         .output()
-        .expect("run printed command with only the environment it specifies");
+        .expect("run printed command in the selected environment");
     let resumed = result(&out, 0);
     assert_eq!(resumed["data"]["execution"]["executionId"], ID);
     assert!(resumed["data"]["stdout"].is_null());
@@ -286,6 +298,42 @@ fn no_wait_returns_a_run_that_a_read_only_credential_can_resume() {
     for mock in [runner, submit, detail] {
         mock.assert();
     }
+}
+
+#[test]
+fn resume_action_prompts_for_the_original_environment_after_a_one_off_selection() {
+    let f = Fixture::new();
+    fs::write(
+        f.config.path().join("gddy/config.toml"),
+        "[environment]\nactive = \"prod\"\n",
+    )
+    .expect("select a different environment in config");
+    let runner = f.runners("plugin.list");
+    let submit = f.submit("plugin.list", &["plugin", "list"], "PENDING", false);
+    let output = f.named(&[
+        "hosting",
+        "plugin",
+        "list",
+        "--app-id",
+        APP,
+        "--no-wait",
+        "--output",
+        "json",
+    ]);
+    let document = result(&output, 0);
+    let action = &document["next_actions"][0];
+    let guidance = "Select the original CLI environment before continuing this WordPress run";
+    assert_eq!(action["description"], guidance);
+    assert_eq!(
+        action["command"],
+        "gddy hosting plugin list --app-id <app-id> --resume <resume>"
+    );
+    assert!(action["params"].get("env").is_none());
+    let diagnostic = text(&output.stderr);
+    assert!(diagnostic.contains(guidance));
+    assert!(!diagnostic.contains("--env"));
+    runner.assert();
+    submit.assert();
 }
 
 #[test]
