@@ -1,0 +1,309 @@
+use std::{process::Child, time::Instant};
+
+use super::*;
+
+const LIST: &[&str] = &[
+    "hosting", "plugin", "list", "--app-id", APP, "--output", "json",
+];
+
+struct Running(Option<Child>);
+
+impl Running {
+    fn spawn(mut command: Command) -> Self {
+        Self(Some(command.spawn().expect("start gddy")))
+    }
+
+    fn child(&mut self) -> &mut Child {
+        self.0.as_mut().expect("running subprocess")
+    }
+
+    fn output(mut self) -> Output {
+        self.0
+            .take()
+            .expect("running subprocess")
+            .wait_with_output()
+            .expect("reap gddy")
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+fn until(mut condition: impl FnMut() -> bool) {
+    let timeout = Instant::now() + Duration::from_secs(8);
+    while !condition() {
+        assert!(
+            Instant::now() < timeout,
+            "timed out waiting for mock subprocess"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn record(f: &Fixture) -> Value {
+    let saved = fs::read_to_string(f.journal()).expect("read saved recovery data");
+    let journal: Value = serde_json::from_str(&saved).expect("valid recovery journal");
+    journal["records"]
+        .as_object()
+        .expect("record map")
+        .values()
+        .next()
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
+#[test]
+fn restart_recovers_after_acceptance_response_is_lost() {
+    let f = Fixture::new();
+    let runners = f.runners("plugin.list");
+    let journal = f.journal();
+    let mut accepted = f.server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("{APPS}/executions"))
+            .header_exists("idempotency-key")
+            .json_body(
+                json!({"runner":"WP_CLI","action":"plugin.list","command":["plugin","list"]}),
+            )
+            .is_true(move |_| journal.is_file());
+        then.status(202)
+            .delay(Duration::from_secs(5))
+            .json_body(execution("plugin.list", "COMPLETED", false));
+    });
+    let mut first = Running::spawn(f.cli(LIST));
+    until(|| accepted.calls() == 1);
+    let saved = record(&f);
+    let key = saved["key"].as_str().expect("key persisted before POST");
+    assert!(uuid::Uuid::parse_str(key).is_ok());
+    assert!(saved["accepted_id"].is_null());
+    first
+        .child()
+        .kill()
+        .expect("terminate before receiving 202");
+    assert!(!first.output().status.success());
+    accepted.assert();
+    accepted.delete();
+    // The mock replays the already-started workflow only with the saved key.
+    let replay = f.server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("{APPS}/executions"))
+            .header("idempotency-key", key)
+            .json_body(
+                json!({"runner":"WP_CLI","action":"plugin.list","command":["plugin","list"]}),
+            );
+        then.status(202)
+            .json_body(execution("plugin.list", "COMPLETED", true));
+    });
+    let stdout = f.output("STDOUT", CAPTURE);
+    let stderr = f.output("STDERR", "");
+    let out = f.named(LIST);
+    let result = result(&out, 0);
+    assert_eq!(result["data"]["execution"]["executionId"], ID);
+    assert_eq!(result["data"]["stdout"], CAPTURE);
+    assert_eq!(record(&f)["accepted_id"], ID);
+    for mock in [runners, replay, stdout, stderr] {
+        mock.assert();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn process_stopped_after_saving_acceptance_resumes_with_get_and_read_scope() {
+    use std::{
+        io::{ErrorKind, Write},
+        os::{fd::OwnedFd, unix::net::UnixStream},
+    };
+
+    let f = Fixture::new();
+    let runners = f.runners("plugin.list");
+    let submit = f.submit("plugin.list", &["plugin", "list"], "PENDING", false);
+    let (reader, mut writer) = UnixStream::pair().expect("stderr socket");
+    writer.set_nonblocking(true).expect("nonblocking writer");
+    // Fill stderr and leave it undrained. The first acceptance diagnostic
+    // blocks in write(), after the acceptance ID has been saved.
+    while writer.write(&[b'x'; 8192]).is_ok() {}
+    let error = std::iter::from_fn(|| Some(writer.write(b"x")))
+        .find_map(Result::err)
+        .expect("stderr socket is full");
+    assert_eq!(error.kind(), ErrorKind::WouldBlock);
+    writer
+        .set_nonblocking(false)
+        .expect("blocking stderr writer");
+    let fd: OwnedFd = writer.into();
+    let mut cmd = f.cli(LIST);
+    cmd.stderr(Stdio::from(fd));
+    let mut first = Running::spawn(cmd);
+    until(|| f.journal().is_file() && record(&f)["accepted_id"] == ID);
+    assert!(record(&f)["reported_at"].is_null());
+    first.child().kill().expect("interrupt before reporting");
+    assert!(!first.output().status.success());
+    drop(reader);
+
+    f.scopes(&[READ]);
+    let detail = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{ID}"));
+        then.status(200)
+            .json_body(execution("plugin.list", "COMPLETED", true));
+    });
+    let stdout = f.output("STDOUT", CAPTURE);
+    let stderr = f.output("STDERR", "");
+    let out = f.named(LIST);
+    assert_eq!(result(&out, 0)["data"]["stdout"], CAPTURE);
+    for mock in [runners, submit, detail, stdout, stderr] {
+        mock.assert();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn ctrl_c_during_polling_leaves_the_accepted_id_and_resume_command() {
+    let f = Fixture::new();
+    let runners = f.runners("plugin.list");
+    let submit = f.submit("plugin.list", &["plugin", "list"], "PENDING", false);
+    let poll = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{ID}"));
+        then.status(200)
+            .delay(Duration::from_secs(5))
+            .json_body(execution("plugin.list", "PENDING", false));
+    });
+    let mut process = Running::spawn(f.cli(LIST));
+    until(|| poll.calls() == 1);
+    assert_eq!(record(&f)["accepted_id"], ID);
+    let kill = Command::new("/bin/kill")
+        .args(["-s", "INT", &process.child().id().to_string()])
+        .status()
+        .expect("signal gddy");
+    assert!(kill.success());
+    let out = process.output();
+    assert_eq!(out.status.code(), Some(130), "{}", text(&out.stderr));
+    assert!(text(&out.stderr).contains(&format!("--app-id {APP} --resume {ID}")));
+    assert!(out.stdout.is_empty());
+    for mock in [runners, submit, poll] {
+        mock.assert();
+    }
+}
+
+#[test]
+fn ambiguous_failure_lease_and_policy_refusal_reuse_and_preserve_the_key() {
+    let f = Fixture::new();
+    let runner = f.runners("plugin.list");
+    let mut fail = f.server.mock(|when, then| {
+        when.method(POST).path(format!("{APPS}/executions"));
+        then.status(500).header("retry-after", "1").body(CAPTURE);
+    });
+    let process = Running::spawn(f.cli(LIST));
+    until(|| fail.calls() == 1);
+    let saved = record(&f);
+    let key = saved["key"].as_str().expect("pending key");
+    let mut lease = f.server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("{APPS}/executions"))
+            .header("idempotency-key", key);
+        then.status(409)
+            .header("retry-after", "1")
+            .json_body(json!({"details": [{"issue": "IDEMPOTENCY_IN_PROGRESS"}]}));
+    });
+    fail.delete();
+    until(|| lease.calls() == 1);
+    let policy = f.server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("{APPS}/executions"))
+            .header("idempotency-key", key);
+        then.status(403)
+            .header("x-request-id", "pending-policy")
+            .json_body(json!({"details": [{"issue": "POLICY_REJECTED"}]}));
+    });
+    lease.delete();
+    let out = process.output();
+    assert_eq!(out.status.code(), Some(11), "{}", text(&out.stderr));
+    assert!(text(&out.stderr).contains("An earlier attempt might have run"));
+    assert_eq!(record(&f)["key"], key);
+    assert!(record(&f)["accepted_id"].is_null());
+    runner.assert();
+    policy.assert();
+}
+
+#[test]
+fn concurrency_refusal_is_not_retried_and_expired_pending_or_corrupt_data_blocks_post() {
+    let f = Fixture::new();
+    let runner = f.runners("plugin.list");
+    let mut refused = f.server.mock(|when, then| {
+        when.method(POST).path(format!("{APPS}/executions"));
+        then.status(409)
+            .header("x-request-id", "concurrency")
+            .json_body(json!({"details": [{"issue": "EXECUTION_CONCURRENCY_LIMIT"}]}));
+    });
+    let out = f.named(LIST);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(text(&out.stderr).contains("EXECUTION_CONCURRENCY_LIMIT"));
+    refused.assert();
+    assert!(record(&f).is_null());
+    refused.delete();
+
+    let mismatch = f.server.mock(|when, then| {
+        when.method(POST).path(format!("{APPS}/executions"));
+        then.status(422)
+            .json_body(json!({"details": [{"issue": "IDEMPOTENCY_KEY_MISMATCH"}]}));
+    });
+    let out = f.named(LIST);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(text(&out.stderr).contains("IDEMPOTENCY_KEY_MISMATCH"));
+    let mut file: Value =
+        serde_json::from_str(&fs::read_to_string(f.journal()).expect("journal")).expect("json");
+    let pending = file["records"]
+        .as_object_mut()
+        .expect("records")
+        .values_mut()
+        .next()
+        .expect("kept mismatch key");
+    pending["first_attempt"] = json!(chrono::Utc::now() - chrono::TimeDelta::hours(24));
+    fs::write(f.journal(), file.to_string()).expect("expire first attempt");
+    let out = f.named(LIST);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(text(&out.stderr).contains("retry window has closed"));
+    mismatch.assert();
+    fs::write(f.journal(), "{").expect("corrupt storage");
+    let out = f.named(LIST);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(text(&out.stderr).contains("recovery data is invalid"));
+    mismatch.assert();
+    runner.assert_calls(2);
+}
+
+#[test]
+fn waiting_honors_202_retry_after_and_bodyless_rate_limit_reset() {
+    let f = Fixture::new();
+    let submit_time = Instant::now();
+    let runner = f.runners("plugin.list");
+    let submit = f.server.mock(|when, then| {
+        when.method(POST).path(format!("{APPS}/executions"));
+        then.status(202)
+            .header("retry-after", "1")
+            .json_body(execution("plugin.list", "PENDING", false));
+    });
+    let mut limited = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{ID}"));
+        then.status(429).header("ratelimit-reset", "1");
+    });
+    let process = Running::spawn(f.cli(LIST));
+    until(|| limited.calls() == 1);
+    assert!(submit_time.elapsed() >= Duration::from_millis(950));
+    let reset = Instant::now();
+    let poll = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{ID}"));
+        then.status(200)
+            .json_body(execution("plugin.list", "COMPLETED", false));
+    });
+    limited.delete();
+    let out = process.output();
+    assert!(reset.elapsed() >= Duration::from_millis(900));
+    assert_eq!(result(&out, 0)["data"]["execution"]["status"], "COMPLETED");
+    for mock in [runner, submit, poll] {
+        mock.assert();
+    }
+}

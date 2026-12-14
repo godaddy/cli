@@ -46,7 +46,7 @@ Going live needs a plan with a free published-site slot. If publishing fails bec
 | Error | Meaning | Next step |
 |---|---|---|
 | Plan has no free slot | The plan allows no more live sites | Upgrade the plan in Airo App Builder, or `hosting app unpublish` another site |
-| Subscription not active | The Airo App Builder subscription is inactive; taking a site offline still works | Reactivate the subscription, then publish again |
+| Subscription not active | The Airo App Builder subscription is inactive. You can still take a site offline | Reactivate the subscription, then publish again |
 | Change still running | A publish or unpublish for this site hasn't finished, or another change on this subscription is still in progress. Retry shortly | Check the operation status with `hosting operation get --operation-id <operation-id>`, then retry after it's completed |
 | Service unavailable | The service couldn't check the plan limit | Wait a moment and run the command again |
 
@@ -83,7 +83,37 @@ The response lists the site's WordPress and PHP versions.
 
 ## What the CLI doesn't do for WordPress sites
 
-`hosting app list`, `get`, `status`, `update`, `delete`, `publish`, `unpublish` and `hosting runtime get` are the commands that work. Deployments, restarts, source imports, secrets, logs, custom domains and plan attachment aren't part of the WordPress product at all. The platform chooses the subscription for you when it creates the site. WordPress content and settings are never managed from the CLI.
+Deployments, restarts, source imports, secrets, logs, custom domains and plan attachment aren't part of the WordPress product at all. The platform chooses the subscription for you when it creates the site. Edit pages, posts, and site settings in WordPress admin.
+
+## Run commands on the live site
+
+You can list, update, activate, and deactivate plugins, list themes, check the WordPress version, and flush the cache. Use the site ID from `gddy hosting app list --app-type MHWP`. These experimental commands run on the live site and wait for a result by default.
+
+1. List plugins on the site.
+
+   ```sh
+   gddy hosting plugin list --app-id MHWP-a1b2c3d4e5
+   ```
+
+2. Preview the target and command for an update.
+
+   ```sh
+   gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --plugin akismet --dry-run
+   ```
+
+3. Start the update and get its run ID.
+
+   ```sh
+   gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --plugin akismet --no-wait
+   ```
+
+4. Use the original command and the returned ID to wait for the result.
+
+   ```sh
+   gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --resume <run-id>
+   ```
+
+Use `--wait-timeout 180` to wait up to three minutes. If the wait ends early, keep the run ID and use the suggested resume command.
 
 ## Related
 

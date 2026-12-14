@@ -1,0 +1,233 @@
+use super::*;
+
+fn assert_metadata(trace: &str, status: &str, id: &str) {
+    assert!(trace.contains(status) && trace.contains(id), "{trace}");
+    for marker in [ARGUMENT, CAPTURE] {
+        assert!(
+            !trace.contains(marker),
+            "transport or error leaked {marker:?}"
+        );
+    }
+}
+
+#[test]
+fn named_trace_is_metadata_only_for_success_and_large_output() {
+    let f = Fixture::new();
+    let runner = f.runners("plugin.update");
+    let submit = f.submit(
+        "plugin.update",
+        &["plugin", "update", ARGUMENT],
+        "COMPLETED",
+        true,
+    );
+    let captured = format!("{CAPTURE}\n{}", "x".repeat(160_000));
+    let stdout = f.output("STDOUT", &captured);
+    let stderr = f.output("STDERR", "");
+    let out = f.named(&[
+        "hosting",
+        "plugin",
+        "update",
+        "--app-id",
+        APP,
+        "--plugin",
+        ARGUMENT,
+        "--output",
+        "json",
+        "--debug",
+        "transport",
+    ]);
+    let document = result(&out, 0);
+    assert_eq!(document["data"]["stdout"], captured);
+    let trace = text(&out.stderr);
+    for (status, id) in [
+        ("200", "runner-req"),
+        ("202", "submit-req"),
+        ("200", "output-STDOUT"),
+        ("200", "output-STDERR"),
+    ] {
+        assert_metadata(trace, status, id);
+    }
+    assert!(
+        !f.config.path().join("godaddy-cli").exists(),
+        "output reached the spill path"
+    );
+    let journal = fs::read_to_string(f.journal()).expect("recovery file");
+    assert!(!journal.contains(ARGUMENT) && !journal.contains(CAPTURE));
+    for mock in [runner, submit, stdout, stderr] {
+        mock.assert();
+    }
+}
+
+#[test]
+fn named_trace_and_diagnostics_redact_submit_refusal_and_malformed_output() {
+    let f = Fixture::new();
+    let runner = f.runners("plugin.update");
+    let mut rejected = f.server.mock(|when, then| {
+        when.method(POST).path(format!("{APPS}/executions"));
+        then.status(403)
+            .header("x-request-id", "policy-req")
+            .header("x-echo", ARGUMENT)
+            .json_body(json!({"message": format!("{ARGUMENT} {CAPTURE}"),
+                "details": [{"issue": "POLICY_REJECTED", "description": CAPTURE}]}));
+    });
+    let args = [
+        "hosting",
+        "plugin",
+        "update",
+        "--app-id",
+        APP,
+        "--plugin",
+        ARGUMENT,
+        "--output",
+        "json",
+        "--debug",
+        "transport",
+    ];
+    let out = f.named(&args);
+    assert_eq!(out.status.code(), Some(11), "{}", text(&out.stderr));
+    assert!(out.stdout.is_empty());
+    let trace = text(&out.stderr);
+    assert_metadata(trace, "403", "policy-req");
+    assert!(trace.contains("POLICY_REJECTED"));
+    rejected.assert();
+    rejected.delete();
+
+    let submit = f.submit(
+        "plugin.update",
+        &["plugin", "update", ARGUMENT],
+        "FAILED",
+        true,
+    );
+    let stdout = f.server.mock(|when, then| {
+        when.method(GET)
+            .path(format!("{APPS}/executions/{ID}/output"))
+            .query_param("stream", "STDOUT");
+        then.status(200)
+            .header("x-request-id", "malformed-stdout")
+            .body(format!("not json {ARGUMENT} {CAPTURE}"));
+    });
+    let stderr = f.output("STDERR", "valid stderr");
+    let out = f.named(&args);
+    let document = result(&out, 10);
+    assert_eq!(document["data"]["execution"]["exitCode"], 7);
+    assert!(document["data"]["stdout"].is_null());
+    assert_eq!(document["data"]["stderr"], "valid stderr");
+    assert_metadata(text(&out.stderr), "200", "malformed-stdout");
+    let rendered = text(&out.stdout);
+    assert_metadata(rendered, "200", "malformed-stdout");
+    assert!(rendered.contains("Could not read STDOUT") && rendered.contains("--resume"));
+    runner.assert_calls(2);
+    for mock in [submit, stdout, stderr] {
+        mock.assert();
+    }
+}
+
+#[test]
+fn generic_trace_redacts_bodies_for_operation_ids_and_literal_paths() {
+    for selector in ["operation id", "full path", "catalog path"] {
+        let operation_id = selector == "operation id";
+        let f = Fixture::new();
+        let body = json!({"runner":"WP_CLI","action":"plugin.update","command":["plugin","update",ARGUMENT]});
+        let body = body.to_string();
+        let literal_submit = format!("{APPS}/executions");
+        let literal_output = format!("{APPS}/executions/{ID}/output");
+        let post_selector = match selector {
+            "operation id" => "createExecution",
+            "catalog path" => literal_submit
+                .strip_prefix("/v1/hosting")
+                .expect("relative route"),
+            _ => &literal_submit,
+        };
+        let get_selector = match selector {
+            "operation id" => "getExecutionOutput",
+            "catalog path" => literal_output
+                .strip_prefix("/v1/hosting")
+                .expect("relative route"),
+            _ => &literal_output,
+        };
+        let app_param = format!("appId={APP}");
+        let exec_param = format!("executionId={ID}");
+        let mut post = vec![
+            "api",
+            "call",
+            post_selector,
+            "--method",
+            "POST",
+            "--body",
+            &body,
+            "--output",
+            "json",
+            "--debug",
+            "transport",
+        ];
+        let mut get = vec![
+            "api",
+            "call",
+            get_selector,
+            "--output",
+            "json",
+            "--debug",
+            "transport",
+        ];
+        if operation_id {
+            post.extend(["--param", &app_param]);
+            get.extend(["--param", &app_param, "--param", &exec_param]);
+        }
+
+        let mut submit = f.server.mock(|when, then| {
+            when.method(POST)
+                .path(&literal_submit)
+                .json_body(serde_json::from_str::<Value>(&body).expect("request fixture"));
+            then.status(202)
+                .header("x-request-id", "generic-post-req")
+                .json_body(execution("plugin.update", "COMPLETED", true));
+        });
+        let captured = format!("{CAPTURE}\n{}", "x".repeat(160_000));
+        let mut output = f.server.mock(|when, then| {
+            when.method(GET).path(&literal_output);
+            then.status(200)
+                .header("x-request-id", "generic-output-req")
+                .json_body(json!({"content": captured}));
+        });
+        let out = f.named(&post);
+        assert_eq!(result(&out, 0)["data"]["data"]["executionId"], ID);
+        assert_metadata(text(&out.stderr), "202", "generic-post-req");
+        let out = f.named(&get);
+        assert_eq!(result(&out, 0)["data"]["data"]["content"], captured);
+        assert_metadata(text(&out.stderr), "200", "generic-output-req");
+        submit.assert();
+        output.assert();
+        submit.delete();
+        output.delete();
+
+        let rejected = f.server.mock(|when, then| {
+            when.method(POST)
+                .path(&literal_submit)
+                .json_body(serde_json::from_str::<Value>(&body).expect("request fixture"));
+            then.status(422)
+                .header("x-request-id", "generic-refusal")
+                .json_body(json!({"message": ARGUMENT, "details": [
+                    {"issue": "IDEMPOTENCY_KEY_MISMATCH", "description": CAPTURE}
+                ]}));
+        });
+        let malformed = f.server.mock(|when, then| {
+            when.method(GET).path(&literal_output);
+            then.status(200)
+                .header("x-request-id", "generic-malformed")
+                .body(format!("{{malformed {ARGUMENT} {CAPTURE}"));
+        });
+        let refused = f.named(&post);
+        assert_eq!(refused.status.code(), Some(1));
+        assert!(refused.stdout.is_empty());
+        let trace = text(&refused.stderr);
+        assert_metadata(trace, "422", "generic-refusal");
+        assert!(trace.contains("IDEMPOTENCY_KEY_MISMATCH"));
+        let bad = f.named(&get);
+        assert_eq!(bad.status.code(), Some(1));
+        assert!(bad.stdout.is_empty());
+        assert_metadata(text(&bad.stderr), "200", "generic-malformed");
+        rejected.assert();
+        malformed.assert();
+        assert!(!f.config.path().join("godaddy-cli").exists());
+    }
+}

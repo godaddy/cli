@@ -1,0 +1,479 @@
+use std::time::Duration;
+
+use chrono::Utc;
+use cli_engine::{CommandContext, CommandResult, NextAction};
+use hosting_client::types::Execution;
+use reqwest::StatusCode;
+use serde_json::json;
+use tokio::time::{Instant, sleep, timeout_at};
+
+use crate::{
+    error::GddyError,
+    next_action::{next_action, required_value},
+    pat,
+    scopes::{HOSTING_EXECUTION_EXECUTE, HOSTING_EXECUTION_READ},
+};
+
+use super::{
+    Action, RUNNER,
+    client::{ExecutionClient, Reply},
+    errors::ExecutionError,
+    output,
+    recovery::{self, Account, Request, Store},
+    valid_id,
+};
+
+const SUBMIT_BUDGET: Duration = Duration::from_secs(135);
+const INITIAL_BACKOFF: Duration = Duration::from_millis(500);
+const MAX_BACKOFF: Duration = Duration::from_secs(5);
+
+pub(super) struct Invocation<'a> {
+    pub(super) ctx: &'a CommandContext,
+    pub(super) action: Action,
+    pub(super) app: &'a str,
+    pub(super) wait: Duration,
+}
+
+impl Invocation<'_> {
+    async fn read_client(&self) -> cli_engine::Result<ExecutionClient> {
+        let credential = self
+            .ctx
+            .credential_with_scopes(&[HOSTING_EXECUTION_READ.to_owned()])
+            .await?;
+        ExecutionClient::new(self.ctx, credential)
+    }
+
+    pub(super) async fn run(
+        self,
+        body: Execution,
+        bytes: &[u8],
+        no_wait: bool,
+    ) -> cli_engine::Result<CommandResult> {
+        let started_at = Utc::now();
+        let read = self.read_client().await?;
+        if self.ctx.dry_run() {
+            self.check_availability(&read).await?;
+            return Ok(CommandResult::new(json!({
+                "appId": self.app, "site": "live", "runner": RUNNER,
+                "action": self.action.key, "command": body.command,
+            }))
+            .with_dry_run());
+        }
+
+        let account = Account::resolve(&read.credential, &read.env)?;
+        let request = Request {
+            env: &read.env,
+            app: self.app,
+            body: bytes,
+            account,
+        };
+        let store = Store::open(started_at)?;
+        let previous = store.lookup(&request, Utc::now())?;
+        if let Some(record) = previous.as_ref()
+            && let Some(id) = record.accepted_id.as_deref()
+        {
+            let resume = self.resume_action(id);
+            announce(id, &resume)?;
+            store.reported(&request, record.key)?;
+            if no_wait {
+                return Ok(accepted_result(id, None, resume));
+            }
+            return self
+                .wait_for_run(&read, id, None, Duration::ZERO, false)
+                .await;
+        }
+        if previous.is_none() {
+            self.check_availability(&read).await?;
+        }
+
+        if read.credential.provider == pat::PROVIDER {
+            return Err(
+                GddyError::auth("Sign in with OAuth to run this WordPress command.")
+                    .with_fix("Disable the personal access token for this session, then run gddy auth login.")
+                    .into(),
+            );
+        }
+        let credential = self
+            .ctx
+            .credential_with_scopes(&[HOSTING_EXECUTION_EXECUTE.to_owned()])
+            .await?;
+        let execute = ExecutionClient::new(self.ctx, credential)?;
+        if execute.env.name != read.env.name
+            || execute.env.api_url != read.env.api_url
+            || Account::resolve(&execute.credential, &execute.env)? != request.account
+        {
+            return Err(recovery::account_changed().into());
+        }
+        let (id, key, reply) = self.submit(&execute, &store, &request, &body).await?;
+        let resume = self.resume_action(&id);
+        announce(&id, &resume)?;
+        store.reported(&request, key)?;
+        if no_wait {
+            return Ok(accepted_result(
+                &id,
+                reply.as_ref().map(|r| &r.data),
+                resume,
+            ));
+        }
+        let delay = reply
+            .as_ref()
+            .and_then(Reply::retry_after)
+            .unwrap_or(INITIAL_BACKOFF);
+        self.wait_for_run(&read, &id, reply.map(|r| r.data), delay, false)
+            .await
+    }
+
+    pub(super) async fn resume(self, id: &str) -> cli_engine::Result<CommandResult> {
+        let read = self.read_client().await?;
+        self.wait_for_run(&read, id, None, Duration::ZERO, true)
+            .await
+    }
+
+    async fn check_availability(&self, client: &ExecutionClient) -> cli_engine::Result<()> {
+        let runners = client.runners(self.app).await.map_err(|error| {
+            if error.has_issue("EXECUTIONS_NOT_ENABLED") {
+                unavailable().with_fix(format!(
+                    "Check availability for this site. {}",
+                    error.summary()
+                ))
+            } else {
+                error.cli("hosting")
+            }
+        })?;
+        let supported = runners.data.items.iter().flatten().any(|runner| {
+            runner.runner.as_ref().is_some_and(|r| r.0 == RUNNER)
+                && runner.accepts_command == Some(true)
+                && runner
+                    .actions
+                    .iter()
+                    .flatten()
+                    .any(|action| action.key.as_deref() == Some(self.action.key))
+        });
+        if !supported {
+            return Err(unavailable().into());
+        }
+        Ok(())
+    }
+
+    async fn submit(
+        &self,
+        execute: &ExecutionClient,
+        store: &Store,
+        request: &Request<'_>,
+        body: &Execution,
+    ) -> cli_engine::Result<(String, uuid::Uuid, Option<Reply<Execution>>)> {
+        let deadline = Instant::now() + SUBMIT_BUDGET;
+        let mut backoff = INITIAL_BACKOFF;
+        loop {
+            let record = store.claim(request, Utc::now())?;
+            let key = record.key;
+            if let Some(id) = record.accepted_id {
+                return Ok((id, key, None));
+            }
+            if !record.can_send(Utc::now()) {
+                return Err(recovery::expired().into());
+            }
+            let reply = timeout_at(deadline, execute.submit(self.app, body, &key.to_string()))
+                .await
+                .map_err(|_| unknown_submit("The request timed out."))?;
+            let error = match reply {
+                Ok(reply) => {
+                    if let Some(id) = reply.data.execution_id.as_deref().filter(|id| valid_id(id))
+                        && self.acceptance_matches(&reply.data)
+                    {
+                        if let Err(error) = store.accepted(request, key, id) {
+                            announce(id, &self.resume_action(id))?;
+                            return Err(error.into());
+                        }
+                        return Ok((id.to_owned(), key, Some(reply)));
+                    }
+                    reply.invalid()
+                }
+                Err(error) => error,
+            };
+
+            let retryable = retry_submit(&error);
+            let delay = error
+                .delay
+                .filter(|delay| !delay.is_zero())
+                .unwrap_or(backoff);
+            let retrying = retryable && delay < deadline.saturating_duration_since(Instant::now());
+            let refused = definite_refusal(&error);
+            if refused && !record.prior_attempt_is_uncertain() {
+                store.refused(request, &record, retrying)?;
+            }
+            if retrying {
+                sleep(delay).await;
+                backoff = (backoff * 2).min(MAX_BACKOFF);
+                continue;
+            }
+
+            let policy_refused =
+                error.status == Some(StatusCode::FORBIDDEN) && error.has_issue("POLICY_REJECTED");
+            let mut report = error.cli("hosting");
+            if !refused || record.prior_attempt_is_uncertain() {
+                let fix = if error.has_issue("IDEMPOTENCY_KEY_MISMATCH") {
+                    "Verify the original run before trying again."
+                } else {
+                    "Run the same command with the same input and credential to recover it."
+                };
+                report = report.with_fix(format!("An earlier attempt might have run. {fix}"));
+            } else if policy_refused {
+                report =
+                    report.with_fix("Check which WordPress commands are available for this site.");
+            }
+            let code = if policy_refused { 11 } else { 1 };
+            return Err(cli_engine::CliCoreError::with_exit_code(
+                code,
+                report.into_cli_error(),
+            ));
+        }
+    }
+
+    fn resume_action(&self, id: &str) -> NextAction {
+        next_action(
+            format!(
+                "hosting {} {} --app-id <app-id> --resume <resume>",
+                self.action.group, self.action.name
+            ),
+            "Continue this WordPress run and get its output",
+        )
+        .with_param("app-id", required_value(self.app))
+        .with_param("resume", required_value(id))
+    }
+
+    fn acceptance_matches(&self, run: &Execution) -> bool {
+        run.app_id.as_deref().is_none_or(|app| app == self.app)
+            && run
+                .action
+                .as_deref()
+                .is_none_or(|action| action == self.action.key)
+            && run.runner.as_ref().is_none_or(|runner| runner.0 == RUNNER)
+    }
+
+    fn verify(
+        &self,
+        id: &str,
+        run: &Execution,
+        invalid: impl FnOnce() -> ExecutionError,
+        resume: &NextAction,
+    ) -> Result<(), GddyError> {
+        if run.execution_id.as_deref() != Some(id) || run.runner.is_none() || run.action.is_none() {
+            return Err(invalid()
+                .cli("hosting")
+                .with_fix(format!("Resume WordPress run {id}."))
+                .with_next_action(resume.clone()));
+        }
+        if !self.acceptance_matches(run) {
+            return Err(GddyError::validation(
+                "This run does not match the site and WordPress command.",
+            )
+            .with_fix("Use --resume with the site ID and command that started the run."));
+        }
+        Ok(())
+    }
+
+    async fn wait_for_run(
+        &self,
+        read: &ExecutionClient,
+        id: &str,
+        mut last: Option<Execution>,
+        mut delay: Duration,
+        mut announce_after_verify: bool,
+    ) -> cli_engine::Result<CommandResult> {
+        let resume = self.resume_action(id);
+        let deadline = Instant::now() + self.wait;
+        let mut backoff = INITIAL_BACKOFF;
+        loop {
+            if let Some(run) = last
+                .as_ref()
+                .filter(|r| terminal(r) && r.runner.is_some() && r.action.is_some())
+            {
+                return Ok(self.fetch_streams(read, id, run.clone(), resume).await);
+            }
+            let poll = timeout_at(deadline, async {
+                sleep(delay).await;
+                read.get(self.app, id).await
+            })
+            .await;
+            match poll {
+                Err(_) => {
+                    output::set_exit(13);
+                    return Ok(accepted_result(id, last.as_ref(), resume)
+                        .with_warning("The run has not returned a verdict yet."));
+                }
+                Ok(Ok(reply)) => {
+                    self.verify(id, &reply.data, || reply.invalid(), &resume)?;
+                    if announce_after_verify {
+                        announce(id, &resume)?;
+                        announce_after_verify = false;
+                    }
+                    delay = backoff;
+                    last = Some(reply.data);
+                }
+                Ok(Err(error)) if retry_poll(&error) => {
+                    delay = error
+                        .delay
+                        .filter(|delay| !delay.is_zero())
+                        .unwrap_or(backoff);
+                }
+                Ok(Err(error)) => {
+                    return Err(error
+                        .cli("hosting")
+                        .with_fix(format!("Resume WordPress run {id}."))
+                        .with_next_action(resume)
+                        .into());
+                }
+            }
+            backoff = (backoff * 2).min(MAX_BACKOFF);
+        }
+    }
+
+    async fn fetch_streams(
+        &self,
+        read: &ExecutionClient,
+        id: &str,
+        run: Execution,
+        resume: NextAction,
+    ) -> CommandResult {
+        let mut warnings = Vec::new();
+        let mut retry_output = false;
+        let mut truncated = run.truncated == Some(true);
+        let mut streams = [None, None];
+        if run.output_available == Some(true) {
+            let (stdout, stderr) = tokio::join!(
+                read.output(self.app, id, "STDOUT"),
+                read.output(self.app, id, "STDERR"),
+            );
+            for ((stream, slot), reply) in ["STDOUT", "STDERR"]
+                .into_iter()
+                .zip(&mut streams)
+                .zip([stdout, stderr])
+            {
+                match reply.and_then(|reply| checked_stream(reply, id, stream)) {
+                    Ok((text, partial)) => {
+                        *slot = Some(text);
+                        truncated |= partial;
+                    }
+                    Err(error)
+                        if error.has_issue("OUTPUT_NOT_AVAILABLE")
+                            || error.has_issue("OUTPUT_EXPIRED") =>
+                    {
+                        warnings.push(format!("{stream} is unavailable. {}", error.summary()));
+                    }
+                    Err(error) => {
+                        warnings.push(format!("Could not read {stream}. {}", error.summary()));
+                        retry_output = true;
+                    }
+                }
+            }
+        } else {
+            warnings.push("Captured output is unavailable for this run.".to_owned());
+        }
+        if truncated {
+            warnings.push("Captured output is incomplete.".to_owned());
+        }
+        output::terminal(
+            self.ctx,
+            run,
+            streams,
+            warnings,
+            retry_output.then_some(resume),
+        )
+    }
+}
+
+fn checked_stream(
+    reply: Reply<hosting_client::types::ExecutionOutput>,
+    id: &str,
+    stream: &str,
+) -> Result<(String, bool), ExecutionError> {
+    if reply.data.execution_id.as_deref() != Some(id)
+        || reply
+            .data
+            .stream
+            .as_ref()
+            .is_none_or(|value| value.0 != stream)
+    {
+        return Err(reply.invalid());
+    }
+    let truncated = reply.data.truncated == Some(true);
+    let invalid = reply.invalid();
+    reply
+        .data
+        .content
+        .map(|text| (text, truncated))
+        .ok_or(invalid)
+}
+
+fn terminal(run: &Execution) -> bool {
+    run.status
+        .as_ref()
+        .is_some_and(|s| matches!(s.0.as_str(), "COMPLETED" | "FAILED"))
+}
+
+fn accepted_result(id: &str, last: Option<&Execution>, resume: NextAction) -> CommandResult {
+    CommandResult::new(json!({"executionId": id, "status": last.and_then(|r| r.status.as_ref())}))
+        .with_next_actions(vec![resume])
+}
+
+fn announce(id: &str, action: &NextAction) -> cli_engine::Result<()> {
+    output::announce(id, action).map_err(|e| {
+        GddyError::unexpected(format!("Could not report accepted WordPress run {id}. {e}"))
+            .with_fix(format!("Resume WordPress run {id}."))
+            .with_next_action(action.clone())
+            .into()
+    })
+}
+
+fn unavailable() -> GddyError {
+    GddyError::new(
+        "COMMAND_UNAVAILABLE",
+        "This WordPress command is unavailable for the site.",
+    )
+    .with_fix("Check that this command is available for your Managed WordPress site.")
+}
+
+fn unknown_submit(reason: &str) -> GddyError {
+    GddyError::network(format!(
+        "Could not confirm whether the WordPress run started. {reason}"
+    ))
+    .with_fix("Run the same command with the same input and credential to recover it.")
+}
+
+fn retry_submit(error: &ExecutionError) -> bool {
+    match error.status {
+        Some(status) if status.is_success() => true,
+        None
+        | Some(
+            StatusCode::TOO_MANY_REQUESTS
+            | StatusCode::INTERNAL_SERVER_ERROR
+            | StatusCode::BAD_GATEWAY
+            | StatusCode::SERVICE_UNAVAILABLE
+            | StatusCode::GATEWAY_TIMEOUT,
+        ) => true,
+        Some(StatusCode::CONFLICT) => error.has_issue("IDEMPOTENCY_IN_PROGRESS"),
+        _ => false,
+    }
+}
+
+fn definite_refusal(error: &ExecutionError) -> bool {
+    match error.status {
+        Some(StatusCode::CONFLICT) => error.has_issue("EXECUTION_CONCURRENCY_LIMIT"),
+        Some(StatusCode::UNPROCESSABLE_ENTITY) => !error.has_issue("IDEMPOTENCY_KEY_MISMATCH"),
+        Some(
+            StatusCode::BAD_REQUEST
+            | StatusCode::UNAUTHORIZED
+            | StatusCode::FORBIDDEN
+            | StatusCode::NOT_FOUND
+            | StatusCode::TOO_MANY_REQUESTS
+            | StatusCode::NOT_IMPLEMENTED,
+        ) => true,
+        _ => false,
+    }
+}
+
+fn retry_poll(error: &ExecutionError) -> bool {
+    error.status == Some(StatusCode::TOO_MANY_REQUESTS)
+        || (error.status == Some(StatusCode::SERVICE_UNAVAILABLE) && error.delay.is_some())
+}

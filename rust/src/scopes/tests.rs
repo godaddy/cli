@@ -89,6 +89,7 @@ fn step_up_only_scopes_are_exactly_the_sensitive_ones() {
         DOMAINS_DOMAIN_UPDATE,
         HOSTING_APPLICATION_DELETE,
         HOSTING_DATABASE_TUNNEL_EXECUTE,
+        HOSTING_EXECUTION_EXECUTE,
         HOSTING_SERVER_EXECUTE,
         SHOPPING_CHECKOUT_EXECUTE,
         SHOPPING_ORDER_READ,

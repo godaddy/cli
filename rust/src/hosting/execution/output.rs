@@ -1,0 +1,219 @@
+use std::{
+    cell::{Cell, RefCell},
+    io::{self, IsTerminal, Write},
+    process::ExitCode,
+};
+
+use cli_engine::{Cli, CommandContext, CommandResult, Envelope, NextAction};
+use hosting_client::types::Execution;
+use serde_json::{Value, json};
+
+use super::errors::safe_issue;
+
+#[derive(Default)]
+struct ProcessOutput {
+    exit: Cell<Option<u8>>,
+    human: RefCell<Option<HumanOutput>>,
+}
+
+struct HumanOutput {
+    stdout: Option<String>,
+    stderr: Option<String>,
+    diagnostics: String,
+}
+
+tokio::task_local! {
+    static PROCESS_OUTPUT: ProcessOutput;
+}
+
+/// The engine renders successful results to stdout and derives the exit code
+/// from the success/error envelope. Hosting needs the result even for a failed
+/// remote run, and has two independent captured streams in human mode.
+pub(crate) async fn execute(cli: &Cli) -> io::Result<ExitCode> {
+    PROCESS_OUTPUT
+        .scope(ProcessOutput::default(), async {
+            let mut stderr = io::stderr();
+            let engine_code = cli
+                .execute_from(std::env::args_os(), &mut ProcessStdout, &mut stderr)
+                .await?;
+            if engine_code == ExitCode::from(130) {
+                return Ok(engine_code);
+            }
+            let (exit, human) =
+                PROCESS_OUTPUT.with(|process| (process.exit.get(), process.human.take()));
+            if engine_code == ExitCode::SUCCESS
+                && let Some(human) = human
+            {
+                let mut stdout = io::stdout();
+                if let Some(text) = human.stdout {
+                    write_captured(&mut stdout, &text, stdout_is_terminal())?;
+                }
+                if let Some(text) = human.stderr {
+                    write_captured(&mut stderr, &text, io::stderr().is_terminal())?;
+                }
+                stderr.write_all(human.diagnostics.as_bytes())?;
+                stderr.flush()?;
+            }
+            Ok(exit.map_or(engine_code, ExitCode::from))
+        })
+        .await
+}
+
+struct ProcessStdout;
+
+impl Write for ProcessStdout {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if PROCESS_OUTPUT.with(|process| process.human.borrow().is_some()) {
+            return Ok(bytes.len());
+        }
+        io::stdout().write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        io::stdout().flush()
+    }
+}
+
+pub(super) fn set_exit(code: u8) {
+    let _ = PROCESS_OUTPUT.try_with(|process| process.exit.set(Some(code)));
+}
+
+pub(super) fn announce(id: &str, resume: &NextAction) -> io::Result<()> {
+    let text = render_diagnostic(
+        json!({"executionId": id}),
+        &[],
+        std::slice::from_ref(resume),
+    );
+    let mut stderr = io::stderr().lock();
+    stderr.write_all(text.as_bytes())?;
+    stderr.flush()
+}
+
+fn render_diagnostic(data: Value, warnings: &[String], actions: &[NextAction]) -> String {
+    let mut envelope = Envelope::success(data, "gddy");
+    envelope.warnings = warnings.to_vec();
+    envelope.next_actions = actions.to_vec();
+    cli_engine::render_human(&envelope)
+}
+
+pub(super) fn terminal(
+    ctx: &CommandContext,
+    run: Execution,
+    captured: [Option<String>; 2],
+    warnings: Vec<String>,
+    resume: Option<NextAction>,
+) -> CommandResult {
+    let issue = verdict_issue(&run);
+    let exit = match (run.status.as_ref().map(|s| s.0.as_str()), issue) {
+        (Some("COMPLETED"), _) => 0,
+        (_, Some("COMMAND_NON_ZERO_EXIT")) => 10,
+        (_, Some("POLICY_REJECTED")) => 11,
+        _ => 12,
+    };
+    let actions: Vec<_> = resume.into_iter().collect();
+    let [stdout, stderr] = captured;
+    if ctx.middleware.output_format == "human" && PROCESS_OUTPUT.try_with(|process| {
+        let diagnostics = render_diagnostic(json!({
+            "executionId": run.execution_id, "status": run.status, "exitCode": run.exit_code,
+            "issue": issue,
+        }), &warnings, &actions);
+        process.human.replace(Some(HumanOutput { stdout: stdout.clone(), stderr: stderr.clone(), diagnostics }));
+    }).is_ok() {
+        set_exit(exit);
+        return CommandResult::new(Value::Null);
+    }
+
+    let mut execution = run;
+    // The API marks command and inputs write-only. Never pass echoed values or
+    // arbitrary text in an execution error through as part of its verdict.
+    execution.command = None;
+    execution.inputs.clear();
+    execution.error = None;
+    let mut execution = json!(execution);
+    if let Some(issue) = issue {
+        execution["error"] = json!({"details": [{"issue": issue}]});
+    }
+    let captured = |text: Option<String>| {
+        text.map(|text| {
+            if stdout_is_terminal() {
+                escaped(&text)
+            } else {
+                text
+            }
+        })
+    };
+    let mut result = CommandResult::new(json!({
+        "execution": execution, "stdout": captured(stdout), "stderr": captured(stderr),
+    }))
+    .with_next_actions(actions);
+    result.metadata.warnings = warnings;
+    set_exit(exit);
+    result
+}
+
+fn verdict_issue(run: &Execution) -> Option<&'static str> {
+    run.error
+        .as_ref()?
+        .details
+        .as_ref()?
+        .iter()
+        .find_map(|detail| safe_issue(detail.issue.as_deref()?))
+}
+
+pub(crate) fn escape_for_stdout_terminal(value: &mut Value) {
+    fn visit(value: &mut Value) {
+        match value {
+            Value::String(text) => *text = escaped(text),
+            Value::Array(items) => items.iter_mut().for_each(visit),
+            Value::Object(fields) => fields.values_mut().for_each(visit),
+            _ => {}
+        }
+    }
+    if stdout_is_terminal() {
+        visit(value);
+    }
+}
+
+fn stdout_is_terminal() -> bool {
+    io::stdout().is_terminal()
+}
+
+fn write_captured(out: &mut impl Write, text: &str, terminal: bool) -> io::Result<()> {
+    if terminal {
+        out.write_all(escaped(text).as_bytes())?;
+    } else {
+        out.write_all(text.as_bytes())?;
+    }
+    out.flush()
+}
+
+fn escaped(text: &str) -> String {
+    use std::fmt::Write as _;
+    let mut safe = String::with_capacity(text.len());
+    for ch in text.chars() {
+        if (ch.is_control() && !matches!(ch, '\n' | '\t'))
+            || matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        {
+            let _ = write!(safe, "\\u{{{:x}}}", u32::from(ch));
+        } else {
+            safe.push(ch);
+        }
+    }
+    safe
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escapes_terminal_controls_and_preserves_piped_text() {
+        let captured = "\u{1b}[2J\nrow\ttext\r\u{9b}1m";
+        let mut pipe = Vec::new();
+        write_captured(&mut pipe, captured, false).expect("write to pipe");
+        assert_eq!(pipe, captured.as_bytes());
+        let mut terminal = Vec::new();
+        write_captured(&mut terminal, captured, true).expect("write to terminal");
+        assert_eq!(terminal, b"\\u{1b}[2J\nrow\ttext\\u{d}\\u{9b}1m");
+    }
+}

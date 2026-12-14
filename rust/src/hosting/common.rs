@@ -300,8 +300,12 @@ pub async fn make_client(
     let required: Vec<String> = scopes.iter().map(|s| (*s).to_owned()).collect();
     let token = ctx.credential_with_scopes(&required).await?.token;
     let base_url = api_url_for_env(&ctx.middleware.env)?;
+    Ok(make_client_for_credential(&base_url, &token))
+}
+
+pub(super) fn make_client_for_credential(base_url: &str, token: &str) -> HostingClient {
     crate::http::ensure_generated_client_transport_observer_registered();
-    Ok(HostingClient::new(base_url, token))
+    HostingClient::new(base_url, token)
 }
 
 #[derive(Debug, Clone, clap::Args)]
@@ -414,6 +418,17 @@ pub const HOSTING_GUIDE: &str = include_str!("guides/hosting.md");
 pub const NODEJS_GUIDE: &str = include_str!("guides/hosting-nodejs.md");
 /// Markdown for `gddy guide hosting-wordpress`.
 pub const WORDPRESS_GUIDE: &str = include_str!("guides/hosting-wordpress.md");
+pub(super) fn wordpress_guide(execution_enabled: bool) -> std::borrow::Cow<'static, str> {
+    if !execution_enabled
+        && let Some((intro, experimental)) =
+            WORDPRESS_GUIDE.split_once("## Run commands on the live site")
+        && let Some((_, related)) = experimental.split_once("## Related")
+    {
+        return format!("{intro}## Related{related}").into();
+    }
+    WORDPRESS_GUIDE.into()
+}
+
 /// Markdown for `gddy guide hosting-vps`.
 pub const VPS_GUIDE: &str = include_str!("guides/hosting-vps.md");
 

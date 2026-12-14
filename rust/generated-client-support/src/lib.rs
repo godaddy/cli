@@ -127,6 +127,13 @@ pub fn notify_request(request: &reqwest::Request) {
     }
 }
 
+/// Forwards response metadata or a redacted payload to the observer.
+pub fn notify_response(status: reqwest::StatusCode, headers: &HeaderMap, body: &[u8]) {
+    if let Some(observer) = current_observer() {
+        observer.on_response(status, headers, body);
+    }
+}
+
 /// Reported to the [`TransportObserver`] in place of a request body that
 /// [`notify_request_metadata_only`] withholds.
 pub const WITHHELD_REQUEST_BODY: &[u8] = b"<redacted: request body withheld>";
@@ -211,9 +218,7 @@ pub async fn execute_and_observe_metadata_only(
     request: reqwest::Request,
 ) -> reqwest::Result<reqwest::Response> {
     let response = client.execute(request).await?;
-    if let Some(observer) = current_observer() {
-        observer.on_response(response.status(), response.headers(), WITHHELD_BODY);
-    }
+    notify_response(response.status(), response.headers(), WITHHELD_BODY);
     Ok(response)
 }
 

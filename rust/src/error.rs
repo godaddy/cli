@@ -77,6 +77,13 @@ pub(crate) struct GddyError {
     code: &'static str,
     fix: Option<String>,
     system: Option<String>,
+    context: Option<Box<ErrorContext>>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct ErrorContext {
+    request_id: Option<String>,
+    next_actions: Vec<cli_engine::NextAction>,
 }
 
 impl GddyError {
@@ -87,6 +94,7 @@ impl GddyError {
             code,
             fix: None,
             system: None,
+            context: None,
         }
     }
 
@@ -101,6 +109,21 @@ impl GddyError {
     pub(crate) fn with_system(mut self, system: impl Into<String>) -> Self {
         let system = system.into();
         self.system = (!system.is_empty()).then_some(system);
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn with_request_id(mut self, request_id: impl Into<String>) -> Self {
+        self.context.get_or_insert_with(Default::default).request_id = Some(request_id.into());
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn with_next_action(mut self, action: cli_engine::NextAction) -> Self {
+        self.context
+            .get_or_insert_with(Default::default)
+            .next_actions
+            .push(action);
         self
     }
 
@@ -261,7 +284,14 @@ impl DetailedError for GddyError {
     }
 
     fn error_request_id(&self) -> Option<Cow<'static, str>> {
-        None
+        self.context.as_ref()?.request_id.clone().map(Cow::Owned)
+    }
+
+    fn error_next_actions(&self) -> Vec<cli_engine::NextAction> {
+        self.context
+            .as_ref()
+            .map(|context| context.next_actions.clone())
+            .unwrap_or_default()
     }
 
     fn error_fix(&self) -> Option<Cow<'static, str>> {

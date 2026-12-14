@@ -1,0 +1,264 @@
+use super::*;
+
+#[test]
+fn all_seven_commands_resolve_the_same_body_regardless_of_display_and_wait_flags() {
+    for (group, leaf, slug) in [
+        ("plugin", "list", None),
+        ("plugin", "update", Some(ARGUMENT)),
+        ("plugin", "activate", Some(ARGUMENT)),
+        ("plugin", "deactivate", Some(ARGUMENT)),
+        ("theme", "list", None),
+        ("core", "version", None),
+        ("cache", "flush", None),
+    ] {
+        let f = Fixture::new();
+        let action = format!("{group}.{leaf}");
+        let runner = f.runners(&action);
+        let words: Vec<_> = [group, leaf].into_iter().chain(slug).collect();
+        let submit = f.submit(&action, &words, "COMPLETED", false);
+        let mut args = vec!["hosting", group, leaf, "--app-id", APP];
+        if let Some(slug) = slug {
+            args.extend(["--plugin", slug]);
+        }
+        let mut preview = args.clone();
+        preview.extend(["--dry-run", "--wait-timeout", "1", "--output", "json"]);
+        let out = f.named(&preview);
+        assert_eq!(result(&out, 0)["data"]["command"], json!(words));
+        args.extend(["--no-wait", "--wait-timeout", "9", "--output", "human"]);
+        let output = f.named(&args);
+        assert!(output.status.success(), "{}", text(&output.stderr));
+        assert!(text(&output.stdout).contains(ID));
+        assert!(text(&output.stdout).contains(&format!(
+            "hosting {group} {leaf} --app-id {APP} --resume {ID}"
+        )));
+        runner.assert_calls(2);
+        submit.assert();
+    }
+}
+
+#[test]
+fn human_preserves_both_pipes_and_toon_preserves_the_failed_verdict() {
+    let f = Fixture::new();
+    f.scopes(&[READ]);
+    let polled = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{ID}"));
+        then.status(200)
+            .json_body(execution("plugin.update", "FAILED", true));
+    });
+    let stdout = f.output("STDOUT", "\u{1b}[2Joutput\n");
+    let stderr = f.output("STDERR", "wp-cli error\n");
+    let call = |format| {
+        f.named(&[
+            "hosting", "plugin", "update", "--app-id", APP, "--resume", ID, "--output", format,
+        ])
+    };
+    let human = call("human");
+    assert_eq!(human.status.code(), Some(10), "{}", text(&human.stderr));
+    assert_eq!(human.stdout, b"\x1b[2Joutput\n");
+    assert!(
+        text(&human.stderr).contains("wp-cli error\n") && text(&human.stderr).contains("FAILED")
+    );
+    let toon = call("toon");
+    assert_eq!(toon.status.code(), Some(10), "{}", text(&toon.stderr));
+    let payload = text(&toon.stdout);
+    assert_eq!(
+        payload.lines().filter(|line| *line == "data:").count(),
+        1,
+        "{payload}"
+    );
+    assert!(payload.contains("FAILED") && payload.contains("wp-cli error"));
+    assert!(!text(&toon.stderr).contains("wp-cli error"));
+    for mock in [polled, stdout, stderr] {
+        mock.assert_calls(2);
+    }
+}
+
+#[test]
+fn timeout_emits_one_result_on_submit_and_resume_but_polling_error_uses_stderr() {
+    let f = Fixture::new();
+    let runner = f.runners("plugin.list");
+    let submit = f.submit("plugin.list", &["plugin", "list"], "PENDING", false);
+    let mut poll = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{ID}"));
+        then.status(200)
+            .json_body(execution("plugin.list", "UNRECOGNIZED", false));
+    });
+    let args = [
+        "hosting",
+        "plugin",
+        "list",
+        "--app-id",
+        APP,
+        "--wait-timeout",
+        "1",
+        "--output",
+        "json",
+    ];
+    for resume in [false, true] {
+        let mut args = args.to_vec();
+        if resume {
+            args.extend(["--resume", ID]);
+        }
+        let out = f.named(&args);
+        let document = result(&out, 13);
+        assert_eq!(document["data"]["executionId"], ID);
+        assert_eq!(document["data"]["status"], "UNRECOGNIZED");
+        assert!(text(&out.stdout).contains("--resume"));
+    }
+    assert!(poll.calls() >= 2);
+    poll.delete();
+    let broken = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{ID}"));
+        then.status(500)
+            .header("x-request-id", "polling-req")
+            .body(CAPTURE);
+    });
+    let out = f.named(&args);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    let error = text(&out.stderr);
+    for value in ["polling-req", ID, "--resume"] {
+        assert!(error.contains(value), "{error}");
+    }
+    assert!(!error.contains(CAPTURE));
+    broken.assert();
+    runner.assert_calls(2);
+    submit.assert_calls(2);
+}
+
+#[test]
+fn resume_validates_runner_and_action_before_requesting_output() {
+    for (runner, action) in [("OTHER", "plugin.list"), ("WP_CLI", "theme.list")] {
+        let f = Fixture::new();
+        f.scopes(&[READ]);
+        let detail = f.server.mock(|when, then| {
+            when.method(GET).path(format!("{APPS}/executions/{ID}"));
+            let mut run = execution(action, "COMPLETED", true);
+            run["runner"] = json!(runner);
+            then.status(200).json_body(run);
+        });
+        let output = f.output("STDOUT", CAPTURE);
+        let out = f.named(&[
+            "hosting", "plugin", "list", "--app-id", APP, "--resume", ID, "--output", "json",
+        ]);
+        assert_eq!(out.status.code(), Some(1));
+        assert!(
+            text(&out.stderr).contains("VALIDATION_ERROR"),
+            "{}",
+            text(&out.stderr)
+        );
+        detail.assert();
+        output.assert_calls(0);
+    }
+}
+
+#[test]
+fn failed_streams_keep_the_verdict_and_the_other_stream() {
+    for (status, exit, stream_status, issue) in [
+        ("COMPLETED", 0, 503, "UPSTREAM_UNAVAILABLE"),
+        ("FAILED", 10, 503, "UPSTREAM_UNAVAILABLE"),
+        ("COMPLETED", 0, 404, "OUTPUT_NOT_AVAILABLE"),
+        ("FAILED", 10, 404, "OUTPUT_EXPIRED"),
+    ] {
+        let f = Fixture::new();
+        f.scopes(&[READ]);
+        let detail = f.server.mock(|when, then| {
+            when.method(GET).path(format!("{APPS}/executions/{ID}"));
+            let mut run = execution("plugin.list", status, true);
+            run["truncated"] = json!(true);
+            then.status(200).json_body(run);
+        });
+        let output = f.output("STDOUT", "success stream");
+        let missing = f.server.mock(|when, then| {
+            when.method(GET)
+                .path(format!("{APPS}/executions/{ID}/output"))
+                .query_param("stream", "STDERR");
+            then.status(stream_status)
+                .header("x-request-id", "stream-failed")
+                .json_body(json!({"message": CAPTURE, "details": [{"issue": issue}]}));
+        });
+        let out = f.named(&[
+            "hosting", "plugin", "list", "--app-id", APP, "--resume", ID, "--output", "json",
+        ]);
+        let document = result(&out, exit);
+        assert_eq!(document["data"]["execution"]["status"], status);
+        assert_eq!(document["data"]["stdout"], "success stream");
+        assert!(document["data"]["stderr"].is_null());
+        let rendered = text(&out.stdout);
+        for value in [
+            "STDERR",
+            "stream-failed",
+            "Captured output is incomplete",
+            issue,
+        ] {
+            assert!(rendered.contains(value), "{rendered}");
+        }
+        assert_eq!(document.get("next_actions").is_some(), stream_status == 503);
+        for mock in [detail, output, missing] {
+            mock.assert();
+        }
+    }
+}
+
+#[test]
+fn no_wait_returns_a_run_that_a_read_only_credential_can_resume() {
+    let f = Fixture::new();
+    let runner = f.runners("plugin.list");
+    let submit = f.submit("plugin.list", &["plugin", "list"], "PENDING", false);
+    let detail = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{ID}"));
+        then.status(200)
+            .json_body(execution("plugin.list", "COMPLETED", false));
+    });
+    let captured = f.output("STDOUT", CAPTURE);
+    let out = f.named(&[
+        "hosting",
+        "plugin",
+        "list",
+        "--app-id",
+        APP,
+        "--no-wait",
+        "--output",
+        "json",
+    ]);
+    let acceptance = result(&out, 0);
+    assert_eq!(acceptance["data"]["executionId"], ID);
+    assert_eq!(acceptance["data"]["status"], "PENDING");
+    assert!(text(&out.stdout).contains("--resume"));
+    detail.assert_calls(0);
+    f.scopes(&[READ]);
+    let out = f.named(&[
+        "hosting", "plugin", "list", "--app-id", APP, "--resume", ID, "--output", "json",
+    ]);
+    let resumed = result(&out, 0);
+    assert_eq!(resumed["data"]["execution"]["executionId"], ID);
+    assert!(resumed["data"]["stdout"].is_null());
+    assert!(text(&out.stdout).contains("Captured output is unavailable"));
+    captured.assert_calls(0);
+    for mock in [runner, submit, detail] {
+        mock.assert();
+    }
+}
+
+#[test]
+fn terminal_policy_and_platform_failures_have_distinct_exits() {
+    for (issue, exit) in [
+        ("POLICY_REJECTED", 11),
+        ("TIMEOUT", 12),
+        ("UNRECOGNIZED", 12),
+    ] {
+        let f = Fixture::new();
+        f.scopes(&[READ]);
+        let detail = f.server.mock(|when, then| {
+            when.method(GET).path(format!("{APPS}/executions/{ID}"));
+            let mut run = execution("plugin.list", "FAILED", false);
+            run["error"]["details"][0]["issue"] = json!(issue);
+            then.status(200).json_body(run);
+        });
+        let out = f.named(&[
+            "hosting", "plugin", "list", "--app-id", APP, "--resume", ID, "--output", "json",
+        ]);
+        assert_eq!(result(&out, exit)["data"]["execution"]["status"], "FAILED");
+        detail.assert();
+    }
+}

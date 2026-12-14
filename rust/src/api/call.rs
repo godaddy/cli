@@ -195,6 +195,18 @@ pub(super) fn command() -> RuntimeCommandSpec {
             // path and surface those errors instead of reporting a false success.
             let is_graphql = path.contains("graphql") || path.contains("subgraph");
 
+            // Catalog operations use paths relative to their service base.
+            // Recognize the Hosting route even when a configured catalog base
+            // serves that route below a different prefix.
+            let catalog_execution_route = matched
+                .filter(|(domain, _)| domain.name == "hosting")
+                .and_then(|(_, op)| {
+                    hosting_client::execution_transport::route(
+                        &parsed_method,
+                        &format!("/v1/hosting{}", op.path),
+                    )
+                });
+
             send_and_report(
                 &client,
                 parsed_method,
@@ -207,6 +219,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 is_graphql,
                 &required,
                 endpoint,
+                catalog_execution_route,
             )
             .await
         },

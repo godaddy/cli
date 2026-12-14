@@ -127,14 +127,24 @@ pub(super) async fn send_and_report(
     is_graphql: bool,
     required: &[String],
     endpoint: &str,
+    catalog_execution_route: Option<&str>,
 ) -> Result<CommandResult, cli_engine::CliCoreError> {
+    use hosting_client::execution_transport as execution;
+
+    let parsed_url = reqwest::Url::parse(url)
+        .map_err(|_| crate::error::GddyError::validation("Invalid API request URL."))?;
+    let protected = execution::route(&parsed_method, parsed_url.path()).or(catalog_execution_route);
+    let sent_id = uuid::Uuid::new_v4().to_string();
     let mut req = client
-        .request(parsed_method, url)
+        .request(parsed_method.clone(), parsed_url)
         .bearer_auth(token)
-        .header("x-request-id", uuid::Uuid::new_v4().to_string());
+        .header(execution::REQUEST_ID, &sent_id);
 
     for (key, val) in extra_headers {
-        req = req.header(key, val);
+        // Keep one reliable fallback ID for this route and its diagnostics.
+        if protected.is_none() || !key.eq_ignore_ascii_case(execution::REQUEST_ID) {
+            req = req.header(key, val);
+        }
     }
 
     if let Some(body) = request_body {
@@ -144,24 +154,60 @@ pub(super) async fn send_and_report(
     let request = req
         .build()
         .map_err(|e| crate::error::GddyError::validation(e.to_string()))?;
-    cli_engine::transport::debug_log_reqwest_request(&request);
-    let resp = client
-        .execute(request)
-        .await
-        .map_err(|e| crate::error::GddyError::network(e.to_string()))?;
+    let sent_header = request.headers().get(execution::REQUEST_ID).cloned();
+    if let Some(template) = protected {
+        cli_engine::transport::debug_log_reqwest_request(&execution::trace_request(
+            &request, template,
+        ));
+    } else {
+        cli_engine::transport::debug_log_reqwest_request(&request);
+    }
+    let resp = client.execute(request).await.map_err(|e| {
+        if protected.is_some() {
+            safe_execution_error(
+                None,
+                &reqwest::header::HeaderMap::new(),
+                &sent_id,
+                None,
+                false,
+            )
+        } else {
+            crate::error::GddyError::network(e.to_string())
+        }
+    })?;
 
+    let protected_response =
+        protected.is_some() || execution::route(&parsed_method, resp.url().path()).is_some();
     let status_code = resp.status();
     let status_text = status_code.canonical_reason().unwrap_or("").to_owned();
     let response_headers_raw = resp.headers().clone();
-    let body_bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| crate::error::GddyError::network(e.to_string()))?;
-    cli_engine::transport::debug_log_reqwest_response(
-        status_code,
-        &response_headers_raw,
-        &body_bytes,
-    );
+    if protected_response {
+        cli_engine::transport::debug_log_reqwest_response(
+            status_code,
+            &execution::trace_headers(&response_headers_raw, sent_header.as_ref()),
+            generated_client_support::WITHHELD_BODY,
+        );
+    }
+    let body_bytes = resp.bytes().await.map_err(|e| {
+        if protected_response {
+            safe_execution_error(
+                Some(status_code),
+                &response_headers_raw,
+                &sent_id,
+                None,
+                true,
+            )
+        } else {
+            crate::error::GddyError::network(e.to_string())
+        }
+    })?;
+    if !protected_response {
+        cli_engine::transport::debug_log_reqwest_response(
+            status_code,
+            &response_headers_raw,
+            &body_bytes,
+        );
+    }
 
     let status = status_code.as_u16();
     let response_headers: Option<Map<String, Value>> = if include_headers {
@@ -175,7 +221,34 @@ pub(super) async fn send_and_report(
         None
     };
 
-    let body: Value = parse_response_body(&body_bytes);
+    let mut body: Value = if protected_response {
+        if !status_code.is_success() {
+            return Err(safe_execution_error(
+                Some(status_code),
+                &response_headers_raw,
+                &sent_id,
+                Some(&body_bytes),
+                false,
+            )
+            .into());
+        }
+        serde_json::from_slice::<Value>(&body_bytes)
+            .ok()
+            .filter(|body| {
+                body.is_object() && body.get("message").is_none() && body.get("details").is_none()
+            })
+            .ok_or_else(|| {
+                safe_execution_error(
+                    Some(status_code),
+                    &response_headers_raw,
+                    &sent_id,
+                    None,
+                    true,
+                )
+            })?
+    } else {
+        parse_response_body(&body_bytes)
+    };
 
     // GraphQL endpoints return HTTP 200 even on failure, carrying the error
     // in a top-level `errors` array.
@@ -229,6 +302,10 @@ pub(super) async fn send_and_report(
         .into_cli_error());
     }
 
+    if protected_response {
+        crate::hosting::execution::output::escape_for_stdout_terminal(&mut body);
+    }
+
     // Identify the call and its outcome in the result envelope.
     let mut result = json!({
         "endpoint": endpoint,
@@ -242,6 +319,18 @@ pub(super) async fn send_and_report(
     }
 
     Ok(CommandResult::new(result))
+}
+
+fn safe_execution_error(
+    status: Option<reqwest::StatusCode>,
+    headers: &reqwest::header::HeaderMap,
+    id: &str,
+    body: Option<&[u8]>,
+    malformed: bool,
+) -> crate::error::GddyError {
+    crate::hosting::execution::errors::ExecutionError::new(status, headers, id, body, malformed)
+        .cli("api")
+        .with_fix("Check the request and include the request ID if you contact support.")
 }
 
 #[cfg(test)]
@@ -397,6 +486,7 @@ mod tests {
             true,
             &[],
             "postTaxGraphql",
+            None,
         )
         .await
         .expect_err("a top-level GraphQL errors array must fail even on HTTP 200");
@@ -427,6 +517,7 @@ mod tests {
             false,
             &v(&["commerce.order:write"]),
             "getThing",
+            None,
         )
         .await
         .expect_err("403 with a required scope must fail with a re-login hint");
@@ -460,6 +551,7 @@ mod tests {
             false,
             &[],
             "getThing",
+            None,
         )
         .await
         .expect_err("a non-2xx status must fail");

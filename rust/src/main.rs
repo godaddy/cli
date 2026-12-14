@@ -132,15 +132,10 @@ async fn main() -> ExitCode {
 /// keeps the final envelope writes synchronized without blocking streaming
 /// progress events.
 async fn execute_without_stdout_lock(cli: &Cli) -> ExitCode {
-    let mut stdout = std::io::stdout();
-    let mut stderr = std::io::stderr();
-    match cli
-        .execute_from(std::env::args_os(), &mut stdout, &mut stderr)
-        .await
-    {
+    match hosting::execution::output::execute(cli).await {
         Ok(code) => code,
         Err(err) => {
-            drop(writeln!(stderr, "{err}"));
+            drop(writeln!(std::io::stderr(), "{err}"));
             ExitCode::from(1)
         }
     }

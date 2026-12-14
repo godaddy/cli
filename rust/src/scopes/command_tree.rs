@@ -30,7 +30,18 @@ fn walk_group(
     for command in &group.commands {
         let mut cmd_path = path.clone();
         cmd_path.push(command.spec.name.clone());
-        out.push((cmd_path.join(" "), command.spec.metadata().scopes.clone()));
+        let mut scopes = command.spec.metadata().scopes.clone();
+        // The WordPress commands ask for execute access inside the handler,
+        // after the branches for preview and read-only resume.
+        if group
+            .group
+            .feature_flag
+            .as_ref()
+            .is_some_and(|flag| flag.key == crate::hosting::execution::FLAG)
+        {
+            scopes.push(super::HOSTING_EXECUTION_EXECUTE.to_owned());
+        }
+        out.push((cmd_path.join(" "), scopes));
     }
     for sub in &group.groups {
         walk_group(sub, path.clone(), out);
