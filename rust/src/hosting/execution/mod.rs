@@ -27,8 +27,9 @@ pub(crate) fn protect_argument_metadata(
     args: &serde_json::Map<String, serde_json::Value>,
 ) {
     let verbose = &middleware.verbose;
-    let omit_args = |field: &str| !matches!(field, "args" | "effective_args");
-    if verbose != "all" && verbose.split(',').map(str::trim).all(omit_args) {
+    // Filtering a field list can leave just `all`, which the engine expands.
+    let keep_field = |field: &str| !matches!(field, "all" | "args" | "effective_args");
+    if verbose.split(',').map(str::trim).all(keep_field) {
         return;
     }
     let is_named = matches!(
@@ -47,7 +48,7 @@ pub(crate) fn protect_argument_metadata(
             verbose
                 .split(',')
                 .map(str::trim)
-                .filter(|field| omit_args(field))
+                .filter(|field| keep_field(field))
                 .collect::<Vec<_>>()
                 .join(",")
         };

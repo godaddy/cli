@@ -249,18 +249,22 @@ pub(super) async fn send_and_report(
             )
             .into());
         }
-        serde_json::from_slice::<Value>(&body_bytes)
-            .ok()
-            .filter(|body| valid_execution_response(route, status_code, body))
-            .ok_or_else(|| {
-                safe_execution_error(
-                    Some(status_code),
-                    &response_headers_raw,
-                    &sent_id,
-                    None,
-                    true,
-                )
-            })?
+        if parsed_method == reqwest::Method::HEAD {
+            Value::Null
+        } else {
+            serde_json::from_slice::<Value>(&body_bytes)
+                .ok()
+                .filter(|body| valid_execution_response(route, status_code, body))
+                .ok_or_else(|| {
+                    safe_execution_error(
+                        Some(status_code),
+                        &response_headers_raw,
+                        &sent_id,
+                        None,
+                        true,
+                    )
+                })?
+        }
     } else {
         parse_response_body(&body_bytes)
     };

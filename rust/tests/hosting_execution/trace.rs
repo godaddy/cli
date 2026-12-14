@@ -1,3 +1,5 @@
+use httpmock::Method::HEAD;
+
 use super::*;
 
 fn assert_metadata(trace: &str, status: &str, id: &str) {
@@ -35,9 +37,12 @@ fn named_trace_is_metadata_only_for_success_and_large_output() {
         "json",
         "--debug",
         "transport",
+        "--verbose",
+        "all,effective_args",
     ]);
     let document = result(&out, 0);
     assert_eq!(document["data"]["stdout"], captured);
+    assert!(!text(&out.stdout).contains(ARGUMENT));
     let trace = text(&out.stderr);
     for (status, id) in [
         ("200", "runner-req"),
@@ -266,6 +271,57 @@ fn execution_errors_with_or_without_graphql_in_the_path_use_safe_diagnostics() {
 }
 
 #[test]
+fn generic_execution_head_returns_null_data_with_metadata_only_tracing() {
+    let f = Fixture::new();
+    let path = format!("{APPS}/executions/{ID}");
+    let header = format!("x-review-argument:{ARGUMENT}");
+    let mut head = f.server.mock(|when, then| {
+        when.method(HEAD)
+            .path(&path)
+            .header("x-review-argument", ARGUMENT);
+        then.status(200)
+            .header("x-request-id", "execution-head")
+            .header("x-echo", CAPTURE);
+    });
+    let args = [
+        "api",
+        "call",
+        &path,
+        "--method",
+        "HEAD",
+        "--header",
+        &header,
+        "--include",
+        "--output",
+        "json",
+        "--debug",
+        "transport",
+    ];
+    for extra_args in [&[][..], &["--dry-run"][..]] {
+        let out = f.named(&[args.as_slice(), extra_args].concat());
+        let response = &result(&out, 0)["data"];
+        assert_eq!(response["status"], 200);
+        assert_eq!(response.get("data"), Some(&Value::Null));
+        assert_eq!(response["headers"]["x-echo"], CAPTURE);
+        assert_metadata(text(&out.stderr), "200", "execution-head");
+    }
+    head.assert_calls(2);
+    head.delete();
+
+    let not_found = f.server.mock(|when, then| {
+        when.method(HEAD).path(&path);
+        then.status(404)
+            .header("x-request-id", "execution-head-missing")
+            .header("x-echo", CAPTURE);
+    });
+    let out = f.named(&args);
+    assert_eq!(out.status.code(), Some(4));
+    assert!(out.stdout.is_empty());
+    assert_metadata(text(&out.stderr), "404", "execution-head-missing");
+    not_found.assert();
+}
+
+#[test]
 fn generic_post_redirect_to_execution_output_withholds_the_response_body_from_trace() {
     let f = Fixture::new();
     let output_path = format!("{APPS}/executions/{ID}/output");
@@ -364,30 +420,32 @@ fn invalid_execution_method_withholds_body_and_params_from_verbose_errors() {
     });
     let body = json!({"runner": "WP_CLI", "command": ["plugin", "update", ARGUMENT]}).to_string();
     let app_param = format!("appId={CAPTURE}");
-    let out = f.named(&[
-        "api",
-        "call",
-        "createExecution",
-        "--method",
-        "POST ",
-        "--body",
-        &body,
-        "--param",
-        &app_param,
-        "--output",
-        "json",
-        "--verbose",
-        "all",
-    ]);
-    assert!(!out.status.success());
-    assert!(out.stdout.is_empty());
-    let diagnostic = text(&out.stderr);
-    assert!(diagnostic.contains("invalid HTTP method"), "{diagnostic}");
-    for marker in [ARGUMENT, CAPTURE] {
-        assert!(
-            !diagnostic.contains(marker),
-            "invalid method exposed {marker}"
-        );
+    for verbose in ["all", "all,args", "all, effective_args"] {
+        let out = f.named(&[
+            "api",
+            "call",
+            "createExecution",
+            "--method",
+            "POST ",
+            "--body",
+            &body,
+            "--param",
+            &app_param,
+            "--output",
+            "json",
+            "--verbose",
+            verbose,
+        ]);
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        let diagnostic = text(&out.stderr);
+        assert!(diagnostic.contains("invalid HTTP method"), "{diagnostic}");
+        for marker in [ARGUMENT, CAPTURE] {
+            assert!(
+                !diagnostic.contains(marker),
+                "{verbose:?} exposed {marker} for an invalid method"
+            );
+        }
     }
     unexpected.assert_calls(0);
 }
