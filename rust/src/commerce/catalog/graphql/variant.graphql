@@ -1,0 +1,19 @@
+query Variant($id: String!) {
+  sku(id: $id) {
+    id
+    name
+    label
+    code
+    status
+    description
+    weight
+    unitOfWeight
+    disableShipping
+    createdAt
+    updatedAt
+    archivedAt
+    skuGroup {
+      id
+    }
+  }
+}

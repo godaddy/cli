@@ -24,10 +24,10 @@ use crate::{
 };
 
 /// Products on a page when `--limit` is not given.
-const DEFAULT_LIMIT: i64 = 25;
+pub(super) const DEFAULT_LIMIT: i64 = 25;
 
 /// The most `--limit` accepts: the most the API returns in one request.
-const MAX_LIMIT: i64 = 100;
+pub(super) const MAX_LIMIT: i64 = 100;
 
 /// The statuses a product can have, in the form the API takes them.
 const STATUSES: [&str; 3] = ["DRAFT", "ACTIVE", "ARCHIVED"];
@@ -78,7 +78,7 @@ struct ListArgs {
 
 /// One `--status` value as the API takes it. Case does not matter, so `active`
 /// and `ACTIVE` both work.
-fn parse_status(value: &str) -> std::result::Result<String, String> {
+pub(super) fn parse_status(value: &str) -> std::result::Result<String, String> {
     let upper = value.trim().to_ascii_uppercase();
     if STATUSES.contains(&upper.as_str()) {
         Ok(upper)
@@ -103,13 +103,13 @@ fn statuses_key(statuses: &[String]) -> String {
 /// filter it was issued for in front of it. A cursor means a position in one
 /// particular list, so it must not be reused with another filter, and putting the
 /// filter in the token is how a changed `--status` is noticed.
-fn issue_token(statuses: &[String], cursor: &str) -> String {
+pub(super) fn issue_token(statuses: &[String], cursor: &str) -> String {
     format!("{}|{cursor}", statuses_key(statuses))
 }
 
-/// The error for a `--continue` token that is not one this command issued.
-fn bad_token() -> CliCoreError {
-    GddyError::validation("the --continue token is not one `product list` printed")
+/// The error for a `--continue` token that is not one the list command printed.
+pub(super) fn bad_token() -> CliCoreError {
+    GddyError::validation("the --continue token is invalid")
         .with_fix(
             "Copy the token exactly as the previous page printed it, or leave \
             --continue off to start from the first page.",
@@ -126,7 +126,7 @@ fn bad_token() -> CliCoreError {
 /// variable is empty, and where a script would otherwise read page one again
 /// without noticing. The token is used as given and not trimmed, since its
 /// cursor is the API's and opaque.
-fn resume_cursor(token: Option<&str>, statuses: &[String]) -> Result<Option<String>> {
+pub(super) fn resume_cursor(token: Option<&str>, statuses: &[String]) -> Result<Option<String>> {
     let Some(token) = token else {
         return Ok(None);
     };

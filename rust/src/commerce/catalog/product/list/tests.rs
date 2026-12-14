@@ -351,7 +351,7 @@ fn a_token_this_command_did_not_issue_is_refused() {
         let text = text_of(&error);
         assert_eq!(code_of(&error), codes::VALIDATION_ERROR, "{token:?}");
         assert!(
-            text.contains("is not one `product list` printed"),
+            text.contains("the --continue token is invalid"),
             "{token:?} with {filter:?} should be called not a token: {text}"
         );
         assert!(text.contains("leave --continue off"), "{token:?}: {text}");

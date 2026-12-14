@@ -22,8 +22,8 @@ use serde_json::{Value, from_value};
 use uuid::Uuid;
 
 use super::operations::{
-    Product, ProductArchive, ProductCreate, ProductList, ProductUpdate, product, product_archive,
-    product_create, product_list, product_update,
+    Product, ProductArchive, ProductCreate, ProductList, ProductUpdate, Variant, VariantList,
+    product, product_archive, product_create, product_list, product_update, variant, variant_list,
 };
 use crate::{
     api::http::encode_path_segment, commerce::client::http_error, environments, error::GddyError,
@@ -121,9 +121,10 @@ impl CatalogClient {
     /// missing. No part of a response body reaches an error, and neither does the
     /// text of an `errors` entry: see [`graphql_error`].
     ///
-    /// `fields` are the root fields the operation selects. A server answers with
-    /// an entry for each, `null` when there is nothing, so one that is absent
-    /// means the answer is not an answer to this query. Without that check a
+    /// `fields` are the root fields the operation selects, and any nullable field
+    /// below one whose absence would read as "nothing there" (see [`answers`]). A
+    /// server answers with an entry for each, `null` when there is nothing, so one
+    /// that is absent means the answer is not an answer to this query. Without that check a
     /// `data` that is empty, or holds something else, reads as "no results", and
     /// a broken response would look like an empty catalog.
     async fn send<Q: GraphQLQuery>(
@@ -264,7 +265,7 @@ impl CatalogClient {
                         in_: Some(values.to_vec()),
                     }),
                 },
-                &["skuGroups"],
+                &["skuGroups.edges"],
                 if after.is_some() {
                     bad_continue_token
                 } else {
@@ -276,6 +277,71 @@ impl CatalogClient {
             check_page(page)?;
         }
         Ok(data.sku_groups)
+    }
+
+    /// One variant, by id. `None` when the store has no variant with that id,
+    /// which the API says with an explicit `null`.
+    pub(super) async fn get_variant(&self, id: &str) -> Result<Option<variant::VariantSku>> {
+        let data = self
+            .send::<Variant>(
+                variant::Variables { id: id.to_owned() },
+                &["sku"],
+                request_refused,
+            )
+            .await?;
+        Ok(data.sku)
+    }
+
+    /// One page of a product's variants, `first` at a time after the cursor
+    /// `after`, optionally only those whose status is one of `status`. `None`
+    /// when the store has no product with that id; a product with no variants is
+    /// an empty page.
+    ///
+    /// A cursor the subgraph refuses is reported as a bad `--continue` token.
+    /// One taken from another product's list is not refused but read as the end
+    /// of this one, so the caller binds a token to its product.
+    pub(super) async fn list_variants(
+        &self,
+        product_id: &str,
+        first: i64,
+        after: Option<&str>,
+        status: Option<&[String]>,
+    ) -> Result<Option<variant_list::VariantListSkuGroup>> {
+        let data = self
+            .send::<VariantList>(
+                variant_list::Variables {
+                    id: product_id.to_owned(),
+                    first: Some(first),
+                    after: after.map(str::to_owned),
+                    status: status.map(|values| variant_list::SKUStatusFilter {
+                        eq: None,
+                        in_: Some(values.to_vec()),
+                    }),
+                },
+                &["skuGroup.skus.edges"],
+                if after.is_some() {
+                    bad_continue_token
+                } else {
+                    request_refused
+                },
+            )
+            .await?;
+        if let Some(skus) = data
+            .sku_group
+            .as_ref()
+            .and_then(|group| group.skus.as_ref())
+        {
+            check_connection(
+                skus.page_info.has_next_page,
+                skus.page_info.end_cursor.as_deref(),
+                skus.edges
+                    .iter()
+                    .flatten()
+                    .all(|edge| edge.as_ref().is_some_and(|edge| edge.node.is_some())),
+                "variant",
+            )?;
+        }
+        Ok(data.sku_group)
     }
 
     /// Creates a product and returns it as the API stored it. The API answers
@@ -466,12 +532,34 @@ fn is_plain(text: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
 }
 
-/// Whether `data` has an entry for every root field in `fields`. A server
-/// answers with one for each field a query selects, `null` when there is nothing,
-/// so a missing one means the answer is not an answer to the query.
-fn answers(data: &Value, fields: &[&str]) -> bool {
-    data.as_object()
-        .is_some_and(|data| fields.iter().all(|field| data.contains_key(*field)))
+/// Whether `data` has an entry for every path in `paths`, each a field name or
+/// dotted names for one inside it (`skuGroup.skus`). A path needs every name along
+/// it, so it stands for its own prefixes too. A server answers with an entry for
+/// each field a query selects, `null` when there is nothing, so a missing one
+/// means the answer is not an answer to the query.
+///
+/// A path is followed through objects and stops, satisfied, at a `null`: a product
+/// that is not there has no variants to be missing. An entry that is absent from
+/// an object that is there is what fails, since a nullable field that was left out
+/// reads the same as one that is empty, and an empty page ends a walk.
+fn answers(data: &Value, paths: &[&str]) -> bool {
+    // The answer itself has to be an object: only something below a root field can
+    // be `null` and still count.
+    data.is_object()
+        && paths.iter().all(|path| {
+            let mut current = data;
+            for name in path.split('.') {
+                match current {
+                    Value::Null => return true,
+                    Value::Object(members) => match members.get(name) {
+                        Some(next) => current = next,
+                        None => return false,
+                    },
+                    _ => return false,
+                }
+            }
+            true
+        })
 }
 
 /// The error for a request the subgraph says it cannot act on, when nothing in
@@ -501,23 +589,35 @@ fn bad_continue_token() -> CliCoreError {
 /// early on one with no cursor, and a null edge or node would drop a product
 /// from the list without a word.
 fn check_page(page: &product_list::ProductListSkuGroups) -> Result<()> {
-    let has_cursor = page
-        .page_info
-        .end_cursor
-        .as_deref()
-        .is_some_and(|cursor| !cursor.trim().is_empty());
-    if page.page_info.has_next_page && !has_cursor {
+    check_connection(
+        page.page_info.has_next_page,
+        page.page_info.end_cursor.as_deref(),
+        page.edges
+            .iter()
+            .flatten()
+            .all(|edge| edge.as_ref().is_some_and(|edge| edge.node.is_some())),
+        "product",
+    )
+}
+
+/// The checks on a page that are the same for every list: a next page has a way
+/// to reach it, and every item listed is described. `what` names an item.
+fn check_connection(
+    has_next_page: bool,
+    end_cursor: Option<&str>,
+    all_described: bool,
+    what: &str,
+) -> Result<()> {
+    let has_cursor = end_cursor.is_some_and(|cursor| !cursor.trim().is_empty());
+    if has_next_page && !has_cursor {
         return Err(malformed(
             "it said there was a next page but gave no way to reach it",
         ));
     }
-    let described = page
-        .edges
-        .iter()
-        .flatten()
-        .all(|edge| edge.as_ref().is_some_and(|edge| edge.node.is_some()));
-    if !described {
-        return Err(malformed("it listed a product without describing it"));
+    if !all_described {
+        return Err(malformed(&format!(
+            "it listed a {what} without describing it"
+        )));
     }
     Ok(())
 }
