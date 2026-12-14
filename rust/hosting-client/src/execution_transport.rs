@@ -30,6 +30,7 @@ impl Route {
 }
 
 /// Classify the resolved request, regardless of how the caller selected it.
+/// Match the route at the end of the path to allow a proxy's base URL prefix.
 /// Decode the routing words too, in case an intermediary decodes path escapes.
 pub fn route(method: &Method, path: &str) -> Option<Route> {
     route_segments(method, path).or_else(|| {
@@ -43,11 +44,11 @@ pub fn route(method: &Method, path: &str) -> Option<Route> {
 fn route_segments(method: &Method, path: &str) -> Option<Route> {
     let segments: Vec<_> = path.split('/').filter(|part| !part.is_empty()).collect();
     match (method.as_str(), segments.as_slice()) {
-        ("GET", ["v1", "hosting", "apps", _, "execution-runners"]) => Some(Route::Runners),
-        ("GET", ["v1", "hosting", "apps", _, "executions"]) => Some(Route::List),
-        ("POST", ["v1", "hosting", "apps", _, "executions"]) => Some(Route::Submit),
-        ("GET", ["v1", "hosting", "apps", _, "executions", _]) => Some(Route::Detail),
-        ("GET", ["v1", "hosting", "apps", _, "executions", _, "output"]) => Some(Route::Output),
+        ("GET", [.., "v1", "hosting", "apps", _, "execution-runners"]) => Some(Route::Runners),
+        ("GET", [.., "v1", "hosting", "apps", _, "executions"]) => Some(Route::List),
+        ("POST", [.., "v1", "hosting", "apps", _, "executions"]) => Some(Route::Submit),
+        ("GET", [.., "v1", "hosting", "apps", _, "executions", _]) => Some(Route::Detail),
+        ("GET", [.., "v1", "hosting", "apps", _, "executions", _, "output"]) => Some(Route::Output),
         _ => None,
     }
 }

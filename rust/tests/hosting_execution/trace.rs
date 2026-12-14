@@ -13,8 +13,8 @@ fn assert_metadata(trace: &str, status: &str, id: &str) {
 }
 
 #[test]
-fn named_trace_is_metadata_only_for_success_and_large_output() {
-    let f = Fixture::new();
+fn named_trace_is_metadata_only_with_a_prefixed_api_url_and_large_output() {
+    let f = Fixture::with_api_prefix("/proxy/api");
     let runner = f.runners("plugin.update");
     let submit = f.submit(
         "plugin.update",
@@ -131,13 +131,21 @@ fn named_trace_and_diagnostics_redact_submit_refusal_and_malformed_output() {
 
 #[test]
 fn generic_trace_redacts_bodies_for_operation_ids_and_literal_paths() {
-    for selector in ["operation id", "full path", "catalog path"] {
+    for (selector, api_prefix, literal_prefix) in [
+        ("operation id", "", ""),
+        ("full path", "", ""),
+        ("catalog path", "", ""),
+        ("full path", "/proxy/api", ""),
+        ("full path", "", "/proxy/api"),
+    ] {
         let operation_id = selector == "operation id";
-        let f = Fixture::new();
+        let f = Fixture::with_api_prefix(api_prefix);
         let body = json!({"runner":"WP_CLI","action":"plugin.update","command":["plugin","update",ARGUMENT]});
         let body = body.to_string();
-        let literal_submit = format!("{APPS}/executions");
-        let literal_output = format!("{APPS}/executions/{ID}/output");
+        let literal_submit = format!("{literal_prefix}{APPS}/executions");
+        let literal_output = format!("{literal_prefix}{APPS}/executions/{ID}/output");
+        let submit_path = format!("{api_prefix}{literal_submit}");
+        let output_path = format!("{api_prefix}{literal_output}");
         let post_selector = match selector {
             "operation id" => "createExecution",
             "catalog path" => literal_submit
@@ -185,7 +193,7 @@ fn generic_trace_redacts_bodies_for_operation_ids_and_literal_paths() {
 
         let mut submit = f.server.mock(|when, then| {
             when.method(POST)
-                .path(&literal_submit)
+                .path(&submit_path)
                 .json_body(serde_json::from_str::<Value>(&body).expect("request fixture"));
             then.status(202)
                 .header("x-request-id", "generic-post-req")
@@ -193,13 +201,14 @@ fn generic_trace_redacts_bodies_for_operation_ids_and_literal_paths() {
         });
         let captured = format!("{CAPTURE}\n{}", "x".repeat(160_000));
         let mut output = f.server.mock(|when, then| {
-            when.method(GET).path(&literal_output);
+            when.method(GET).path(&output_path);
             then.status(200)
                 .header("x-request-id", "generic-output-req")
                 .json_body(json!({"executionId": ID, "stream": "STDOUT", "content": captured}));
         });
         let out = f.named(&post);
         assert_eq!(result(&out, 0)["data"]["data"]["executionId"], ID);
+        assert!(!text(&out.stdout).contains(ARGUMENT));
         assert_metadata(text(&out.stderr), "202", "generic-post-req");
         let out = f.named(&get);
         assert_eq!(result(&out, 0)["data"]["data"]["content"], captured);
@@ -211,7 +220,7 @@ fn generic_trace_redacts_bodies_for_operation_ids_and_literal_paths() {
 
         let rejected = f.server.mock(|when, then| {
             when.method(POST)
-                .path(&literal_submit)
+                .path(&submit_path)
                 .json_body(serde_json::from_str::<Value>(&body).expect("request fixture"));
             then.status(422)
                 .header("x-request-id", "generic-refusal")
@@ -220,7 +229,7 @@ fn generic_trace_redacts_bodies_for_operation_ids_and_literal_paths() {
                 ]}));
         });
         let malformed = f.server.mock(|when, then| {
-            when.method(GET).path(&literal_output);
+            when.method(GET).path(&output_path);
             then.status(200)
                 .header("x-request-id", "generic-malformed")
                 .body(format!("{{malformed {ARGUMENT} {CAPTURE}"));

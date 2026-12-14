@@ -23,17 +23,23 @@ const TOKEN: &str = "mock-oauth-access";
 struct Fixture {
     server: MockServer,
     config: tempfile::TempDir,
+    apps_path: String,
 }
 
 impl Fixture {
     fn new() -> Self {
+        Self::with_api_prefix("")
+    }
+
+    fn with_api_prefix(api_prefix: &str) -> Self {
         let fixture = Self {
             server: MockServer::start(),
             config: tempfile::tempdir().expect("temporary config directory"),
+            apps_path: format!("{api_prefix}{APPS}"),
         };
         fs::create_dir_all(fixture.config.path().join("gddy/credentials"))
             .expect("credential directory");
-        let url = fixture.server.base_url();
+        let url = format!("{}{api_prefix}", fixture.server.base_url());
         fs::write(fixture.config.path().join("gddy/environments.toml"), format!(
             "[mock]\napi_url = {url:?}\nhosting_api_url = \"{url}/v1/hosting\"\nclient_id = \"mock-client\"\n\n[mock.feature_overrides]\nhosting-execution = \"ga\"\n"
         )).expect("configure the loopback environment");
@@ -91,7 +97,7 @@ impl Fixture {
 
     fn runners<'a>(&'a self, action: &str) -> Mock<'a> {
         self.server.mock(|when, then| {
-            when.method(GET).path(format!("{APPS}/execution-runners"))
+            when.method(GET).path(format!("{}/execution-runners", self.apps_path))
                 .header("authorization", format!("Bearer {TOKEN}"));
             then.status(200).header("x-request-id", "runner-req").json_body(json!({
                 "items": [{"runner": "WP_CLI", "acceptsCommand": true, "actions": [{"key": action}]}]
@@ -108,7 +114,7 @@ impl Fixture {
     ) -> Mock<'a> {
         self.server.mock(|when, then| {
             when.method(POST)
-                .path(format!("{APPS}/executions"))
+                .path(format!("{}/executions", self.apps_path))
                 .header("authorization", format!("Bearer {TOKEN}"))
                 .header_exists("idempotency-key")
                 .json_body(json!({"runner": "WP_CLI", "action": action, "command": command}));
@@ -121,7 +127,7 @@ impl Fixture {
 
     fn output<'a>(&'a self, stream: &str, text: &str) -> Mock<'a> {
         self.server.mock(|when, then| {
-            when.method(GET).path(format!("{APPS}/executions/{ID}/output")).query_param("stream", stream)
+            when.method(GET).path(format!("{}/executions/{ID}/output", self.apps_path)).query_param("stream", stream)
                 .header("authorization", format!("Bearer {TOKEN}"));
             then.status(200).header("x-request-id", format!("output-{stream}"))
                 .json_body(json!({"executionId": ID, "stream": stream, "content": text, "truncated": false}));
