@@ -3,43 +3,40 @@
 use hosting_client::execution_transport::{Route, route};
 use reqwest::{Method, Url};
 
-use super::catalog::{Domain, Endpoint, catalog, locate_by_path, resolve_operation};
+use super::{
+    call::CallTarget,
+    catalog::{Domain, Endpoint},
+};
 
 /// Protect execution arguments before the engine can attach them to an error.
-pub(crate) fn should_redact_call_arguments(endpoint: &str, method: &str) -> bool {
+pub(crate) fn should_redact_call_arguments(
+    endpoint: &str,
+    method: &str,
+    params: &[String],
+    env: &str,
+) -> bool {
     let Ok(parsed_method) = method.parse::<Method>() else {
         // Invalid methods fail before routing, while the engine still has the
         // full body and parameters available for verbose error metadata.
         return true;
     };
-    let resolved = if endpoint.starts_with('/') {
-        // Parse as an absolute URL just as the HTTP client does. The origin
-        // is only a parser anchor. It preserves the leading slash, resolves
-        // dot segments, and keeps the fragment and query out of the path.
-        let Ok(url) = Url::parse(&format!("https://catalog.invalid{endpoint}")) else {
-            return true;
-        };
-        let path = url.path();
-        if route(&parsed_method, path).is_some() || route(&Method::GET, path).is_some() {
-            return true;
-        }
-        let literal = endpoint.split_once('?').map_or(endpoint, |(path, _)| path);
-        locate_by_path(catalog(), literal, method).and_then(|matched| {
-            if matched.is_some() || literal == path {
-                Ok(matched)
-            } else {
-                locate_by_path(catalog(), path, method)
-            }
-        })
-    } else {
-        resolve_operation(catalog(), endpoint, None).map(Some)
-    };
     // The handler reports resolution errors with the engine's argument
     // metadata still available. Protect it when there is no certain route.
-    let Ok(matched) = resolved else {
+    let Ok(target) = CallTarget::resolve(endpoint, method, params) else {
         return true;
     };
-    hosting_catalog_route(&parsed_method, matched).is_some()
+    if hosting_catalog_route(&parsed_method, target.catalog_match).is_some() {
+        return true;
+    }
+    // A custom base can contribute segments of the execution route. Check
+    // the same composed URL the handler sends, with normal URL resolution.
+    let Ok(raw_url) = target.url(env) else {
+        return true;
+    };
+    let Ok(url) = Url::parse(&raw_url) else {
+        return true;
+    };
+    route(&parsed_method, url.path()).is_some() || route(&Method::GET, url.path()).is_some()
 }
 
 pub(super) fn hosting_catalog_route(

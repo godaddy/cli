@@ -28,6 +28,7 @@ struct HumanOutput {
 enum TerminalEscape {
     Human,
     Json,
+    Toon,
 }
 
 tokio::task_local! {
@@ -121,15 +122,10 @@ pub(crate) fn acceptance_write_pending() -> bool {
         .unwrap_or(false)
 }
 
-pub(crate) fn protect_terminal_result(output_format: &str, result: &mut Value) {
+pub(crate) fn protect_terminal_stdout(output_format: &str) {
     let format = match output_format {
         "human" => TerminalEscape::Human,
-        "toon" => {
-            // Unlike JSON, TOON can leave strings unquoted. Escape the data
-            // before rendering so the encoder can quote the new characters.
-            escape_for_stdout_terminal(result);
-            return;
-        }
+        "toon" => TerminalEscape::Toon,
         _ => TerminalEscape::Json,
     };
     let _ = PROCESS_OUTPUT.try_with(|process| process.escape_stdout.set(Some(format)));
@@ -233,35 +229,6 @@ fn verdict_issue(run: &Execution) -> Option<&'static str> {
         .find_map(|detail| safe_issue(detail.issue.as_deref()?))
 }
 
-fn escape_for_stdout_terminal(value: &mut Value) {
-    fn visit(value: &mut Value) {
-        match value {
-            Value::String(text) => *text = escaped(text),
-            Value::Array(items) => items.iter_mut().for_each(visit),
-            Value::Object(fields) => {
-                fields.values_mut().for_each(visit);
-                if fields
-                    .keys()
-                    .any(|key| key.chars().any(needs_terminal_escape))
-                {
-                    *fields = std::mem::take(fields)
-                        .into_iter()
-                        .map(|(key, value)| {
-                            // Escape literal backslashes too so a key spelling
-                            // an escape never collides with a key that uses it.
-                            (escaped(&key.replace('\\', "\\\\")), value)
-                        })
-                        .collect();
-                }
-            }
-            _ => {}
-        }
-    }
-    if stdout_is_terminal() {
-        visit(value);
-    }
-}
-
 fn stdout_is_terminal() -> bool {
     io::stdout().is_terminal()
 }
@@ -285,6 +252,14 @@ fn needs_terminal_escape(ch: char) -> bool {
 }
 
 fn escape_rendered(text: &str, format: TerminalEscape) -> String {
+    match format {
+        TerminalEscape::Toon => escape_toon(text),
+        TerminalEscape::Json => escape_text(text, false),
+        TerminalEscape::Human => escape_text(text, true),
+    }
+}
+
+fn escape_text(text: &str, human: bool) -> String {
     use std::fmt::Write as _;
     let mut safe = String::with_capacity(text.len());
     for ch in text.chars() {
@@ -292,15 +267,65 @@ fn escape_rendered(text: &str, format: TerminalEscape) -> String {
             let code = u32::from(ch);
             // Raw characters covered by this check occur only inside JSON
             // strings, and all fit in a single four-digit Unicode escape.
-            let _ = match format {
-                TerminalEscape::Json => write!(safe, "\\u{code:04x}"),
-                TerminalEscape::Human => write!(safe, "\\u{{{code:x}}}"),
+            let _ = if human {
+                write!(safe, "\\u{{{code:x}}}")
+            } else {
+                write!(safe, "\\u{code:04x}")
             };
         } else {
             safe.push(ch);
         }
     }
     safe
+}
+
+fn escape_toon(text: &str) -> String {
+    if !text.chars().any(needs_terminal_escape) {
+        return text.to_owned();
+    }
+    // The encoder already escapes control characters with JSON escapes.
+    // Raw bidi controls can still occur in quoted or bare strings. Quote a
+    // bare token before adding its escape so the decoded value is preserved.
+    let mut output = String::with_capacity(text.len());
+    let mut quoted = false;
+    let mut start = 0;
+    let mut chars = text.char_indices();
+    while let Some((index, ch)) = chars.next() {
+        match (quoted, ch) {
+            (true, '\\') => {
+                let _ = chars.next();
+            }
+            (true, '"') => {
+                output.push_str(&escape_text(&text[start..index], false));
+                output.push(ch);
+                start = index + 1;
+                quoted = false;
+            }
+            (false, '"' | '\n' | ',' | ':' | '[' | ']' | '{' | '}') => {
+                append_toon_token(&mut output, &text[start..index]);
+                output.push(ch);
+                start = index + 1;
+                quoted = ch == '"';
+            }
+            _ => {}
+        }
+    }
+    append_toon_token(&mut output, &text[start..]);
+    output
+}
+
+fn append_toon_token(output: &mut String, token: &str) {
+    if !token.chars().any(needs_terminal_escape) {
+        output.push_str(token);
+        return;
+    }
+    // Leading indentation and a list-entry dash belong to the TOON syntax.
+    let trimmed = token.trim_start();
+    let value = trimmed.strip_prefix("- ").unwrap_or(trimmed);
+    output.push_str(&token[..token.len() - value.len()]);
+    output.push('"');
+    output.push_str(&escape_text(value, false));
+    output.push('"');
 }
 
 #[cfg(test)]

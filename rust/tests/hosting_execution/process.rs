@@ -360,28 +360,22 @@ fn named_execution_projections_protect_terminal_output_in_every_format() {
     let f = Fixture::new();
     f.scopes(&[READ]);
     let title = "run details\u{1b}\u{9b}\u{202e}";
+    let bare_title = "bare\u{202e}text";
     let detail = f.server.mock(|when, then| {
         when.method(GET).path(format!("{APPS}/executions/{ID}"));
-        let mut run = execution("plugin.list", "COMPLETED", false);
-        run["links"] = json!([{"title": title}]);
+        let mut run = execution("plugin.list", "COMPLETED", true);
+        run["links"] = json!([{"title": title}, {"title": bare_title}]);
         then.status(200).json_body(run);
     });
-    let args = |format| {
+    let stdout = f.output("STDOUT", "\u{1b}X");
+    let stderr = f.output("STDERR", "");
+    let args = |format, expr| {
         [
-            "hosting",
-            "plugin",
-            "list",
-            "--app-id",
-            APP,
-            "--resume",
-            ID,
-            "--expr",
-            "execution.links[0].title",
-            "--output",
-            format,
+            "hosting", "plugin", "list", "--app-id", APP, "--resume", ID, "--expr", expr,
+            "--output", format,
         ]
     };
-    for format in ["human", "json", "toon"] {
+    let read_terminal = |args: &[&str]| {
         let pty = nix::pty::openpty(None, None).expect("open terminal for subprocess");
         let reader = std::thread::spawn(move || {
             let mut bytes = Vec::new();
@@ -392,12 +386,24 @@ fn named_execution_projections_protect_terminal_output_in_every_format() {
             bytes
         });
         let mut out = f
-            .cli(&args(format))
+            .cli(args)
             .stdout(Stdio::from(pty.slave))
             .output()
             .expect("run gddy with a terminal");
         out.stdout = reader.join().expect("read terminal");
         assert!(out.status.success(), "{}", text(&out.stderr));
+        out
+    };
+    let projected_title = "execution.links[0].title";
+    let toon_data = |output: &Output| {
+        text(&output.stdout)
+            .lines()
+            .find_map(|line| line.strip_prefix("data: "))
+            .expect("TOON data line")
+            .to_owned()
+    };
+    for format in ["human", "json", "toon"] {
+        let out = read_terminal(&args(format, projected_title));
         let terminal = text(&out.stdout);
         assert!(
             terminal.contains("run details"),
@@ -409,10 +415,40 @@ fn named_execution_projections_protect_terminal_output_in_every_format() {
         );
         if format == "json" {
             assert_eq!(result(&out, 0)["data"], title);
+        } else if format == "toon" {
+            assert_eq!(
+                serde_json::from_str::<String>(&toon_data(&out)).expect("quoted TOON string"),
+                title
+            );
         }
     }
-    assert_eq!(result(&f.named(&args("json")), 0)["data"], title);
-    detail.assert_calls(4);
+    assert_eq!(
+        result(&f.named(&args("json", projected_title)), 0)["data"],
+        title
+    );
+
+    let bare_args = args("toon", "execution.links[1].title");
+    let piped_bare = f.named(&bare_args);
+    assert!(piped_bare.status.success());
+    assert_eq!(toon_data(&piped_bare), bare_title);
+    let quoted = toon_data(&read_terminal(&bare_args));
+    assert!(!quoted.contains('\u{202e}'));
+    assert_eq!(
+        serde_json::from_str::<String>(&quoted).expect("quoted TOON string"),
+        bare_title
+    );
+
+    let length_args = args("toon", "length(stdout)");
+    let piped_length = f.named(&length_args);
+    assert!(piped_length.status.success());
+    assert_eq!(toon_data(&piped_length), "2");
+    assert_eq!(
+        toon_data(&read_terminal(&length_args)),
+        toon_data(&piped_length)
+    );
+    for mock in [detail, stdout, stderr] {
+        mock.assert_calls(8);
+    }
 }
 
 #[test]

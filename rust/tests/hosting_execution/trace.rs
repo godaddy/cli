@@ -137,20 +137,33 @@ fn generic_trace_redacts_bodies_for_operation_ids_and_literal_paths() {
         ("catalog path", "", ""),
         ("full path", "/proxy/api", ""),
         ("full path", "", "/proxy/api"),
+        ("base path", "/v1/hosting/apps", ""),
     ] {
         let operation_id = selector == "operation id";
-        let f = Fixture::with_api_prefix(api_prefix);
+        let composed = selector == "base path";
+        let f = if composed {
+            Fixture::with_base_paths(api_prefix, "/v1/hosting")
+        } else {
+            Fixture::with_api_prefix(api_prefix)
+        };
         let body = json!({"runner":"WP_CLI","action":"plugin.update","command":["plugin","update",ARGUMENT]});
         let body = body.to_string();
         let literal_submit = format!("{literal_prefix}{APPS}/executions");
         let literal_output = format!("{literal_prefix}{APPS}/executions/{ID}/output");
-        let submit_path = format!("{api_prefix}{literal_submit}");
-        let output_path = format!("{api_prefix}{literal_output}");
+        let (submit_path, output_path) = if composed {
+            (literal_submit.clone(), literal_output.clone())
+        } else {
+            (
+                format!("{api_prefix}{literal_submit}"),
+                format!("{api_prefix}{literal_output}"),
+            )
+        };
         let post_selector = match selector {
             "operation id" => "createExecution",
             "catalog path" => literal_submit
                 .strip_prefix("/v1/hosting")
                 .expect("relative route"),
+            "base path" => literal_submit.strip_prefix(api_prefix).expect("base path"),
             _ => &literal_submit,
         };
         let get_selector = match selector {
@@ -158,6 +171,7 @@ fn generic_trace_redacts_bodies_for_operation_ids_and_literal_paths() {
             "catalog path" => literal_output
                 .strip_prefix("/v1/hosting")
                 .expect("relative route"),
+            "base path" => literal_output.strip_prefix(api_prefix).expect("base path"),
             _ => &literal_output,
         };
         let app_param = format!("appId={APP}");
@@ -186,15 +200,24 @@ fn generic_trace_redacts_bodies_for_operation_ids_and_literal_paths() {
             "--debug",
             "transport",
         ];
+        let private_param = format!("traceNote={CAPTURE}");
         if operation_id {
             post.extend(["--param", &app_param]);
             get.extend(["--param", &app_param, "--param", &exec_param]);
+        } else if composed {
+            post.extend(["--param", &private_param]);
         }
+        let expected_body = if composed {
+            json!({"runner": "WP_CLI", "action": "plugin.update",
+                "command": ["plugin", "update", ARGUMENT], "traceNote": CAPTURE})
+        } else {
+            serde_json::from_str::<Value>(&body).expect("request fixture")
+        };
 
         let mut submit = f.server.mock(|when, then| {
             when.method(POST)
                 .path(&submit_path)
-                .json_body(serde_json::from_str::<Value>(&body).expect("request fixture"));
+                .json_body(expected_body.clone());
             then.status(202)
                 .header("x-request-id", "generic-post-req")
                 .json_body(execution("plugin.update", "COMPLETED", true));
@@ -209,6 +232,7 @@ fn generic_trace_redacts_bodies_for_operation_ids_and_literal_paths() {
         let out = f.named(&post);
         assert_eq!(result(&out, 0)["data"]["data"]["executionId"], ID);
         assert!(!text(&out.stdout).contains(ARGUMENT));
+        assert!(!text(&out.stdout).contains(CAPTURE));
         assert_metadata(text(&out.stderr), "202", "generic-post-req");
         let out = f.named(&get);
         assert_eq!(result(&out, 0)["data"]["data"]["content"], captured);
@@ -221,7 +245,7 @@ fn generic_trace_redacts_bodies_for_operation_ids_and_literal_paths() {
         let rejected = f.server.mock(|when, then| {
             when.method(POST)
                 .path(&submit_path)
-                .json_body(serde_json::from_str::<Value>(&body).expect("request fixture"));
+                .json_body(expected_body.clone());
             then.status(422)
                 .header("x-request-id", "generic-refusal")
                 .json_body(json!({"message": ARGUMENT, "details": [

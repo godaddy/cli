@@ -368,7 +368,7 @@ pub(super) async fn send_and_report(
         result["headers"] = Value::Object(headers);
     }
     if protected_response.is_some() {
-        crate::hosting::execution::output::protect_terminal_result(output_format, &mut result);
+        crate::hosting::execution::output::protect_terminal_stdout(output_format);
     }
 
     Ok(CommandResult::new(result))

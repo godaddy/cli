@@ -39,7 +39,20 @@ pub(crate) fn protect_argument_metadata(
     let arg = |name| args.get(name).and_then(serde_json::Value::as_str);
     let is_generic = command == "api:call"
         && arg("endpoint").is_some_and(|endpoint| {
-            crate::api::should_redact_call_arguments(endpoint, arg("method").unwrap_or("GET"))
+            let params = args
+                .get("param")
+                .and_then(serde_json::Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            crate::api::should_redact_call_arguments(
+                endpoint,
+                arg("method").unwrap_or("GET"),
+                &params,
+                &middleware.env,
+            )
         });
     if is_named || is_generic {
         middleware.verbose = if verbose == "all" {
@@ -182,11 +195,11 @@ pub(super) fn command(action: Action, description: &'static str) -> RuntimeComma
         );
     }
     RuntimeCommandSpec::new_with_context(spec, move |ctx| async move {
-        let mut result = run_named(&ctx, action).await.map_err(|error| match error {
+        let result = run_named(&ctx, action).await.map_err(|error| match error {
             CliCoreError::ExitCode { .. } => error,
             _ => CliCoreError::with_exit_code(1, error),
         })?;
-        output::protect_terminal_result(&ctx.middleware.output_format, &mut result.data);
+        output::protect_terminal_stdout(&ctx.middleware.output_format);
         Ok(result)
     })
 }

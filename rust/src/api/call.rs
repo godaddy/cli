@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use super::call_body::build_request_body;
 use super::catalog::{
-    Endpoint, catalog, graphql_operation_redirect_error, locate_by_path, resolve_graphql_operation,
-    resolve_operation,
+    Domain, Endpoint, catalog, graphql_operation_redirect_error, locate_by_path,
+    resolve_graphql_operation, resolve_operation,
 };
 use super::execution::hosting_catalog_route;
 use super::http::{
@@ -103,44 +103,21 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 crate::error::GddyError::validation("invalid HTTP method").into_cli_error()
             })?;
 
-            // Locate the (Domain, Endpoint) match, if any — a literal path
-            // via the exact/template `locate_by_path`, or a bare operation id
-            // via `resolve_operation`.
-            let (matched, mut path) = if endpoint.starts_with('/') {
-                // Catalog paths never carry a query string — strip one off
-                // before matching so a literal path like `/v1/foo?limit=10`
-                // still resolves, while `path` (used for the request URL and
-                // for `existing_query_param_names`) keeps it.
-                let path_only = endpoint.split_once('?').map_or(endpoint, |(p, _)| p);
-                (
-                    locate_by_path(catalog(), path_only, method)?,
-                    endpoint.to_owned(),
-                )
-            } else {
-                if resolve_graphql_operation(catalog(), endpoint).is_some() {
-                    return Err(graphql_operation_redirect_error(endpoint, "graphql call"));
-                }
-                let (domain, ep) = resolve_operation(catalog(), endpoint, None)?;
-                (Some((domain, ep)), ep.path.clone())
-            };
-            let ep_opt = matched.map(|(_, ep)| ep);
+            let target = CallTarget::resolve(endpoint, method, &args.param)?;
+            let ep_opt = target.catalog_match.map(|(_, ep)| ep);
+            let parts = &target.params;
+            let path = &target.path;
 
-            // Process: partition `--param` by the matched endpoint's declared
-            // parameter locations (unmatched -> body, same as --field),
-            // substitute path params, and validate every declared-required
+            // Validate every declared-required
             // parameter is satisfied — by `--param`, by `--header`, or already
             // present literally in ENDPOINT. Unconditional, including under
             // `--dry-run` (same rationale as the method check above): a bad
             // `--param`/`--header` or an unresolvable/ambiguous locate must
             // fail even in a dry run, not return a fake preview.
-            let parts = partition_call_params(ep_opt, &args.param)?;
-            for (name, value) in &parts.path {
-                path = path.replace(&format!("{{{name}}}"), &encode_path_segment(value));
-            }
             let mut extra_headers = parsed_extra_headers(&args.header)?;
             extra_headers.extend(parts.header.iter().cloned());
             if let Some(ep) = ep_opt {
-                validate_required_params(ep, &path, &parts, &extra_headers)?;
+                validate_required_params(ep, path, parts, &extra_headers)?;
             }
 
             // Build the body (`--file` > `--body`, with `--field`/`--param`
@@ -173,27 +150,19 @@ pub(super) fn command() -> RuntimeCommandSpec {
             // endpoint's declared scopes. These drive OAuth scope step-up at
             // credential time.
             let flag_scopes = args.scope.clone();
-            let endpoint_scopes = matched.map(|(_, ep)| ep.scopes.as_slice()).unwrap_or(&[]);
+            let endpoint_scopes = ep_opt.map(|ep| ep.scopes.as_slice()).unwrap_or(&[]);
             let required = merge_required_scopes(flag_scopes, endpoint_scopes);
 
             let token = ctx.credential_with_scopes(&required).await?.token;
-            let base_url = match matched {
-                Some((domain, _)) => crate::environments::resolve_catalog_base_url(
-                    &domain.name,
-                    &domain.base_url,
-                    &ctx.middleware.env,
-                ),
-                None => crate::http::api_url_for_env(&ctx.middleware.env)?,
-            };
-            let url = format!("{base_url}{path}");
-            let url = append_query(&url, &parts.query)?;
+            let url = target.url(&ctx.middleware.env)?;
 
             // GraphQL endpoints return HTTP 200 even on failure, carrying the error
             // in a top-level `errors` array. Detect the GraphQL commerce surfaces by
             // path and surface those errors instead of reporting a false success.
             let is_graphql = path.contains("graphql") || path.contains("subgraph");
 
-            let catalog_execution_route = hosting_catalog_route(&parsed_method, matched);
+            let catalog_execution_route =
+                hosting_catalog_route(&parsed_method, target.catalog_match);
 
             send_and_report(
                 parsed_method,
@@ -212,6 +181,55 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .await
         },
     )
+}
+
+pub(super) struct CallTarget {
+    pub(super) catalog_match: Option<(&'static Domain, &'static Endpoint)>,
+    path: String,
+    params: PartitionedParams,
+}
+
+impl CallTarget {
+    pub(super) fn resolve(
+        endpoint: &str,
+        method: &str,
+        params: &[String],
+    ) -> Result<Self, CliCoreError> {
+        let (catalog_match, mut path) = if endpoint.starts_with('/') {
+            // Match catalog paths without a query string, while preserving
+            // the caller's query for the actual URL and validation.
+            let path_only = endpoint.split_once('?').map_or(endpoint, |(path, _)| path);
+            (
+                locate_by_path(catalog(), path_only, method)?,
+                endpoint.to_owned(),
+            )
+        } else {
+            if resolve_graphql_operation(catalog(), endpoint).is_some() {
+                return Err(graphql_operation_redirect_error(endpoint, "graphql call"));
+            }
+            let (domain, operation) = resolve_operation(catalog(), endpoint, None)?;
+            (Some((domain, operation)), operation.path.clone())
+        };
+        let params = partition_call_params(catalog_match.map(|(_, operation)| operation), params)?;
+        for (name, value) in &params.path {
+            path = path.replace(&format!("{{{name}}}"), &encode_path_segment(value));
+        }
+        Ok(Self {
+            catalog_match,
+            path,
+            params,
+        })
+    }
+
+    pub(super) fn url(&self, env: &str) -> Result<String, CliCoreError> {
+        let base = match self.catalog_match {
+            Some((domain, _)) => {
+                crate::environments::resolve_catalog_base_url(&domain.name, &domain.base_url, env)
+            }
+            None => crate::http::api_url_for_env(env)?,
+        };
+        append_query(&format!("{base}{}", self.path), &self.params.query)
+    }
 }
 
 /// `--param name=value` pairs partitioned by where they belong in the request,
