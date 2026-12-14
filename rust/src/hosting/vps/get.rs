@@ -25,14 +25,14 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_system("hosting")
             .with_tier(Tier::Read)
             .with_scopes(&[SERVER_READ])
-            .with_default_fields("id,name,status,plan,primaryIpAddress,createdAt")
+            .with_default_fields("id,name,status,plan,imageName,primaryIpAddress,createdAt")
             .with_output_schema::<HostingServer>(),
         |ctx, args: ServerIdArgs| async move {
             let client = make_client(&ctx, &[SERVER_READ]).await?;
             let data = client
                 .get_server(&args.server_id)
                 .await
-                .map_err(server_client_err)?;
+                .map_err(|e| server_client_err(e, &args.server_id))?;
             let actions = next_actions(&data, &args.server_id);
             Ok(CommandResult::new(data).with_next_actions(actions))
         },
@@ -115,12 +115,55 @@ mod tests {
         };
         let fix = |e| build_error_envelope(&e, "hosting").fix;
         assert_eq!(
-            fix(server_client_err(http())).as_deref(),
+            fix(server_client_err(http(), "VPS-phx3-a")).as_deref(),
             Some("Use: gddy hosting vps list")
         );
         assert_eq!(
             fix(client_err(http())).as_deref(),
             Some("Use: gddy hosting app list")
+        );
+    }
+
+    fn envelope(status: u16, body: &str) -> cli_engine::Envelope {
+        let e = ClientError::Http {
+            status,
+            body: body.to_owned(),
+            retry_after: None,
+        };
+        build_error_envelope(&server_client_err(e, "VPS-phx3-a"), "hosting")
+    }
+
+    #[test]
+    fn a_409_points_at_the_server_and_is_a_conflict() {
+        let busy = envelope(
+            409,
+            r#"{"message":"x","details":[{"issue":"CONFLICTING_INCOMPLETE_ACTION"}]}"#,
+        );
+        let state = envelope(409, r#"{"details":[{"issue":"INVALID_STATUS"}]}"#);
+        for (env, text) in [(busy, "Another operation"), (state, "current state")] {
+            let error = env.error.as_ref().expect("error");
+            assert_eq!(error.code, "CONFLICT");
+            assert!(error.message.contains(text), "{}", error.message);
+            assert_eq!(
+                env.fix.as_deref(),
+                Some("Check the server with: gddy hosting vps get --server-id VPS-phx3-a")
+            );
+        }
+    }
+
+    #[test]
+    fn an_empty_401_or_403_asks_for_a_login() {
+        let unauthorized = envelope(401, "");
+        assert_eq!(unauthorized.fix.as_deref(), Some("Run: gddy auth login"));
+        let forbidden = envelope(403, "");
+        let message = forbidden.error.as_ref().expect("error").message.clone();
+        assert!(!message.contains("HTTP error"), "{message}");
+        assert!(
+            forbidden
+                .fix
+                .as_deref()
+                .unwrap_or_default()
+                .contains("gddy auth login")
         );
     }
 

@@ -48,6 +48,7 @@ pub(super) fn require_confirm(power: Power, confirm: bool) -> cli_engine::Result
         Some(warning) if !confirm => Err(GddyError::validation(format!(
             "{warning}\n\nRun the command again with --confirm to proceed."
         ))
+        .with_fix("Confirm with the user, then run the command again with --confirm.")
         .into_cli_error()),
         _ => Ok(()),
     }
@@ -89,7 +90,7 @@ async fn send(client: &HostingClient, server_id: &str, power: Power) -> cli_engi
     client
         .server_action(server_id, power.path())
         .await
-        .map_err(server_client_err)
+        .map_err(|e| server_client_err(e, server_id))
 }
 
 pub(super) enum WaitError {

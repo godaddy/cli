@@ -36,7 +36,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             let data = client
                 .get_server_operation(&args.server_id, &args.operation_id)
                 .await
-                .map_err(server_client_err)?;
+                .map_err(|e| server_client_err(e, &args.server_id))?;
             let actions = next_actions(&data, &args.server_id, &args.operation_id);
             Ok(CommandResult::new(data).with_next_actions(actions))
         },

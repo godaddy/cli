@@ -3,7 +3,7 @@ use cli_engine::{CliCoreError, CommandContext, FlagPolicy, Stage};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::error::GddyError;
+use crate::error::{GddyError, codes};
 use crate::hosting::client::{ClientError, HostingClient};
 use crate::http::api_url_for_env;
 use crate::output_schema::output_schema;
@@ -28,6 +28,7 @@ output_schema!(HostingServer {
     "name": "string";
     "status": "string";
     "plan": "string", optional;
+    "imageName": "string", optional;
     "primaryIpAddress": "string", optional;
     "createdAt": "string", optional;
 });
@@ -188,12 +189,45 @@ pub fn client_err_with_fix(e: ClientError, fix: impl Into<String>) -> CliCoreErr
     }
 }
 
-/// [`client_err`], except that a `404` points at `hosting vps list`.
-pub fn server_client_err(e: ClientError) -> CliCoreError {
-    if matches!(e, ClientError::Http { status: 404, .. }) {
-        return client_err_with_fix(e, "Use: gddy hosting vps list");
+/// [`client_err`] for a server request, with plain messages and a next step
+/// for the failures a customer can act on: a missing server, a `409` because
+/// of the server's state or another running operation, and a `401` or `403`
+/// that arrives with no body.
+pub fn server_client_err(e: ClientError, server_id: &str) -> CliCoreError {
+    let check_server =
+        format!("Check the server with: gddy hosting vps get --server-id {server_id}");
+    let ClientError::Http { status, .. } = &e else {
+        return client_err(e);
+    };
+    let empty_body = matches!(&e, ClientError::Http { body, .. } if body.trim().is_empty());
+    match *status {
+        404 => client_err_with_fix(e, "Use: gddy hosting vps list"),
+        409 => {
+            let busy = error_issues(&e)
+                .iter()
+                .any(|issue| issue == "CONFLICTING_INCOMPLETE_ACTION");
+            let message = if busy {
+                "Another operation is still running on this server."
+            } else {
+                "This action isn't allowed in the server's current state."
+            };
+            GddyError::new(codes::CONFLICT, message)
+                .with_fix(check_server)
+                .with_system("hosting")
+                .into_cli_error()
+        }
+        401 if empty_body => GddyError::auth("Your login has expired or isn't valid.")
+            .with_system("hosting")
+            .into_cli_error(),
+        403 if empty_body => GddyError::new(
+            codes::AUTH_REQUIRED,
+            "Your login doesn't allow this action.",
+        )
+        .with_fix("Run: gddy auth login, and approve the requested access.")
+        .with_system("hosting")
+        .into_cli_error(),
+        _ => client_err(e),
     }
-    client_err(e)
 }
 
 /// [`client_err`], except that a `503` on a WordPress write says to retry.
