@@ -171,6 +171,86 @@ fn ctrl_c_interrupts_a_blocked_acceptance_diagnostic_and_preserves_the_run() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn ctrl_c_interrupts_blocked_final_output() {
+    use std::{
+        io::{BufRead, BufReader, Read},
+        os::{fd::OwnedFd, unix::net::UnixStream},
+    };
+
+    for (format, stream) in [("human", "STDOUT"), ("human", "STDERR"), ("json", "STDOUT")] {
+        let f = Fixture::new();
+        f.scopes(&[READ]);
+        let detail = f.server.mock(|when, then| {
+            when.method(GET).path(format!("{APPS}/executions/{ID}"));
+            then.status(200)
+                .json_body(execution("plugin.list", "COMPLETED", true));
+        });
+        let content = format!("{CAPTURE}\n{}", "x".repeat(1024 * 1024));
+        let stdout = f.output("STDOUT", if stream == "STDOUT" { &content } else { "" });
+        let stderr = f.output("STDERR", if stream == "STDERR" { &content } else { "" });
+        let (mut reader, writer) = UnixStream::pair().expect("output socket");
+        reader
+            .set_read_timeout(Some(Duration::from_secs(8)))
+            .expect("output read deadline");
+        let fd: OwnedFd = writer.into();
+        let mut cmd = f.cli(&[
+            "hosting", "plugin", "list", "--app-id", APP, "--resume", ID, "--output", format,
+        ]);
+        if stream == "STDOUT" {
+            cmd.stdout(Stdio::from(fd));
+        } else {
+            cmd.stderr(Stdio::from(fd));
+        }
+        let mut process = Running::spawn(cmd);
+        // Read the start of the final output, then leave the large remainder
+        // undrained so the writer cannot finish.
+        if format == "json" {
+            let mut first = [0];
+            reader
+                .read_exact(&mut first)
+                .expect("read start of structured output");
+            assert_eq!(first, *b"{");
+        } else {
+            assert!(
+                BufReader::new(&reader)
+                    .lines()
+                    .take(10)
+                    .any(|line| { line.expect("read start of captured output") == CAPTURE })
+            );
+        }
+        assert!(
+            process
+                .child()
+                .try_wait()
+                .expect("check process status")
+                .is_none()
+        );
+        let signal = Command::new("/bin/kill")
+            .args(["-s", "INT", &process.child().id().to_string()])
+            .status()
+            .expect("signal gddy");
+        assert!(signal.success());
+        until(|| {
+            process
+                .child()
+                .try_wait()
+                .expect("check process status")
+                .is_some()
+        });
+        assert_eq!(
+            process.output().status.code(),
+            Some(130),
+            "{format} {stream}"
+        );
+        drop(reader);
+        for mock in [detail, stdout, stderr] {
+            mock.assert();
+        }
+    }
+}
+
 #[test]
 fn concurrent_refusal_returns_the_id_already_saved_by_a_replay() {
     let f = Fixture::new();

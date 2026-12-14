@@ -41,58 +41,109 @@ tokio::task_local! {
 pub(crate) async fn execute(cli: &Cli) -> io::Result<ExitCode> {
     PROCESS_OUTPUT
         .scope(ProcessOutput::default(), async {
-            let mut stderr = io::stderr();
+            let shutdown = shutdown_signal();
+            tokio::pin!(shutdown);
+            let mut stdout = ProcessStdout::default();
             let engine_code = cli
-                .execute_from(std::env::args_os(), &mut ProcessStdout, &mut ProcessStderr)
+                .execute_from_until_signal(
+                    std::env::args_os(),
+                    &mut stdout,
+                    &mut ProcessStderr,
+                    &mut shutdown,
+                )
                 .await?;
             if engine_code != ExitCode::SUCCESS {
                 return Ok(engine_code);
             }
-            let (exit, human) =
-                PROCESS_OUTPUT.with(|process| (process.exit.get(), process.human.take()));
-            if let Some(human) = human {
-                let mut stdout = io::stdout();
-                if let Some(text) = human.stdout {
-                    write_captured(&mut stdout, &text, stdout_is_terminal())?;
+            let (exit, human, escape) = PROCESS_OUTPUT.with(|process| {
+                (
+                    process.exit.get(),
+                    process.human.take(),
+                    process.escape_stdout.get(),
+                )
+            });
+            if human.is_some() || !stdout.buffered.is_empty() {
+                let write = write_detached(move || write_final(human, stdout.buffered, escape))?;
+                tokio::select! {
+                    result = write => result.map_err(io::Error::other)??,
+                    () = &mut shutdown => return Ok(ExitCode::from(130)),
                 }
-                if let Some(text) = human.stderr {
-                    write_captured(&mut stderr, &text, io::stderr().is_terminal())?;
-                }
-                stderr.write_all(human.diagnostics.as_bytes())?;
-                stderr.flush()?;
             }
             Ok(exit.map_or(engine_code, ExitCode::from))
         })
         .await
 }
 
-struct ProcessStdout;
+// Keep the same signal future active for both the handler and final writes.
+async fn shutdown_signal() {
+    let ctrl_c = tokio::signal::ctrl_c();
+    #[cfg(unix)]
+    if let Ok(mut sigterm) =
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+    {
+        tokio::select! {
+            _ = ctrl_c => {},
+            _ = sigterm.recv() => {},
+        }
+        return;
+    }
+    let _ = ctrl_c.await;
+}
+
+fn write_final(
+    human: Option<HumanOutput>,
+    rendered: Vec<u8>,
+    escape: Option<TerminalEscape>,
+) -> io::Result<()> {
+    let mut stdout = io::stdout();
+    if let Some(human) = human {
+        let mut stderr = io::stderr();
+        if let Some(text) = human.stdout {
+            write_captured(&mut stdout, &text, stdout_is_terminal())?;
+        }
+        if let Some(text) = human.stderr {
+            write_captured(&mut stderr, &text, io::stderr().is_terminal())?;
+        }
+        stderr.write_all(human.diagnostics.as_bytes())?;
+        return stderr.flush();
+    }
+    // The buffered result has already been projected and rendered by the engine.
+    if let Some(format) = escape
+        && stdout_is_terminal()
+        && let Ok(text) = std::str::from_utf8(&rendered)
+    {
+        stdout.write_all(escape_rendered(text, format).as_bytes())?;
+    } else {
+        stdout.write_all(&rendered)?;
+    }
+    stdout.flush()
+}
+
+#[derive(Default)]
+struct ProcessStdout {
+    buffered: Vec<u8>,
+}
 
 impl Write for ProcessStdout {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let (raw_human, escape_stdout) = PROCESS_OUTPUT.with(|process| {
-            (
-                process.human.borrow().is_some(),
-                process.escape_stdout.get(),
-            )
-        });
-        if raw_human {
-            return Ok(bytes.len());
-        }
-        // The engine writes the rendered UTF-8 result here after projections.
-        // This also covers object keys that become headings in the human view.
-        if let Some(format) = escape_stdout
-            && stdout_is_terminal()
-            && let Ok(text) = std::str::from_utf8(bytes)
-        {
-            io::stdout().write_all(escape_rendered(text, format).as_bytes())?;
-            return Ok(bytes.len());
-        }
-        io::stdout().write(bytes)
+        PROCESS_OUTPUT.with(|process| {
+            if process.human.borrow().is_some() {
+                return Ok(bytes.len());
+            }
+            if process.escape_stdout.get().is_some() {
+                self.buffered.write(bytes)
+            } else {
+                io::stdout().write(bytes)
+            }
+        })
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        io::stdout().flush()
+        if PROCESS_OUTPUT.with(|process| process.escape_stdout.get().is_some()) {
+            Ok(())
+        } else {
+            io::stdout().flush()
+        }
     }
 }
 
@@ -141,21 +192,27 @@ pub(super) async fn announce(id: &str, resume: &NextAction) -> io::Result<()> {
         &[],
         std::slice::from_ref(resume),
     );
-    let (sent, received) = tokio::sync::oneshot::channel();
-    // A detached OS thread leaves the signal handler runnable even if the
-    // diagnostic pipe blocks. A Tokio blocking task would hold up shutdown.
-    std::thread::Builder::new().spawn(move || {
+    let received = write_detached(move || {
         let mut stderr = io::stderr().lock();
-        let _ = sent.send(
-            stderr
-                .write_all(text.as_bytes())
-                .and_then(|()| stderr.flush()),
-        );
+        stderr.write_all(text.as_bytes())?;
+        stderr.flush()
     })?;
     let _ = PROCESS_OUTPUT.try_with(|process| process.announcing.set(true));
     let result = received.await;
     let _ = PROCESS_OUTPUT.try_with(|process| process.announcing.set(false));
     result.map_err(io::Error::other)?
+}
+
+fn write_detached(
+    write: impl FnOnce() -> io::Result<()> + Send + 'static,
+) -> io::Result<tokio::sync::oneshot::Receiver<io::Result<()>>> {
+    let (sent, received) = tokio::sync::oneshot::channel();
+    // A detached OS thread leaves the signal handler runnable when a pipe
+    // blocks. A Tokio blocking task would hold up process shutdown.
+    std::thread::Builder::new().spawn(move || {
+        let _ = sent.send(write());
+    })?;
+    Ok(received)
 }
 
 fn render_diagnostic(data: Value, warnings: &[String], actions: &[NextAction]) -> String {

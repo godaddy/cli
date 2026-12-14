@@ -133,9 +133,8 @@ async fn main() -> ExitCode {
 /// Streaming commands write their progress directly through Tokio's stdout.
 /// `Cli::execute` keeps a `StdoutLock` alive until the command has returned,
 /// which prevents that writer from acquiring stdout and leaves the command
-/// waiting for its own stream to drain. Passing `Stdout`/`Stderr` directly
-/// keeps the final envelope writes synchronized without blocking streaming
-/// progress events.
+/// waiting for its own stream to drain. The output adapter acquires stdio
+/// locks only while writing, so streaming progress can drain independently.
 async fn execute_without_stdout_lock(cli: &Cli) -> ExitCode {
     match hosting::execution::output::execute(cli).await {
         Ok(code) => code,
