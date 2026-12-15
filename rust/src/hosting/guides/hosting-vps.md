@@ -32,7 +32,7 @@ The list doesn't show a server's status, plan, or IP address. Use `get` for thos
 gddy hosting vps get --server-id VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001
 ```
 
-`get` shows the ID, name, status, plan, current OS, control panel, and primary IP address. `currentOs` is the installed system, for example `AlmaLinux 10`, while `os` in the list is only `linux` or `windows`. `controlPanel` is `cpanel`, `plesk` or `none`. `status` is the platform's own value, for example `ACTIVE` (running) or `STOPPED`.
+`get` shows the ID, name, status, plan, OS, control panel, and primary IP address. `osSpec` is the OS and version, for example `almalinux-10`, while `os` in the list is only `linux` or `windows`. `controlPanel` is `cpanel`, `plesk` or `none`. `status` is the platform's own value, for example `ACTIVE` (running) or `STOPPED`.
 
 ## Start, stop or restart
 

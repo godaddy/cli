@@ -1449,10 +1449,6 @@
             "$ref": "#/components/schemas/date-time",
             "readOnly": true
           },
-          "currentOs": {
-            "readOnly": true,
-            "type": "string"
-          },
           "id": {
             "readOnly": true,
             "type": "string"
@@ -1462,6 +1458,10 @@
             "type": "string"
           },
           "name": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "osSpec": {
             "readOnly": true,
             "type": "string"
           },

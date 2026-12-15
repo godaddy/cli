@@ -28,7 +28,7 @@ output_schema!(HostingServer {
     "name": "string";
     "status": "string";
     "plan": "string", optional;
-    "currentOs": "string", optional;
+    "osSpec": "string", optional;
     "controlPanel": "string", optional;
     "primaryIpAddress": "string", optional;
     "createdAt": "string", optional;
