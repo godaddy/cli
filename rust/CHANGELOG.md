@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.8](https://github.com/godaddy/cli/compare/v0.3.7...v0.3.8) (2026-12-15)
+
+
+### Features
+
+* **hosting:** show osSpec and controlPanel in vps get ([#506](https://github.com/godaddy/cli/issues/506)) ([0b3cfac](https://github.com/godaddy/cli/commit/0b3cfac03cb0d4413d39cd683af8ea9807a90a93))
+
 ## [0.3.7](https://github.com/godaddy/cli/compare/v0.3.6...v0.3.7) (2026-12-15)
 
 
