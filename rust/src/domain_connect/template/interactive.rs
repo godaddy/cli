@@ -180,7 +180,7 @@ type Offer = (RecordKind, &'static str);
 /// redirects and APEXCNAME are not listed; a flag or an edit to the file adds
 /// one of those.
 const OFFERED: [Offer; 9] = [
-    (RecordKind::A, "Point a name at a server's IP address"),
+    (RecordKind::A, "Point a name at a server's IPv4 address"),
     (RecordKind::Cname, "Point a name at another host name"),
     (RecordKind::Mx, "Receive email"),
     (
