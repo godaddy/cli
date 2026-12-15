@@ -36,7 +36,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_long(
                 "Full-text searches across all API domains, matching against \
                 operation IDs, paths, summaries, and descriptions. Use \
-                `api operation get <operationId>` to inspect a result in full \
+                `api operation get <operation-id>` to inspect a result in full \
                 detail.",
             )
             .with_system("api")
