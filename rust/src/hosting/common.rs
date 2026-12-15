@@ -198,7 +198,6 @@ pub fn server_client_err(e: ClientError, server_id: &str) -> CliCoreError {
     let ClientError::Http { status, .. } = &e else {
         return client_err(e);
     };
-    let empty_body = matches!(&e, ClientError::Http { body, .. } if body.trim().is_empty());
     match *status {
         404 => GddyError::not_found(format!("No server {server_id} in your account."))
             .with_fix("Run: gddy hosting vps list")
@@ -218,17 +217,35 @@ pub fn server_client_err(e: ClientError, server_id: &str) -> CliCoreError {
                 .with_system("hosting")
                 .into_cli_error()
         }
-        401 if empty_body => GddyError::auth("Your login has expired or isn't valid.")
-            .with_system("hosting")
-            .into_cli_error(),
-        403 if empty_body => GddyError::new(
+        _ => vps_client_err(e),
+    }
+}
+
+/// Plain message for a `401` or `403` that arrives with no body.
+pub fn empty_auth_err(e: &ClientError) -> Option<GddyError> {
+    let ClientError::Http { status, body, .. } = e else {
+        return None;
+    };
+    if !body.trim().is_empty() {
+        return None;
+    }
+    let err = match *status {
+        401 => GddyError::auth("Your login has expired or isn't valid."),
+        403 => GddyError::new(
             codes::AUTH_REQUIRED,
             "Your login doesn't allow this action.",
         )
-        .with_fix("Run: gddy auth login, and approve the requested access.")
-        .with_system("hosting")
-        .into_cli_error(),
-        _ => client_err(e),
+        .with_fix("Run: gddy auth login, and approve the requested access."),
+        _ => return None,
+    };
+    Some(err.with_system("hosting"))
+}
+
+/// [`client_err`] for a VPS request that names no server.
+pub fn vps_client_err(e: ClientError) -> CliCoreError {
+    match empty_auth_err(&e) {
+        Some(err) => err.into_cli_error(),
+        None => client_err(e),
     }
 }
 

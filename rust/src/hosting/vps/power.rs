@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::error::GddyError;
 use crate::hosting::client::{ClientError, HostingClient};
-use crate::hosting::common::{client_err_with_fix, make_client, server_client_err};
+use crate::hosting::common::{client_err_with_fix, empty_auth_err, make_client, server_client_err};
 use crate::next_action::next_action;
 use crate::scopes::{HOSTING_SERVER_EXECUTE as SERVER_EXECUTE, HOSTING_SERVER_READ as SERVER_READ};
 
@@ -146,7 +146,13 @@ fn check_operation_fix(server_id: &str, operation_id: &str) -> String {
 }
 
 fn poll_failed(e: ClientError, server_id: &str, operation_id: &str) -> cli_engine::CliCoreError {
-    client_err_with_fix(e, check_operation_fix(server_id, operation_id))
+    let check = check_operation_fix(server_id, operation_id);
+    match empty_auth_err(&e) {
+        Some(err) => err
+            .with_fix(format!("Run: gddy auth login. Then {check}"))
+            .into_cli_error(),
+        None => client_err_with_fix(e, check),
+    }
 }
 
 fn timed_out(server_id: &str, operation_id: &str) -> cli_engine::CliCoreError {
@@ -271,6 +277,28 @@ mod tests {
         }
         let id = operation_id_of(Power::Restart, &json!({ "operationId": "9" }));
         assert_eq!(id.ok().as_deref(), Some("9"));
+    }
+
+    #[test]
+    fn an_empty_403_while_polling_asks_for_a_login_and_keeps_the_warning() {
+        let err = poll_failed(
+            ClientError::Http {
+                status: 403,
+                body: String::new(),
+                retry_after: None,
+            },
+            "VPS-phx3-a",
+            "9",
+        );
+        let envelope = cli_engine::build_error_envelope(&err, "hosting");
+        assert_eq!(
+            envelope.error.as_ref().map(|e| e.code.as_str()),
+            Some("AUTH_REQUIRED")
+        );
+        let fix = envelope.fix.unwrap_or_default();
+        assert!(fix.contains("gddy auth login"), "{fix}");
+        assert!(fix.contains("--operation-id 9"), "{fix}");
+        assert!(fix.contains("do not repeat"), "{fix}");
     }
 
     #[test]

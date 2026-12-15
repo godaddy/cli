@@ -42,19 +42,25 @@ pub(super) fn command() -> RuntimeCommandSpec {
 /// Suggests only the power actions the server's state allows.
 fn next_actions(data: &Value, server_id: &str) -> Vec<NextAction> {
     let server = NextActionParam::value(server_id);
-    let action = |verb: &str| {
+    let action = |verb: &str, description: &str| {
         next_action(
             format!("hosting vps {verb} --server-id <server-id>"),
-            format!("{} this server", verb[..1].to_uppercase() + &verb[1..]),
+            description,
         )
         .with_param("server-id", server.clone())
     };
     match data["status"].as_str() {
-        Some("ACTIVE") => vec![action("stop"), action("restart")],
-        Some("STOPPED") => vec![action("start")],
+        Some("ACTIVE") => vec![action("stop", STOP), action("restart", RESTART)],
+        Some("STOPPED") => vec![action("start", "Start this server.")],
         _ => Vec::new(),
     }
 }
+
+// The commands leave --confirm out, so the descriptions say it is needed.
+const STOP: &str =
+    "Stop this server. The server and everything running on it go offline — requires --confirm.";
+const RESTART: &str =
+    "Restart this server. The server is offline for a short time — requires --confirm.";
 
 #[cfg(test)]
 mod tests {
@@ -62,7 +68,7 @@ mod tests {
 
     use super::next_actions;
     use crate::hosting::client::ClientError;
-    use crate::hosting::common::{client_err, server_client_err};
+    use crate::hosting::common::{client_err, server_client_err, vps_client_err};
     use crate::hosting::test_support::run_hosting;
     use cli_engine::NextActionParam;
     use cli_engine::build_error_envelope;
@@ -103,6 +109,18 @@ mod tests {
                 commands(json!(status))
                     .iter()
                     .all(|c| !c.contains("--confirm"))
+            );
+        }
+    }
+
+    #[test]
+    fn stop_and_restart_say_they_need_confirm() {
+        let data = json!({ "status": "ACTIVE" });
+        for action in next_actions(&data, "VPS-phx3-a") {
+            assert!(
+                action.description.ends_with("requires --confirm."),
+                "{}",
+                action.description
             );
         }
     }
@@ -165,6 +183,20 @@ mod tests {
                 .as_deref()
                 .unwrap_or_default()
                 .contains("gddy auth login")
+        );
+    }
+
+    #[test]
+    fn a_request_without_a_server_maps_an_empty_403_too() {
+        let e = ClientError::Http {
+            status: 403,
+            body: String::new(),
+            retry_after: None,
+        };
+        let env = build_error_envelope(&vps_client_err(e), "hosting");
+        assert_eq!(
+            env.error.as_ref().map(|e| e.code.as_str()),
+            Some("AUTH_REQUIRED")
         );
     }
 

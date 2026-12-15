@@ -2,7 +2,7 @@ use cli_engine::{CommandResult, CommandSpec, NextActionParam, RuntimeCommandSpec
 use serde_json::{Value, json};
 
 use crate::error::GddyError;
-use crate::hosting::common::{HostingServerSummary, client_err, make_client, next_page_token};
+use crate::hosting::common::{HostingServerSummary, make_client, next_page_token, vps_client_err};
 use crate::next_action::next_action;
 use crate::scopes::HOSTING_SERVER_READ as SERVER_READ;
 
@@ -42,7 +42,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 let response = client
                     .list_servers(page_token.as_deref(), page_limit)
                     .await
-                    .map_err(client_err)?;
+                    .map_err(vps_client_err)?;
                 all_items.extend(page_items(&response)?);
 
                 if let Some(cap) = args.limit
