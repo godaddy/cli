@@ -3,7 +3,7 @@
     "AppHostingProduct": {
       "$id": "https://godaddy.com/schemas/hosting/enums/app-hosting-product.v1",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "The product that hosts a `NODEJS` application. `WEB_HOSTING` runs on a Web Hosting plan. `AIRO` is owned by Airo App Builder and publishes against an Airo plan. Clients must tolerate values not listed here.\n",
+      "description": "The product that hosts a `NODEJS` application. `WEB_HOSTING` runs on a Web Hosting plan. `AIRO` is owned by Airo App Builder and uses the customer's Airo tier. Customers upgrade through GoDaddy Hosting when their tier does not allow an application to go live. Clients must tolerate values not listed here.\n",
       "examples": [
         "WEB_HOSTING",
         "AIRO"
@@ -1573,6 +1573,16 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "One virtual private server in detail, as returned by `GET /servers/{serverId}`. The request is served by the data center named in the server id, so the details are current for that server.\n",
       "properties": {
+        "controlPanel": {
+          "description": "Control panel of the image the server runs, in lower case, or `none` when the image has no control panel. This is the image's value; `ServerSummary.controlPanel` is the one the plan includes, and the two are not guaranteed to match. Clients must tolerate values not listed here.\n",
+          "examples": [
+            "cpanel",
+            "plesk",
+            "none"
+          ],
+          "readOnly": true,
+          "type": "string"
+        },
         "createdAt": {
           "$ref": "#/$defs/date-time",
           "description": "When the server was provisioned.",
@@ -1599,6 +1609,16 @@
           "description": "The server's name.",
           "examples": [
             "web-prod"
+          ],
+          "readOnly": true,
+          "type": "string"
+        },
+        "osSpec": {
+          "description": "Operating system and version the server runs, as a lower-case identifier made of the system name and its version, for example `almalinux-10`. It is not a display name. `ServerSummary.os` gives only the family. Clients must tolerate values not listed here. Omitted when it is not known.\n",
+          "examples": [
+            "almalinux-10",
+            "ubuntu-24",
+            "windows-2025"
           ],
           "readOnly": true,
           "type": "string"
@@ -1706,10 +1726,11 @@
       "description": "One virtual private server as listed by `GET /servers`. The list holds only servers that have been provisioned, from every data center. An item carries the id, operating system, control panel and dates, and the name when available. Read `GET /servers/{serverId}` for the server's status, image, plan and IP address, which come from the data center the server runs in.\n",
       "properties": {
         "controlPanel": {
-          "description": "Control panel the server's plan includes, in lower case. Clients must tolerate values not listed here.\n",
+          "description": "Control panel the server's plan includes, in lower case, or `none` when the plan has no control panel. Omitted when the list does not carry it. Clients must tolerate values not listed here.\n",
           "examples": [
             "cpanel",
-            "plesk"
+            "plesk",
+            "none"
           ],
           "readOnly": true,
           "type": "string"
@@ -2240,7 +2261,7 @@
       "summary": "List applications"
     },
     {
-      "description": "Creates a new hosted application. Because no `appId` exists until provisioning has assigned one, this endpoint returns `202 Accepted` with an `AppOperation` resource carrying an `operationId`. Poll `GET /app-operations/{operationId}` until `status` is `COMPLETED` or `FAILED`. On `COMPLETED` the operation result includes the created `Application` with `status: ACTIVE`; use its `id` for any further calls.\n\nCurrently only `NODEJS` and `MHWP` applications can be created through this endpoint. The request body is product-specific; the fields below apply to Node.js and MHWP. Support for additional product types will be documented when those paths are available.\n\nA `NODEJS` create takes an optional `hostingProduct` query parameter. `WEB_HOSTING` asks for an application on a Web Hosting plan. `AIRO` asks for an Airo App Builder application, which publishes against an Airo plan. A plan is bought outside this API. When `hostingProduct` is omitted, the service chooses. Customers with an existing Web Hosting plan keep getting `WEB_HOSTING`. Everyone else gets `AIRO` where it is offered. Set `hostingProduct` explicitly to get a particular product. A request for either value that cannot be served returns `422` with a `details[].issue`, and nothing is created. `AIRO_NOT_AVAILABLE` is the code for `AIRO`. `WEB_HOSTING` is not guaranteed to stay available to customers without a Web Hosting plan, so clients should handle the `422` for it.\n\nFor `MHWP` applications, a refused create names its reason in `details[].issue`. A `403` carries `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account, or `SUBSCRIPTION_INACTIVE` when the Airo App Builder subscription is not active. A `409` carries `MULTIPLE_SYSTEMS_AMBIGUOUS` when the account's Airo App Builder subscription has more than one hosting system, so the target is ambiguous; `CREATE_IN_PROGRESS` when another create is in progress, so retry shortly; or `IDEMPOTENCY_IN_PROGRESS` while a request with the same `Idempotency-Key` is still in flight. A `422` carries `SUBSCRIPTION_REQUIRED` when the account has no Airo App Builder subscription; `SYSTEM_INCONSISTENT` when the account is not ready to add an app; `APP_LIMIT_EXCEEDED` when the account already has the maximum number of applications allowed for this product; or `IDEMPOTENCY_KEY_MISMATCH` when an `Idempotency-Key` is reused with a different body. A creation that fails after it is accepted ends the operation `FAILED` with `error.details[].issue` `CAPACITY_UNAVAILABLE` when no capacity is available to create the app, so retry later, or `APP_CREATION_FAILED` for any other failure.\n",
+      "description": "Creates a new hosted application. Because no `appId` exists until provisioning has assigned one, this endpoint returns `202 Accepted` with an `AppOperation` resource carrying an `operationId`. Poll `GET /app-operations/{operationId}` until `status` is `COMPLETED` or `FAILED`. On `COMPLETED` the operation result includes the created `Application` with `status: ACTIVE`; use its `id` for any further calls.\n\nCurrently only `NODEJS` and `MHWP` applications can be created through this endpoint. The request body is product-specific; the fields below apply to Node.js and MHWP. Support for additional product types will be documented when those paths are available.\n\nA `NODEJS` create takes an optional `hostingProduct` query parameter. `WEB_HOSTING` asks for an application on a Web Hosting plan. `AIRO` asks for an Airo App Builder application, which uses the customer's Airo tier. Customers upgrade through GoDaddy Hosting when their tier does not allow an application to go live. Plans are bought outside this API. When `hostingProduct` is omitted, the service chooses. Customers with an existing Web Hosting plan keep getting `WEB_HOSTING`. Everyone else gets `AIRO` where it is offered. Set `hostingProduct` explicitly to get a particular product. A request for either value that cannot be served returns `422` with a `details[].issue`, and nothing is created. `AIRO_NOT_AVAILABLE` is the code for `AIRO`. `WEB_HOSTING` is not guaranteed to stay available to customers without a Web Hosting plan, so clients should handle the `422` for it.\n\nFor `MHWP` applications, a refused create names its reason in `details[].issue`. A `403` carries `WORDPRESS_NOT_ENABLED` when WordPress is not enabled for this account, or `SUBSCRIPTION_INACTIVE` when the Airo subscription is not active. A `409` carries `MULTIPLE_SYSTEMS_AMBIGUOUS` when the account's Airo subscription has more than one hosting system, so the target is ambiguous; `CREATE_IN_PROGRESS` when another create is in progress, so retry shortly; or `IDEMPOTENCY_IN_PROGRESS` while a request with the same `Idempotency-Key` is still in flight. A `422` carries `SUBSCRIPTION_REQUIRED` when the account has no Airo subscription; `SYSTEM_INCONSISTENT` when the account is not ready to add an app; `APP_LIMIT_EXCEEDED` when the account already has the maximum number of applications allowed for this product; or `IDEMPOTENCY_KEY_MISMATCH` when an `Idempotency-Key` is reused with a different body. A creation that fails after it is accepted ends the operation `FAILED` with `error.details[].issue` `CAPACITY_UNAVAILABLE` when no capacity is available to create the app, so retry later, or `APP_CREATION_FAILED` for any other failure.\n",
       "method": "POST",
       "operationId": "createApp",
       "parameters": [
@@ -2682,7 +2703,7 @@
       "summary": "List deployments"
     },
     {
-      "description": "Builds the latest imported source and deploys it to the publish environment. Returns `202 Accepted`. Poll `GET /apps/{appId}/deployments/{deploymentId}` until `status` is `COMPLETED` or `FAILED`.\n\nThis endpoint is only applicable to Node.js applications (`appType: NODEJS`): a deployment builds the imported source and publishes it through the Node.js application agent, which other hosting products do not have. Other product types return `501`.\n\nFor a Node.js application not built in Airo, when the account's live-site limit is reached, the request answers `422` with `details[].issue` `PUBLISH_LIMIT_EXCEEDED`, the same code `PUT /apps/{appId}/publish-state` uses for `MHWP`. Other `422` issue codes may apply.\n\nFor a Node.js application built in Airo, going live is governed by the application's Airo App Builder plan. When that plan does not allow the application to go live, for example a free plan or a plan whose live-site limit is reached, the request answers `422` with `details[].issue` `PLAN_UPGRADE_REQUIRED`. The fix is to upgrade the plan: the error carries a `links` entry with `rel: upgrade` (`links[rel=upgrade]`) whose `href` is the Airo App Builder plan page for the application. Treat `href` as opaque; do not build or parse it.\n\nWhen a Node.js application built in Airo is suspended, the request answers `422` with `details[].issue` `APP_SUSPENDED` and nothing is published.\n\nPublishing a Node.js application built in Airo through the API is being rolled out. Until it is offered for the caller, the request answers `501` with `details[].issue` `NOT_APPLICABLE` and nothing is published.\n\nWhen the application's plan cannot be checked, the request answers `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and a `Retry-After` header, and nothing is published. Retry after that delay.\n",
+      "description": "Builds the latest imported source and deploys it to the publish environment. Returns `202 Accepted`. Poll `GET /apps/{appId}/deployments/{deploymentId}` until `status` is `COMPLETED` or `FAILED`.\n\nThis endpoint is only applicable to Node.js applications (`appType: NODEJS`): a deployment builds the imported source and publishes it through the Node.js application agent, which other hosting products do not have. Other product types return `501`.\n\nFor a Node.js application not built in Airo, when the account's live-site limit is reached, the request answers `422` with `details[].issue` `PUBLISH_LIMIT_EXCEEDED`, the same code `PUT /apps/{appId}/publish-state` uses for `MHWP`. Other `422` issue codes may apply.\n\nFor a Node.js application built in Airo, going live is governed by the account's current Airo tier. When that tier does not allow the application to go live, for example the free tier or a tier whose live-site limit is reached, the request answers `422` with `details[].issue` `PLAN_UPGRADE_REQUIRED`. The fix is to upgrade through GoDaddy Hosting: the error carries a `links` entry with `rel: upgrade` (`links[rel=upgrade]`) whose `href` is the GoDaddy Hosting upgrade page for the application. Treat `href` as opaque; do not build or parse it.\n\nWhen a Node.js application built in Airo is suspended, the request answers `422` with `details[].issue` `APP_SUSPENDED` and nothing is published.\n\nPublishing a Node.js application built in Airo through the API is being rolled out. Until it is offered for the caller, the request answers `501` with `details[].issue` `NOT_APPLICABLE` and nothing is published.\n\nWhen the application's plan cannot be checked, the request answers `503` with `details[].issue` `UPSTREAM_UNAVAILABLE` and a `Retry-After` header, and nothing is published. Retry after that delay.\n",
       "method": "POST",
       "operationId": "createDeployment",
       "parameters": [
@@ -2750,7 +2771,7 @@
           }
         },
         "422": {
-          "description": "The deployment request was well-formed but could not be processed due to a business rule violation. `details[].issue` is `PLAN_UPGRADE_REQUIRED` for a Node.js application built in Airo whose Airo App Builder plan does not allow it to go live, `APP_SUSPENDED` for a Node.js application built in Airo that is suspended, or `PUBLISH_LIMIT_EXCEEDED` for a Node.js application not built in Airo when the account's live-site limit is reached. Other issue codes may apply.\n",
+          "description": "The deployment request was well-formed but could not be processed due to a business rule violation. `details[].issue` is `PLAN_UPGRADE_REQUIRED` for a Node.js application built in Airo whose current Airo tier does not allow it to go live, `APP_SUSPENDED` for a Node.js application built in Airo that is suspended, or `PUBLISH_LIMIT_EXCEEDED` for a Node.js application not built in Airo when the account's live-site limit is reached. Other issue codes may apply.\n",
           "schema": {
             "$ref": "#/$defs/Error"
           }
@@ -4684,7 +4705,7 @@
       "summary": "Get application runtime status"
     },
     {
-      "description": "Returns the subscription currently attached to this application. Returns `404` if no subscription has ever been attached.\n\n`MHWP-` ids return `501` with `details[].issue` `NOT_APPLICABLE`. Node.js applications built in Airo are billed by their Airo App Builder plan, not by a Web Hosting subscription, so their `NODEJS-` ids also return `501` with `details[].issue` `NOT_APPLICABLE`.\n",
+      "description": "Returns the subscription currently attached to this application. Returns `404` if no subscription has ever been attached.\n\n`MHWP-` ids return `501` with `details[].issue` `NOT_APPLICABLE`. Node.js applications built in Airo publish through GoDaddy Hosting instead of attaching a Web Hosting subscription, so their `NODEJS-` ids also return `501` with `details[].issue` `NOT_APPLICABLE`.\n",
       "method": "GET",
       "operationId": "getSubscriptionAttachment",
       "parameters": [
@@ -4760,7 +4781,7 @@
       "summary": "Get the subscription attached to an application"
     },
     {
-      "description": "Attaches a hosting subscription to the application. The subscription must have at least one free slot. If not, a `409` is returned with `details[].issue` `NO_CAPACITY`.\n\n`MHWP-` ids return `501` with `details[].issue` `NOT_APPLICABLE`. Node.js applications built in Airo are billed by their Airo App Builder plan, not by a Web Hosting subscription, so their `NODEJS-` ids also return `501` with `details[].issue` `NOT_APPLICABLE`.\n",
+      "description": "Attaches a hosting subscription to the application. The subscription must have at least one free slot. If not, a `409` is returned with `details[].issue` `NO_CAPACITY`.\n\n`MHWP-` ids return `501` with `details[].issue` `NOT_APPLICABLE`. Node.js applications built in Airo publish through GoDaddy Hosting instead of attaching a Web Hosting subscription, so their `NODEJS-` ids also return `501` with `details[].issue` `NOT_APPLICABLE`.\n",
       "method": "PUT",
       "operationId": "attachSubscription",
       "parameters": [
@@ -5402,5 +5423,5 @@
   ],
   "name": "hosting",
   "title": "Hosted Application Lifecycle Management API",
-  "version": "1.3.0"
+  "version": "1.3.1"
 }
