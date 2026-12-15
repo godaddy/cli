@@ -104,7 +104,7 @@ Schemas (the shape of a request body, a parameter's value, or a response) can co
   gddy api schema get <schema-id>
   ```
 
-An `id` is one of two things. It's either a shared component name shown as-is in a Schema ID column (for example `Business`), or a longer, dotted id scoped to one operation (for example `createOrder.responses.200.schema`). The dotted form is for a schema that isn't a reusable named component. Either way, copy the id straight from wherever you saw it: a Schema ID column, or a parameter or response's own detail view. You never need to construct one by hand. `schema get` always shows the complete structure. It's the last stop in this drill-down chain.
+`schema-id` is one of two things. It's either a shared component name shown as-is in a Schema ID column (for example `Business`), or a longer, dotted id scoped to one operation (for example `createOrder.responses.200.schema`). The dotted form is for a schema that isn't a reusable named component. Either way, copy the id straight from wherever you saw it: a Schema ID column, or a parameter or response's own detail view. You never need to construct one by hand. `schema get` always shows the complete structure. It's the last stop in this drill-down chain.
 
 ## Make a call
 
@@ -178,7 +178,7 @@ Some GoDaddy APIs use GraphQL instead of OpenAPI specifications. Go to `gddy gui
 | `api parameter list/get --operation <operation-id>` | A REST operation's parameters |
 | `api response list/get --operation <operation-id>` | A REST operation's responses |
 | `api schema get <schema-id>` | Full structure of a schema |
-| `api call <operation-id-or-path> --method <method>` | Make an authenticated REST request |
+| `api call <operation-id-or-path> | Make an authenticated REST request |
 
 ## Related
 

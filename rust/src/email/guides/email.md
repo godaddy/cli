@@ -212,7 +212,7 @@ Every `gddy email` command reports a failed request as an error with `error.code
 ## Command reference
 
 - `gddy email check-eligibility --email <email-address>`: see which accounts (if any) can receive a new mailbox for this address, and what consent is outstanding.
-- `gddy email create --email <email-address> [--account-id <account-id>] [--first-name <first-name>] [--last-name <last-name>] [--consent <requirement-type>]...`: submit a provisioning request. Returns right away with the mailbox at `status: EXECUTING`; poll with `gddy email get <mailbox-id>` until `COMPLETED` or `FAILED`.
+- `gddy email create --email <email-address> [--account-id <account-id>] [--first-name <first-name>] [--last-name <last-name>] [--consent <requirement-type>]...`: submit a provisioning request. Returns right away with the mailbox at `status: EXECUTING`. Poll with `gddy email get <mailbox-id>` until `COMPLETED` or `FAILED`.
 - `gddy email get <mailbox-id>`: look up one mailbox by ID. Use to poll provisioning status.
 - `gddy email list [--status <status>] [--field <fields>] [--page <page>] [--page-size <page-size>] [--total-required]`: list your mailboxes.
   - `--status`: filter by lifecycle status (`COMPLETED`, `EXECUTING`, `FAILED`).
