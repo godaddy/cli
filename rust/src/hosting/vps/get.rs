@@ -73,10 +73,8 @@ fn with_note(description: &str, show_agent_note: bool) -> String {
 }
 
 // The commands leave --confirm out, so the descriptions say it is needed.
-const STOP: &str =
-    "Stop this server. The server and everything running on it go offline — requires --confirm.";
-const RESTART: &str =
-    "Restart this server. The server will be offline for a short time — requires --confirm.";
+const STOP: &str = "Stop this server. Requires --confirm.";
+const RESTART: &str = "Restart this server. Requires --confirm.";
 
 #[cfg(test)]
 mod tests {
@@ -134,7 +132,7 @@ mod tests {
         let data = json!({ "status": "ACTIVE" });
         for action in next_actions(&data, "VPS-phx3-a", true) {
             assert!(
-                action.description.contains("requires --confirm."),
+                action.description.contains("Requires --confirm."),
                 "{}",
                 action.description
             );
