@@ -9,8 +9,7 @@ fn product_node() -> Value {
     json!({
         "id": "p-1", "name": "tee", "label": "Tee", "status": "ACTIVE", "type": "PHYSICAL",
         "description": null, "skuCount": 1,
-        "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
-        "priceRange": null, "compareAtPriceRange": null
+        "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z"
     })
 }
 

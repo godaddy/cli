@@ -184,8 +184,7 @@ async fn a_page_of_products_is_returned_with_its_cursor() {
                 "edges": [{ "node": {
                     "id": "p-1", "name": "tee", "label": "Tee", "status": "ACTIVE",
                     "type": "PHYSICAL", "description": null, "skuCount": 3,
-                    "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
-                    "priceRange": null, "compareAtPriceRange": null
+                    "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z"
                 } }]
             } } }));
         })
@@ -590,8 +589,7 @@ async fn requests_reach_the_transport_observer_without_their_bodies() {
                 "edges": [{ "node": {
                     "id": "p-1", "name": "tee", "label": "SECRET-LABEL", "status": "ACTIVE",
                     "type": "PHYSICAL", "description": "SECRET-DESCRIPTION", "skuCount": 1,
-                    "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
-                    "priceRange": null, "compareAtPriceRange": null
+                    "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z"
                 } }]
             } } }));
         })

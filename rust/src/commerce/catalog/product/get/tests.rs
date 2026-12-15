@@ -30,9 +30,7 @@ fn product() -> Value {
         "status": "ACTIVE", "type": "PHYSICAL", "description": "Soft cotton",
         "htmlDescription": "<p>Soft cotton</p>", "skuCount": 3,
         "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
-        "activatedAt": "2026-01-03T00:00:00Z", "archivedAt": null,
-        "priceRange": { "min": 19.0, "max": 29.5 },
-        "compareAtPriceRange": { "min": 25.0, "max": 35.0 }
+        "activatedAt": "2026-01-03T00:00:00Z", "archivedAt": null
     })
 }
 
@@ -60,10 +58,6 @@ async fn a_product_is_shown_in_merchant_terms() {
     assert_eq!(data["label"], "Classic T-Shirt");
     assert_eq!(data["type"], "PHYSICAL");
     assert_eq!(data["variantCount"], 3);
-    assert_eq!(data["priceMin"], 19.0);
-    assert_eq!(data["priceMax"], 29.5);
-    assert_eq!(data["compareAtPriceMin"], 25.0);
-    assert_eq!(data["compareAtPriceMax"], 35.0);
     assert!(data.get("priceRange").is_none(), "{data}");
     assert_eq!(data["htmlDescription"], "<p>Soft cotton</p>");
     assert_eq!(data["activatedAt"], "2026-01-03T00:00:00Z");
@@ -362,12 +356,7 @@ async fn a_product_renders_for_a_person_in_merchant_terms() {
 
     let rendered = preview_human_view(result.data, &view_columns());
 
-    for label in [
-        "Name: Classic T-Shirt",
-        "Price from: 19",
-        "Price to: 29.5",
-        "Variants: 3",
-    ] {
+    for label in ["Name: Classic T-Shirt", "Variants: 3"] {
         assert!(rendered.contains(label), "{label} missing: {rendered}");
     }
     for jargon in ["SKU", "sku", "{\"", "priceRange"] {
@@ -386,13 +375,6 @@ fn every_column_is_a_field_the_command_advertises() {
             column.field
         );
     }
-}
-
-#[test]
-fn the_help_says_the_prices_are_in_the_stores_currency() {
-    let long = command().spec.long.expect("long help");
-
-    assert!(long.contains("store's currency"), "{long}");
 }
 
 #[test]

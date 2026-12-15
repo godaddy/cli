@@ -26,8 +26,7 @@ fn node(id: &str) -> Value {
     json!({
         "id": id, "name": format!("product-{id}"), "label": format!("Product {id}"),
         "status": "ACTIVE", "type": "PHYSICAL", "description": null, "skuCount": 2,
-        "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
-        "priceRange": { "min": 9.5, "max": 20.0 }, "compareAtPriceRange": null
+        "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z"
     })
 }
 
@@ -220,7 +219,7 @@ async fn a_store_with_no_products_connection_is_an_empty_page_too() {
 }
 
 /// The status filter is sent as the API takes it, and left out when none is
-/// given, so every status is listed.
+/// given, which is how the API lists its default of active and draft products.
 #[tokio::test]
 async fn the_status_filter_is_sent_only_when_given() {
     for (given, expected) in [
@@ -407,13 +406,15 @@ fn the_command_pages_with_a_cursor_not_an_offset() {
     assert!(spec.pagination.is_none(), "offset paging is not registered");
 }
 
-/// The amounts come with no currency beside them, so the help has to say whose
-/// they are.
+/// A plain `list` leaves out archived products, and the help says so, instead of
+/// promising every status.
 #[test]
-fn the_help_says_the_prices_are_in_the_stores_currency() {
+fn the_help_says_archived_products_need_a_status() {
     let long = command().spec.long.expect("long help");
 
-    assert!(long.contains("store's currency"), "{long}");
+    assert!(long.contains("Archived products are left out"), "{long}");
+    assert!(long.contains("--status archived"), "{long}");
+    assert!(!long.contains("every status"), "{long}");
 }
 
 #[test]
@@ -583,45 +584,17 @@ async fn a_valid_token_resumes_the_list_and_the_result_names_its_store() {
 // --- what is shown --------------------------------------------------------
 
 /// What `list` prints is a merchant's view of a product: renamed fields, no API
-/// jargon, and amounts only when the product has a price.
+/// jargon.
 #[tokio::test]
 async fn products_are_shown_in_merchant_terms() {
     let (products, _) = first_page(page(&["a"], None, 1)).await;
     let shown = to_value(&products[0]).expect("serializes");
 
     assert_eq!(shown["variantCount"], 2);
-    assert_eq!(shown["priceMin"], 9.5);
-    assert_eq!(shown["priceMax"], 20.0);
     assert_eq!(shown["type"], "PHYSICAL");
     assert!(shown.get("priceRange").is_none(), "{shown}");
     assert!(shown.get("skuCount").is_none(), "{shown}");
     assert!(shown.get("sku_count").is_none(), "{shown}");
-}
-
-/// A product the API gives no price range for (`null`, which is what an unpriced
-/// product gets) has no price, not a price of zero.
-#[tokio::test]
-async fn a_product_with_a_null_price_range_has_no_price_not_zero() {
-    let mut bare = node("a");
-    bare["priceRange"] = Value::Null;
-    bare["compareAtPriceRange"] = Value::Null;
-    let body = json!({ "data": { "skuGroups": {
-        "totalCount": 1,
-        "pageInfo": { "hasNextPage": false, "endCursor": null },
-        "edges": [{ "node": bare }]
-    } } });
-
-    let (products, _) = first_page(body).await;
-
-    let shown = to_value(&products[0]).expect("serializes");
-    for field in [
-        "priceMin",
-        "priceMax",
-        "compareAtPriceMin",
-        "compareAtPriceMax",
-    ] {
-        assert!(shown[field].is_null(), "{field} should be absent: {shown}");
-    }
 }
 
 /// Through the engine's own default projection: every field the default fields
@@ -668,8 +641,8 @@ async fn the_advertised_fields_match_what_the_command_emits() {
     assert_eq!(advertised, emitted);
 }
 
-/// A person sees the columns in merchant terms, with the amounts as plain numbers
-/// and nothing from the API's own vocabulary.
+/// A person sees the columns in merchant terms and nothing from the API's own
+/// vocabulary.
 #[tokio::test]
 async fn the_list_renders_for_a_person_in_merchant_terms() {
     let (products, _) = first_page(page(&["a"], None, 1)).await;
@@ -677,11 +650,9 @@ async fn the_list_renders_for_a_person_in_merchant_terms() {
 
     let rendered = preview_human_view(rows, &view_columns());
 
-    for heading in ["ID", "NAME", "STATUS", "VARIANTS", "PRICE FROM", "PRICE TO"] {
+    for heading in ["ID", "NAME", "STATUS", "VARIANTS"] {
         assert!(rendered.contains(heading), "{heading} missing: {rendered}");
     }
-    assert!(rendered.contains("9.5"), "{rendered}");
-    assert!(rendered.contains("20"), "{rendered}");
     for jargon in ["SKU", "sku", "{\"", "priceRange"] {
         assert!(!rendered.contains(jargon), "{jargon} leaked: {rendered}");
     }

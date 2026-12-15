@@ -40,10 +40,6 @@ output_schema!(ProductListItem {
     "type": "string";
     "description": "string", optional;
     "variantCount": "number", optional;
-    "priceMin": "number", optional;
-    "priceMax": "number", optional;
-    "compareAtPriceMin": "number", optional;
-    "compareAtPriceMax": "number", optional;
     "createdAt": "string";
     "updatedAt": "string";
 });
@@ -56,10 +52,6 @@ fn view_columns() -> Vec<TableColumn> {
         TableColumn::new("status", "Status"),
         TableColumn::new("type", "Type"),
         TableColumn::new("variantCount", "Variants").align(Alignment::Right),
-        TableColumn::new("priceMin", "Price from").align(Alignment::Right),
-        TableColumn::new("priceMax", "Price to").align(Alignment::Right),
-        TableColumn::new("compareAtPriceMin", "Compare-at from").align(Alignment::Right),
-        TableColumn::new("compareAtPriceMax", "Compare-at to").align(Alignment::Right),
         TableColumn::new("createdAt", "Created"),
         TableColumn::new("updatedAt", "Updated"),
     ]
@@ -71,7 +63,7 @@ struct ListArgs {
     store: StoreIdArg,
 
     /// Only products with this status (repeatable): draft, active or archived.
-    /// Without it, products of every status are listed.
+    /// Without it, active and draft products are listed, not archived ones.
     #[arg(long, value_name = "STATUS", value_parser = parse_status)]
     status: Vec<String>,
 }
@@ -164,8 +156,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<ListArgs, _, _, _>(
         CommandSpec::from_args::<ListArgs>("list", "List the products in your store")
             .with_long(
-                "Lists the products in your store, with each one's lowest and \
-                 highest price and compare-at price (in your store's currency).\n\
+                "Lists the products in your store. Archived products are left \
+                 out unless you ask for them with --status archived.\n\
                  \n\
                  A page of 25 is shown at a time. --limit sets the page size (up \
                  to 100), and when there is more, the output ends with the \
@@ -174,11 +166,12 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  \n\
                  Examples:\n  \
                  gddy commerce catalog product list\n  \
+                 gddy commerce catalog product list --status archived\n  \
                  gddy commerce catalog product list --status active --status draft --limit 100",
             )
             .with_system("commerce")
             .with_tier(Tier::Read)
-            .with_default_fields("id,label,status,type,variantCount,priceMin,priceMax")
+            .with_default_fields("id,label,status,type,variantCount")
             .with_output_schema::<ProductListItem>()
             .with_view(view_columns())
             .with_scopes(&[COMMERCE_PRODUCT_READ])

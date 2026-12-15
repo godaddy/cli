@@ -25,10 +25,6 @@ output_schema!(ProductResult {
     "type": "string";
     "description": "string", optional;
     "variantCount": "number", optional;
-    "priceMin": "number", optional;
-    "priceMax": "number", optional;
-    "compareAtPriceMin": "number", optional;
-    "compareAtPriceMax": "number", optional;
     "htmlDescription": "string", optional;
     "createdAt": "string";
     "updatedAt": "string";
@@ -46,10 +42,6 @@ fn view_columns() -> Vec<TableColumn> {
         TableColumn::new("type", "Type"),
         TableColumn::new("description", "Description"),
         TableColumn::new("variantCount", "Variants"),
-        TableColumn::new("priceMin", "Price from"),
-        TableColumn::new("priceMax", "Price to"),
-        TableColumn::new("compareAtPriceMin", "Compare-at from"),
-        TableColumn::new("compareAtPriceMax", "Compare-at to"),
         TableColumn::new("createdAt", "Created"),
         TableColumn::new("updatedAt", "Updated"),
         TableColumn::new("activatedAt", "Activated"),
@@ -71,9 +63,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<GetArgs, _, _, _>(
         CommandSpec::from_args::<GetArgs>("get", "Show a product's details")
             .with_long(
-                "Shows a product's name, status, description, lowest and highest \
-                price (in your store's currency) and dates. Find a product's id \
-                with `gddy commerce catalog product list`.\n\
+                "Shows a product's name, status, description and dates. Find a \
+                product's id with `gddy commerce catalog product list`.\n\
                 \n\
                 Examples:\n  \
                 gddy commerce catalog product get 6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b",
