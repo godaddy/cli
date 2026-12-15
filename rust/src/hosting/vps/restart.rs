@@ -23,7 +23,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<RestartArgs, _, _, _>(
         CommandSpec::from_args::<RestartArgs>("restart", "Restart a server")
             .with_long(
-                "Restart a running server. The server is offline for a short time. Requires --confirm; without it no request is sent. \
+                "Restart a running server. The server will be offline for a short time. Requires --confirm; without it no request is sent. \
                  Waits for the operation to finish and prints its final state. Use \
                  --no-wait to return at once, then check progress with \
                  `hosting vps operation get`.",

@@ -60,7 +60,7 @@ fn next_actions(data: &Value, server_id: &str) -> Vec<NextAction> {
 const STOP: &str =
     "Stop this server. The server and everything running on it go offline — requires --confirm.";
 const RESTART: &str =
-    "Restart this server. The server is offline for a short time — requires --confirm.";
+    "Restart this server. The server will be offline for a short time — requires --confirm.";
 
 #[cfg(test)]
 mod tests {
