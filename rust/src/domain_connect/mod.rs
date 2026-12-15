@@ -146,7 +146,7 @@ mod tests {
         assert_eq!(payload["data"]["action"], "would create");
         assert_eq!(
             payload["data"]["template"]["syncPubKeyDomain"],
-            "secureserver.net"
+            "domain-attach.api.secureserver.net"
         );
         assert_eq!(
             payload["data"]["template"]["records"][0]["pointsTo"],
@@ -183,16 +183,17 @@ mod tests {
         use cli_engine::prompt::{Answer, ScriptedPrompter};
 
         // Provider ID and service ID come from flags, so only the two names
-        // are asked, then one A record (type, host, address, TTL), then no
-        // more. Nothing optional is asked: no description, signing key
-        // domain, group ID or essential.
+        // are asked, then one A record (what it is for, its name, yes to the
+        // same address for every customer, the address), then no more.
+        // Nothing optional is asked: no description, signing key domain,
+        // group ID or essential. Nor is the TTL, which is set to 3600.
         let prompter = std::sync::Arc::new(ScriptedPrompter::new([
             Answer::text("Acme Corp"),
             Answer::text("Acme Email"),
             Answer::Select(0),
             Answer::text("www"),
+            Answer::Confirm(true),
             Answer::text("192.0.2.1"),
-            Answer::text(""),
             Answer::Confirm(false),
         ]));
         let output = scripted_cli(std::sync::Arc::clone(&prompter))
@@ -211,7 +212,7 @@ mod tests {
         assert_eq!(payload["data"]["template"]["providerName"], "Acme Corp");
         assert_eq!(
             payload["data"]["template"]["syncPubKeyDomain"],
-            "secureserver.net"
+            "domain-attach.api.secureserver.net"
         );
         assert!(
             payload["data"]["template"].get("description").is_none(),
@@ -226,8 +227,226 @@ mod tests {
         let asked = prompter.transcript().join("\n");
         assert!(!asked.contains("Provider ID"), "{asked}");
         assert!(!asked.contains("Service ID"), "{asked}");
-        for unasked in ["optional", "signing key", "Group ID", "Essential"] {
+        for unasked in ["optional", "signing key", "Group ID", "Essential", "TTL"] {
             assert!(!asked.contains(unasked), "asked for {unasked}: {asked}");
+        }
+        assert_eq!(payload["data"]["template"]["records"][0]["ttl"], 3600);
+    }
+
+    #[tokio::test]
+    async fn init_writes_a_variable_for_a_value_that_differs_for_each_customer() {
+        use cli_engine::prompt::{Answer, ScriptedPrompter};
+
+        // One A record: its name, then no to the same address for every
+        // customer. No address is asked for, and no variable is typed.
+        let prompter = std::sync::Arc::new(ScriptedPrompter::new([
+            Answer::Select(0),
+            Answer::text("www"),
+            Answer::Confirm(false),
+            Answer::Confirm(false),
+        ]));
+        let output = scripted_cli(std::sync::Arc::clone(&prompter))
+            .run(init_args(&[
+                "--interactive",
+                "--provider-id",
+                "differs.example",
+                "--provider-name",
+                "Acme",
+                "--service-id",
+                "svc",
+                "--service-name",
+                "Svc",
+            ]))
+            .await;
+
+        assert_eq!(output.exit_code, 0, "{}", output.rendered);
+        assert_eq!(prompter.remaining(), 0);
+        let payload: serde_json::Value = serde_json::from_str(&output.rendered).expect("json");
+        let record = &payload["data"]["template"]["records"][0];
+        assert_eq!(record["host"], "www");
+        assert_eq!(record["pointsTo"], "%ip%");
+        let asked = prompter.transcript().join("\n");
+        assert!(!asked.contains('%'), "{asked}");
+        assert!(!asked.contains("variable"), "{asked}");
+    }
+
+    #[tokio::test]
+    async fn init_with_advanced_asks_for_the_optional_settings_before_the_records() {
+        use cli_engine::prompt::{Answer, ScriptedPrompter};
+
+        // The four details and a description come from flags. Of the settings
+        // that are left, a logo is given, Enter keeps the signing key domain,
+        // one true-or-false setting is answered and the rest are skipped.
+        // Then one A record: host, address, TTL, a group ID and Enter for
+        // essential.
+        let prompter = std::sync::Arc::new(ScriptedPrompter::new([
+            Answer::text("https://advanced.example/logo.svg"),
+            Answer::text(""),
+            Answer::text(""),
+            Answer::text(""),
+            Answer::Select(0),
+            Answer::Select(0),
+            Answer::Select(0),
+            Answer::Select(0),
+            Answer::Select(1),
+            Answer::Select(0),
+            Answer::Select(0),
+            Answer::Select(0),
+            Answer::text("www"),
+            Answer::text("192.0.2.1"),
+            Answer::text(""),
+            Answer::text("web"),
+            Answer::text(""),
+            Answer::Confirm(false),
+        ]));
+        let output = scripted_cli(std::sync::Arc::clone(&prompter))
+            .run(init_args(&[
+                "--interactive",
+                "--advanced",
+                "--provider-id",
+                "advanced.example",
+                "--provider-name",
+                "Acme",
+                "--service-id",
+                "svc",
+                "--service-name",
+                "Svc",
+                "--description",
+                "Mail setup",
+            ]))
+            .await;
+
+        assert_eq!(output.exit_code, 0, "{}", output.rendered);
+        assert_eq!(prompter.remaining(), 0);
+        let payload: serde_json::Value = serde_json::from_str(&output.rendered).expect("json");
+        let template = &payload["data"]["template"];
+        assert_eq!(template["description"], "Mail setup");
+        assert_eq!(template["logoUrl"], "https://advanced.example/logo.svg");
+        assert_eq!(
+            template["syncPubKeyDomain"],
+            "domain-attach.api.secureserver.net"
+        );
+        assert_eq!(template["multiInstance"], true);
+        for skipped in ["variableDescription", "syncRedirectDomain", "syncBlock"] {
+            assert!(template.get(skipped).is_none(), "{skipped}: {template}");
+        }
+        assert_eq!(template["records"][0]["host"], "www");
+        assert!(template["records"][0].get("essential").is_none());
+
+        let asked = prompter.transcript();
+        // The description came from a flag, so the logo is asked for first.
+        assert_eq!(
+            asked[0],
+            "Link to your logo; an http or https URL ending in .jpg, .png or .svg (optional):"
+        );
+        let record_type = asked
+            .iter()
+            .position(|line| line == "What is this record for?")
+            .expect("records are asked for");
+        assert_eq!(record_type, 11, "{asked:?}");
+        assert_eq!(
+            asked[record_type + 1..],
+            [
+                "Host (@ is the root of the domain)",
+                "IPv4 address, or a variable such as %ip%",
+                "TTL in seconds",
+                "Group ID, to group related records (optional)",
+                "Essential (Always or OnApply) (optional)",
+                "Add another DNS record?",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn advanced_changes_nothing_and_says_nothing_when_nothing_can_be_asked() {
+        use cli_engine::prompt::{Answer, ScriptedPrompter};
+
+        let flags = [
+            "--non-interactive",
+            "--provider-id",
+            "advanced-flags.example",
+            "--provider-name",
+            "Acme",
+            "--service-id",
+            "svc",
+            "--service-name",
+            "Svc",
+            "--add-a",
+            "value=192.0.2.1",
+        ];
+        // Flags set every setting in such a run, so it already has what
+        // --advanced adds. The flag is taken without a word about it.
+        let mut results = Vec::new();
+        for advanced in [false, true] {
+            let prompter = std::sync::Arc::new(ScriptedPrompter::new([Answer::text("unused")]));
+            let mut args = init_args(&flags);
+            if advanced {
+                args.push("--advanced");
+            }
+            let output = scripted_cli(std::sync::Arc::clone(&prompter))
+                .run(args)
+                .await;
+
+            assert_eq!(output.exit_code, 0, "{}", output.rendered);
+            assert_eq!(prompter.remaining(), 1, "no prompt may be asked");
+            assert!(
+                !output.rendered.contains("--advanced"),
+                "{}",
+                output.rendered
+            );
+            let payload: serde_json::Value = serde_json::from_str(&output.rendered).expect("json");
+            assert!(payload.get("warnings").is_none(), "{payload}");
+            results.push(payload["data"].clone());
+        }
+        // The result is the same with the flag and without it.
+        assert_eq!(results[0], results[1]);
+    }
+
+    #[tokio::test]
+    async fn create_with_advanced_asks_for_the_optional_settings_too() {
+        use cli_engine::prompt::{Answer, ScriptedPrompter};
+
+        // Signed in, in a terminal: the first question is the first optional
+        // setting, and the user cancels there.
+        let prompter = std::sync::Arc::new(ScriptedPrompter::new([Answer::Cancel]));
+        let output = signed_in_cli(Some(std::sync::Arc::clone(&prompter)))
+            .run(create_args(&[
+                "--interactive",
+                "--advanced",
+                "--output",
+                "json",
+            ]))
+            .await;
+
+        assert_eq!(output.exit_code, 130, "{}", output.rendered);
+        assert_eq!(
+            prompter.transcript(),
+            ["What the template sets up, like \"Points your domain at Acme hosting\" (optional):"]
+        );
+        assert!(!std::path::Path::new("create-check.example.svc.json").exists());
+    }
+
+    #[tokio::test]
+    async fn the_help_of_init_and_create_says_what_advanced_does() {
+        let cli = cli(Stage::Experimental);
+        for command in ["init", "create"] {
+            let help = cli
+                .run(["gddy", "domain-connect", "template", command, "--help"])
+                .await;
+            assert_eq!(help.exit_code, 0, "{command}: {}", help.rendered);
+            // Help is wrapped to the terminal's width, which can split a line.
+            let text = help
+                .rendered
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert!(text.contains("--advanced"), "{command}: {text}");
+            assert!(
+                text.contains(
+                    "Not needed with --non-interactive, where flags already set every setting"
+                ),
+                "{command}: {text}"
+            );
         }
     }
 
@@ -248,8 +467,8 @@ mod tests {
             Answer::text("Acme Email"),
             Answer::Select(0),
             Answer::text(""),
+            Answer::Confirm(true),
             Answer::text("192.0.2.1"),
-            Answer::text(""),
             Answer::Confirm(false),
         ]));
         let output = scripted_cli(std::sync::Arc::clone(&prompter))
@@ -274,16 +493,19 @@ mod tests {
                 "Your company's domain name, like acme.com:",
                 "Your company's domain name, like acme.com:",
                 "Your company's name as customers see it, like \"Acme Corp\":",
-                "A short label for the service you offer, like email or managed-wordpress:",
-                "A short label for the service you offer, like email or managed-wordpress:",
+                "A short label for the service you offer, like email or website-builder:",
+                "A short label for the service you offer, like email or website-builder:",
                 "That service's name as customers see it, like \"Acme Email\":",
-                "Record type",
-                "Host (@ is the root of the domain)",
-                "IPv4 address, or a variable such as %ip%",
-                "TTL in seconds",
+                "What is this record for?",
+                "Which name is this for? Press Enter for the domain itself, or enter a \
+                 subdomain such as www",
+                "Is the IP address the same for every customer?",
+                "IP address, such as 192.0.2.1",
                 "Add another DNS record?",
             ]
         );
+        // Enter at the name stands for the domain itself.
+        assert_eq!(payload["data"]["template"]["records"][0]["host"], "@");
         assert_eq!(
             payload["data"]["template"]["records"][0]["pointsTo"],
             "192.0.2.1"
@@ -516,7 +738,7 @@ mod tests {
             .await;
 
         assert_eq!(output.exit_code, 130, "{}", output.rendered);
-        assert_eq!(prompter.transcript(), ["Record type"]);
+        assert_eq!(prompter.transcript(), ["What is this record for?"]);
         assert!(!std::path::Path::new("create-check.example.svc.json").exists());
     }
 
@@ -524,15 +746,16 @@ mod tests {
     async fn init_leaves_out_a_later_record_cancelled_part_way() {
         use cli_engine::prompt::{Answer, ScriptedPrompter};
 
-        // One A record, yes to another, an MX record given up at its mail
-        // server, then no more. The run succeeds with the A record alone.
+        // One A record, yes to another, an MX record (the fourth entry,
+        // after the one that ends the questions) given up after its name,
+        // then no more. The run succeeds with the A record alone.
         let prompter = std::sync::Arc::new(ScriptedPrompter::new([
             Answer::Select(0),
             Answer::text("www"),
-            Answer::text("192.0.2.1"),
-            Answer::text(""),
             Answer::Confirm(true),
-            Answer::Select(4),
+            Answer::text("192.0.2.1"),
+            Answer::Confirm(true),
+            Answer::Select(3),
             Answer::text(""),
             Answer::Cancel,
             Answer::Confirm(false),

@@ -196,7 +196,10 @@ async fn a_confirmed_run_writes_checks_and_submits_the_same_template() {
     published.assert_calls_async(1).await;
     let file = written(dir.path());
     assert_eq!(sent["template"], file);
-    assert_eq!(file["syncPubKeyDomain"], "secureserver.net");
+    assert_eq!(
+        file["syncPubKeyDomain"],
+        "domain-attach.api.secureserver.net"
+    );
 
     let data = &result.data;
     assert_eq!(data["fileAction"], "created");
