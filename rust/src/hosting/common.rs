@@ -28,6 +28,8 @@ output_schema!(HostingServer {
     "name": "string";
     "status": "string";
     "plan": "string", optional;
+    "osSpec": "string", optional;
+    "controlPanel": "string", optional;
     "primaryIpAddress": "string", optional;
     "createdAt": "string", optional;
 });

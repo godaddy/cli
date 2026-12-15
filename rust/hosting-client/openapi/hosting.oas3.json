@@ -1441,6 +1441,10 @@
         "$id": "https://godaddy.com/schemas/hosting/models/server.v1",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
+          "controlPanel": {
+            "readOnly": true,
+            "type": "string"
+          },
           "createdAt": {
             "$ref": "#/components/schemas/date-time",
             "readOnly": true
@@ -1454,6 +1458,10 @@
             "type": "string"
           },
           "name": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "osSpec": {
             "readOnly": true,
             "type": "string"
           },
