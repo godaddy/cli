@@ -41,7 +41,7 @@ pub(super) fn get_command() -> RuntimeCommandSpec {
 
             let (operation_id, location) = parse_schema_id(id).ok_or_else(|| {
                 crate::error::GddyError::not_found(format!("no schema found for id '{id}'"))
-                    .with_fix("Run: gddy api operation get <operationId> to find schema ids")
+                    .with_fix("Run: gddy api operation get <operation-id> to find schema ids")
                     .into_cli_error()
             })?;
 

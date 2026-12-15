@@ -62,7 +62,7 @@ pub(super) fn list_command() -> RuntimeCommandSpec {
         CommandSpec::from_args::<OperationListArgs>("list", "List operations within an API domain")
             .with_long(
                 "Lists operations in one API domain. Use `api domain list` to \
-                find available domain names, `api operation get <operationId>` \
+                find available domain names, `api operation get <operation-id>` \
                 to view full details, and `api call <path>` to execute a request.",
             )
             .with_system("api")
