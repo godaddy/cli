@@ -3,6 +3,7 @@ use cli_engine::{
 };
 use serde_json::Value;
 
+use super::power::AGENT_POWER_CONFIRMATION_INSTRUCTIONS;
 use crate::hosting::common::{HostingServer, make_client, server_client_err};
 use crate::next_action::next_action;
 use crate::scopes::HOSTING_SERVER_READ as SERVER_READ;
@@ -33,14 +34,18 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .get_server(&args.server_id)
                 .await
                 .map_err(|e| server_client_err(e, &args.server_id))?;
-            let actions = next_actions(&data, data["id"].as_str().unwrap_or(&args.server_id));
+            let actions = next_actions(
+                &data,
+                data["id"].as_str().unwrap_or(&args.server_id),
+                ctx.middleware.output_format != "human",
+            );
             Ok(CommandResult::new(data).with_next_actions(actions))
         },
     )
 }
 
 /// Suggests only the power actions the server's state allows.
-fn next_actions(data: &Value, server_id: &str) -> Vec<NextAction> {
+fn next_actions(data: &Value, server_id: &str, show_agent_note: bool) -> Vec<NextAction> {
     let server = NextActionParam::value(server_id);
     let action = |verb: &str, description: &str| {
         next_action(
@@ -50,9 +55,20 @@ fn next_actions(data: &Value, server_id: &str) -> Vec<NextAction> {
         .with_param("server-id", server.clone())
     };
     match data["status"].as_str() {
-        Some("ACTIVE") => vec![action("stop", STOP), action("restart", RESTART)],
+        Some("ACTIVE") => vec![
+            action("stop", &with_note(STOP, show_agent_note)),
+            action("restart", &with_note(RESTART, show_agent_note)),
+        ],
         Some("STOPPED") => vec![action("start", "Start this server.")],
         _ => Vec::new(),
+    }
+}
+
+fn with_note(description: &str, show_agent_note: bool) -> String {
+    if show_agent_note {
+        format!("{description} {AGENT_POWER_CONFIRMATION_INSTRUCTIONS}")
+    } else {
+        description.to_owned()
     }
 }
 
@@ -75,7 +91,7 @@ mod tests {
 
     fn commands(status: serde_json::Value) -> Vec<String> {
         let data = json!({ "status": status });
-        next_actions(&data, "VPS-phx3-a")
+        next_actions(&data, "VPS-phx3-a", true)
             .into_iter()
             .map(|a| a.command)
             .collect()
@@ -116,9 +132,9 @@ mod tests {
     #[test]
     fn stop_and_restart_say_they_need_confirm() {
         let data = json!({ "status": "ACTIVE" });
-        for action in next_actions(&data, "VPS-phx3-a") {
+        for action in next_actions(&data, "VPS-phx3-a", true) {
             assert!(
-                action.description.ends_with("requires --confirm."),
+                action.description.contains("requires --confirm."),
                 "{}",
                 action.description
             );
@@ -187,6 +203,19 @@ mod tests {
     }
 
     #[test]
+    fn the_agent_note_is_left_out_for_a_human() {
+        let data = json!({ "status": "ACTIVE" });
+        let text = |show| {
+            next_actions(&data, "VPS-phx3-a", show)
+                .into_iter()
+                .map(|a| a.description)
+                .collect::<String>()
+        };
+        assert!(text(true).contains("AI assistants:"));
+        assert!(!text(false).contains("AI assistants:"));
+    }
+
+    #[test]
     fn a_request_without_a_server_maps_an_empty_403_too() {
         let e = ClientError::Http {
             status: 403,
@@ -212,7 +241,7 @@ mod tests {
     fn next_steps_use_the_id_the_api_returned() {
         let data = json!({ "id": "VPS-sin2-a", "status": "ACTIVE" });
         let id = NextActionParam::value("VPS-sin2-a");
-        let actions = next_actions(&data, "VPS-sin2-a");
+        let actions = next_actions(&data, "VPS-sin2-a", true);
         assert!(
             actions
                 .iter()

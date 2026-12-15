@@ -14,6 +14,11 @@ use crate::scopes::{HOSTING_SERVER_EXECUTE as SERVER_EXECUTE, HOSTING_SERVER_REA
 const POLL_EVERY: Duration = Duration::from_secs(5);
 const GIVE_UP_AFTER: Duration = Duration::from_secs(15 * 60);
 
+/// Shown where an AI assistant driving `stop` or `restart` might look: the
+/// command help, the missing `--confirm` error and the `get` next steps.
+pub(super) const AGENT_POWER_CONFIRMATION_INSTRUCTIONS: &str = "AI assistants: Before using --confirm, tell the user which server will go offline \
+    and get their explicit yes. Do not infer it from a request to look at a server or to fix a problem.";
+
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Power {
     Start,
@@ -43,13 +48,26 @@ impl Power {
 }
 
 /// Stop and restart send nothing without `--confirm`.
-pub(super) fn require_confirm(power: Power, confirm: bool) -> cli_engine::Result<()> {
+/// `show_agent_note` is `false` for `--output human`: a person at their own
+/// terminal doesn't need to be told to ask themselves.
+pub(super) fn require_confirm(
+    power: Power,
+    confirm: bool,
+    show_agent_note: bool,
+) -> cli_engine::Result<()> {
     match power.warning() {
-        Some(warning) if !confirm => Err(GddyError::validation(format!(
-            "{warning}\n\nRun the command again with --confirm to proceed."
-        ))
-        .with_fix("Confirm with the user, then run the command again with --confirm.")
-        .into_cli_error()),
+        Some(warning) if !confirm => {
+            let note = if show_agent_note {
+                format!(" {AGENT_POWER_CONFIRMATION_INSTRUCTIONS}")
+            } else {
+                String::new()
+            };
+            Err(GddyError::validation(format!(
+                "{warning}\n\nRun the command again with --confirm to proceed.{note}"
+            ))
+            .with_fix("Confirm with the user, then run the command again with --confirm.")
+            .into_cli_error())
+        }
         _ => Ok(()),
     }
 }
@@ -61,7 +79,7 @@ pub(super) async fn run(
     confirm: bool,
     no_wait: bool,
 ) -> cli_engine::Result<CommandResult> {
-    require_confirm(power, confirm)?;
+    require_confirm(power, confirm, ctx.middleware.output_format != "human")?;
     let client = make_client(ctx, &[SERVER_EXECUTE, SERVER_READ]).await?;
     let started = send(&client, &server_id, power).await?;
     let operation_id = operation_id_of(power, &started)?;
@@ -209,11 +227,24 @@ mod tests {
 
     #[test]
     fn stop_and_restart_need_confirm_but_start_does_not() {
-        assert!(require_confirm(Power::Start, false).is_ok());
+        assert!(require_confirm(Power::Start, false, true).is_ok());
         for power in [Power::Stop, Power::Restart] {
-            assert!(require_confirm(power, false).is_err());
-            assert!(require_confirm(power, true).is_ok());
+            assert!(require_confirm(power, false, true).is_err());
+            assert!(require_confirm(power, true, true).is_ok());
         }
+    }
+
+    #[test]
+    fn the_missing_confirm_error_tells_an_assistant_to_ask_first() {
+        let message = |show| {
+            let err = require_confirm(Power::Stop, false, show).expect_err("needs confirm");
+            cli_engine::build_error_envelope(&err, "hosting")
+                .error
+                .map(|e| e.message)
+                .unwrap_or_default()
+        };
+        assert!(message(true).contains("AI assistants:"));
+        assert!(!message(false).contains("AI assistants:"));
     }
 
     #[tokio::test]

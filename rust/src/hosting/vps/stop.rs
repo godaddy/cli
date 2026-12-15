@@ -1,6 +1,6 @@
 use cli_engine::{CommandSpec, RuntimeCommandSpec, Tier};
 
-use super::power::{Power, run};
+use super::power::{AGENT_POWER_CONFIRMATION_INSTRUCTIONS, Power, run};
 use crate::hosting::common::HostingServerOperation;
 use crate::scopes::{HOSTING_SERVER_EXECUTE as SERVER_EXECUTE, HOSTING_SERVER_READ as SERVER_READ};
 
@@ -22,12 +22,13 @@ struct StopArgs {
 pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<StopArgs, _, _, _>(
         CommandSpec::from_args::<StopArgs>("stop", "Stop a server")
-            .with_long(
+            .with_long(format!(
                 "Stop a server. The server, and everything running on it, is offline until it's started again. Requires --confirm; without it no request is sent. \
+                 {AGENT_POWER_CONFIRMATION_INSTRUCTIONS} \
                  Waits for the operation to finish and prints its final state. Use \
                  --no-wait to return at once, then check progress with \
-                 `hosting vps operation get`.",
-            )
+                 `hosting vps operation get`."
+            ))
             .with_system("hosting")
             .with_tier(Tier::Destructive)
             .mutates(true)
