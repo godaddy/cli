@@ -65,7 +65,10 @@ fn flags_build_a_template_and_write_it_to_the_named_file() {
     assert_eq!(file["providerId"], "acme.com");
     assert_eq!(file["description"], "Mail setup");
     // No flag named one, so the file carries the default signing key domain.
-    assert_eq!(file["syncPubKeyDomain"], "secureserver.net");
+    assert_eq!(
+        file["syncPubKeyDomain"],
+        "domain-attach.api.secureserver.net"
+    );
     assert_eq!(file["version"], 1);
     // Records keep the order of the record-type flags, A before MX before TXT.
     assert_eq!(file["records"][0]["type"], "A");
@@ -172,7 +175,7 @@ fn write_template_rechecks_ids_from_any_source() {
 
 #[test]
 fn a_service_id_is_limited_to_lowercase_letters_digits_hyphens_and_underscores() {
-    for good in ["email", "managed-wordpress", "hosting_and_email", "v2"] {
+    for good in ["email", "website-builder", "hosting_and_email", "v2"] {
         assert!(
             check_service_id(good).is_ok(),
             "{good:?} should be accepted"
@@ -213,7 +216,7 @@ fn a_refused_domain_name_or_label_is_explained_in_plain_words() {
         "{label}"
     );
     assert!(
-        fix_of(&label).contains("email or managed-wordpress"),
+        fix_of(&label).contains("email or website-builder"),
         "{}",
         fix_of(&label)
     );
@@ -272,7 +275,10 @@ fn the_four_identity_flags_are_required_by_the_parser() {
 #[test]
 fn the_signing_key_domain_has_a_default_that_a_flag_replaces() {
     let defaulted = from_flags(&parse(&[])).expect("template");
-    assert_eq!(defaulted.sync_pub_key_domain, "secureserver.net");
+    assert_eq!(
+        defaulted.sync_pub_key_domain,
+        "domain-attach.api.secureserver.net"
+    );
     assert_eq!(defaulted.sync_pub_key_domain, DEFAULT_SYNC_PUB_KEY_DOMAIN);
 
     let named = from_flags(&parse(&["--sync-pub-key-domain", "keys.acme.com"])).expect("template");
@@ -280,9 +286,9 @@ fn the_signing_key_domain_has_a_default_that_a_flag_replaces() {
 }
 
 #[test]
-fn the_command_asks_for_no_optional_flag() {
-    // Optional values come from flags or from editing the file; the only
-    // prompts are for a missing identity flag and for DNS records.
+fn the_engine_is_told_to_ask_for_no_optional_flag() {
+    // The engine would ask in every run. The command asks for the optional
+    // settings itself, and only when --advanced is given.
     let spec = command().spec;
     assert!(spec.prompted_args.is_empty(), "{:?}", spec.prompted_args);
 }

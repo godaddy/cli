@@ -58,9 +58,14 @@ impl Attr {
 /// Whether a field can be left out, and what it then becomes.
 pub(super) enum Need {
     Required,
-    /// Set by a flag only. The prompts do not ask for it.
+    /// Set by a flag. The prompts ask for it only in an `--advanced` run.
     Optional,
     Default(&'static str),
+    /// Takes this value when left out, as `Default` does, but the prompts
+    /// write it without asking. An `--advanced` run asks for it, and so does
+    /// a plain run for the priority of a record whose type the template
+    /// already has.
+    Preset(&'static str),
 }
 
 /// One attribute of a record type, in the order it is asked for.
@@ -94,14 +99,36 @@ const fn defaulted(attr: Attr, label: &'static str, default: &'static str) -> Fi
     }
 }
 
+const fn preset(attr: Attr, label: &'static str, value: &'static str) -> Field {
+    Field {
+        attr,
+        label,
+        need: Need::Preset(value),
+    }
+}
+
+/// The TTL, in seconds, of a record that is not given one.
+pub(super) const DEFAULT_TTL: &str = "3600";
+
+/// The priority of an MX or SRV record that is not given one.
+pub(super) const DEFAULT_PRIORITY: &str = "10";
+
 const HOST: Field = defaulted(Attr::Host, "Host (@ is the root of the domain)", "@");
-const TTL: Field = defaulted(Attr::Ttl, "TTL in seconds", "3600");
+const TTL: Field = preset(Attr::Ttl, "TTL in seconds", DEFAULT_TTL);
+const PRIORITY: Field = preset(
+    Attr::Priority,
+    "Priority (the lowest number is tried first)",
+    DEFAULT_PRIORITY,
+);
 const GROUP: Field = optional(Attr::Group, "Group ID, to group related records");
 const ESSENTIAL: Field = optional(Attr::Essential, "Essential (Always or OnApply)");
 
-// A record's main value is where a variable belongs, so its label, which is
-// the question asked in a terminal, gives an example of one. No other label
-// does: a variable in a host is discouraged, and a number does not take one.
+// A label is the question an `--advanced` run asks in a terminal. A plain run
+// has its own words for the host and for a record's main value.
+//
+// A record's main value is where a variable belongs, so its label gives an
+// example of one. No other label does: a variable in a host is discouraged,
+// and a number does not take one.
 const A_FIELDS: &[Field] = &[
     HOST,
     required(Attr::Value, "IPv4 address, or a variable such as %ip%"),
@@ -142,7 +169,7 @@ const MX_FIELDS: &[Field] = &[
         Attr::Value,
         "Mail server host name, or a variable such as %mx%",
     ),
-    defaulted(Attr::Priority, "Priority", "10"),
+    PRIORITY,
     TTL,
     GROUP,
     ESSENTIAL,
@@ -187,7 +214,7 @@ const SRV_FIELDS: &[Field] = &[
         Attr::Target,
         "Target host name, or a variable such as %server%",
     ),
-    defaulted(Attr::Priority, "Priority", "10"),
+    PRIORITY,
     defaulted(Attr::Weight, "Weight", "1"),
     defaulted(Attr::Port, "Port", "80"),
     TTL,
@@ -251,7 +278,7 @@ pub(super) fn set(
 
 /// Whether `value` is written with `%variables%`: it has at least one, each
 /// has a name, and no percent sign is left without its pair.
-fn has_variables(value: &str) -> bool {
+pub(super) fn has_variables(value: &str) -> bool {
     // The names are the pieces at odd positions, and an odd number of pieces
     // means every sign is paired.
     let pieces: Vec<&str> = value.split('%').collect();
@@ -274,17 +301,21 @@ fn is_plain_name(value: &str) -> bool {
         && characters.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
+/// Whether `value` is an address of the family an A or AAAA record takes.
+pub(super) fn is_address(kind: RecordKind, value: &str) -> bool {
+    match kind {
+        RecordKind::Aaaa => value.parse::<std::net::Ipv6Addr>().is_ok(),
+        _ => value.parse::<std::net::Ipv4Addr>().is_ok(),
+    }
+}
+
 /// The value of an A or AAAA record: an address of the record's own kind, or
 /// a value written with `%variables%`, kept as given. A plain name is
 /// shorthand for a variable, so `ip` becomes `%ip%`. Anything else, such as
 /// an incomplete address or a host name, is refused instead of being written
 /// as a variable nobody meant.
 fn address(kind: RecordKind, value: String) -> Result<String, GddyError> {
-    let is_address = match kind {
-        RecordKind::Aaaa => value.parse::<std::net::Ipv6Addr>().is_ok(),
-        _ => value.parse::<std::net::Ipv4Addr>().is_ok(),
-    };
-    if is_address || has_variables(&value) {
+    if is_address(kind, &value) || has_variables(&value) {
         return Ok(value);
     }
     if is_plain_name(&value) {
@@ -366,12 +397,12 @@ pub(super) fn parse_record(kind: RecordKind, input: &str) -> cli_engine::Result<
     let mut record = Record::new(kind);
     for field in fields(kind) {
         // An empty value counts as left out, except where it replaces a default.
-        let given = given
-            .remove(&field.attr)
-            .filter(|value| !value.is_empty() || matches!(field.need, Need::Default(_)));
+        let given = given.remove(&field.attr).filter(|value| {
+            !value.is_empty() || matches!(field.need, Need::Default(_) | Need::Preset(_))
+        });
         let value = match (given, &field.need) {
             (Some(value), _) => value,
-            (None, Need::Default(default)) => (*default).to_owned(),
+            (None, Need::Default(default) | Need::Preset(default)) => (*default).to_owned(),
             (None, Need::Optional) => continue,
             (None, Need::Required) => {
                 return Err(invalid(
