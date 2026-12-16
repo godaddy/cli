@@ -20,6 +20,8 @@ The following terms and concepts are relevant to managed WordPress sites:
 
 ## Create the site
 
+To create a WordPress site, start the create operation and then read the new site's ID from the result.
+
 1. Create the site:
 
    ```sh
