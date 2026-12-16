@@ -9,6 +9,7 @@ mod embed;
 mod init;
 mod interactive;
 mod parsers;
+mod settings;
 mod submit;
 mod types;
 mod validate;

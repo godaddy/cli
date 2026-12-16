@@ -14,6 +14,7 @@ pub(crate) mod codes {
     pub(crate) const AMBIGUOUS_MATCH: &str = "AMBIGUOUS_MATCH";
     pub(crate) const AUTH_REQUIRED: &str = "AUTH_REQUIRED";
     pub(crate) const CONFIG_ERROR: &str = "CONFIG_ERROR";
+    pub(crate) const CONFLICT: &str = "CONFLICT";
     pub(crate) const NETWORK_ERROR: &str = "NETWORK_ERROR";
     pub(crate) const NOT_FOUND: &str = "NOT_FOUND";
     pub(crate) const ONBOARDING_REQUIRED: &str = "ONBOARDING_REQUIRED";

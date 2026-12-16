@@ -1,9 +1,9 @@
 use clap::ValueEnum;
-use cli_engine::{CliCoreError, CommandContext, FlagPolicy, Stage};
+use cli_engine::{CliCoreError, CommandContext};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::error::GddyError;
+use crate::error::{GddyError, codes};
 use crate::hosting::client::{ClientError, HostingClient};
 use crate::http::api_url_for_env;
 use crate::output_schema::output_schema;
@@ -28,6 +28,8 @@ output_schema!(HostingServer {
     "name": "string";
     "status": "string";
     "plan": "string", optional;
+    "osSpec": "string", optional;
+    "controlPanel": "string", optional;
     "primaryIpAddress": "string", optional;
     "createdAt": "string", optional;
 });
@@ -188,12 +190,65 @@ pub fn client_err_with_fix(e: ClientError, fix: impl Into<String>) -> CliCoreErr
     }
 }
 
-/// [`client_err`], except that a `404` points at `hosting vps list`.
-pub fn server_client_err(e: ClientError) -> CliCoreError {
-    if matches!(e, ClientError::Http { status: 404, .. }) {
-        return client_err_with_fix(e, "Use: gddy hosting vps list");
+/// [`client_err`] for a server request, with plain messages and a next step
+/// for the failures a customer can act on: a missing server, a `409` because
+/// of the server's state or another running operation, and a `401` or `403`
+/// that arrives with no body.
+pub fn server_client_err(e: ClientError, server_id: &str) -> CliCoreError {
+    let check_server =
+        format!("Check the server's status with: gddy hosting vps get --server-id {server_id}");
+    let ClientError::Http { status, .. } = &e else {
+        return client_err(e);
+    };
+    match *status {
+        404 => GddyError::not_found(format!("No server {server_id} in your account."))
+            .with_fix("Run: gddy hosting vps list")
+            .with_system("hosting")
+            .into_cli_error(),
+        409 => {
+            let busy = error_issues(&e)
+                .iter()
+                .any(|issue| issue == "CONFLICTING_INCOMPLETE_ACTION");
+            let message = if busy {
+                "Another operation is still running on this server."
+            } else {
+                "This action isn't allowed in the server's current state."
+            };
+            GddyError::new(codes::CONFLICT, message)
+                .with_fix(check_server)
+                .with_system("hosting")
+                .into_cli_error()
+        }
+        _ => vps_client_err(e),
     }
-    client_err(e)
+}
+
+/// Plain message for a `401` or `403` that arrives with no body.
+pub fn empty_auth_err(e: &ClientError) -> Option<GddyError> {
+    let ClientError::Http { status, body, .. } = e else {
+        return None;
+    };
+    if !body.trim().is_empty() {
+        return None;
+    }
+    let err = match *status {
+        401 => GddyError::auth("Your login has expired or isn't valid."),
+        403 => GddyError::new(
+            codes::AUTH_REQUIRED,
+            "Your login doesn't allow this action.",
+        )
+        .with_fix("Run: gddy auth login, and approve the requested access."),
+        _ => return None,
+    };
+    Some(err.with_system("hosting"))
+}
+
+/// [`client_err`] for a VPS request that names no server.
+pub fn vps_client_err(e: ClientError) -> CliCoreError {
+    match empty_auth_err(&e) {
+        Some(err) => err.into_cli_error(),
+        None => client_err(e),
+    }
 }
 
 /// [`client_err`], except that a `503` on a WordPress write says to retry.
@@ -431,30 +486,6 @@ pub(super) fn wordpress_guide(execution_enabled: bool) -> std::borrow::Cow<'stat
 
 /// Markdown for `gddy guide hosting-vps`.
 pub const VPS_GUIDE: &str = include_str!("guides/hosting-vps.md");
-
-/// Section of the `hosting` index that introduces the VPS commands.
-const VPS_INDEX_SECTION: &str = include_str!("guides/hosting-vps-index.md");
-
-/// The `hosting` index, with the VPS section added when the VPS commands are on.
-// TODO(VPS4-6814): remove once VPS is out of `experimental`.
-// Then fold hosting-vps-index.md into hosting.md and delete the extra file.
-pub fn hosting_guide(vps: bool) -> String {
-    if !vps {
-        return HOSTING_GUIDE.to_string();
-    }
-    HOSTING_GUIDE.replace(
-        "## Commands for any product",
-        &format!("{VPS_INDEX_SECTION}## Commands for any product"),
-    )
-}
-
-/// Feature flag key for the virtual private server commands. They stay
-/// Experimental until the servers API is served.
-pub const VPS_FLAG: &str = "hosting-vps";
-
-pub fn vps_enabled(policy: &FlagPolicy) -> bool {
-    policy.visible(Some(VPS_FLAG), Stage::Experimental)
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum HostingProduct {

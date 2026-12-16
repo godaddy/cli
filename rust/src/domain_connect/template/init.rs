@@ -10,6 +10,7 @@ use serde_json::json;
 
 use super::interactive::prompt_records;
 use super::parsers::parse_records;
+use super::settings::prompt_settings;
 use super::types::{Essential, RecordKind, Template};
 use crate::error::GddyError;
 use crate::next_action::next_action;
@@ -19,7 +20,7 @@ const SYSTEM: &str = "domain-connect";
 
 /// The signing key domain a template is given unless `--sync-pub-key-domain`
 /// names another. This is the only place it is written.
-const DEFAULT_SYNC_PUB_KEY_DOMAIN: &str = "secureserver.net";
+pub(super) const DEFAULT_SYNC_PUB_KEY_DOMAIN: &str = "domain-attach.api.secureserver.net";
 
 output_schema!(InitOutput {
     "file": "string";
@@ -44,7 +45,7 @@ pub(super) struct InitArgs {
     #[arg(long = "provider-name", value_name = "NAME", required = true, value_parser = parse_required_text)]
     provider_name: String,
 
-    /// A short label for the service you offer, like email or managed-wordpress
+    /// A short label for the service you offer, like email or website-builder
     #[arg(long = "service-id", value_name = "ID", required = true, value_parser = parse_service_id)]
     service_id: String,
 
@@ -59,6 +60,10 @@ pub(super) struct InitArgs {
     /// Replace the template file if it already exists
     #[arg(long = "force")]
     pub(super) force: bool,
+
+    /// Also ask for the optional settings, like a description or a logo, and for each record's TTL and priority. Not needed with --non-interactive, where flags already set every setting
+    #[arg(long = "advanced")]
+    pub(super) advanced: bool,
 
     /// Link to your logo; an http or https URL ending in .jpg, .png or .svg
     #[arg(long = "logo-url", value_name = "URL")]
@@ -181,12 +186,12 @@ pub(super) fn check_service_id(service_id: &str) -> Result<(), GddyError> {
         "'{service_id}' can't be used as the label. Use only lowercase letters, digits, hyphens \
          and underscores."
     ))
-    .with_fix("Use a short label such as email or managed-wordpress.")
+    .with_fix("Use a short label such as email or website-builder.")
     .with_system(SYSTEM))
 }
 
 /// The domain's name in the form it is written to the template: lowercase.
-fn check_sync_pub_key_domain(domain: &str) -> Result<String, GddyError> {
+pub(super) fn check_sync_pub_key_domain(domain: &str) -> Result<String, GddyError> {
     crate::domain::common::validate_domain_name(domain).map_err(|_| {
         GddyError::validation(format!(
             "Signing key domain '{domain}' must be a domain name, such as keys.acme.com."
@@ -199,7 +204,7 @@ fn check_sync_pub_key_domain(domain: &str) -> Result<String, GddyError> {
     })
 }
 
-fn check_logo_url(logo_url: &str) -> Result<(), GddyError> {
+pub(super) fn check_logo_url(logo_url: &str) -> Result<(), GddyError> {
     let path_ok = url::Url::parse(logo_url).ok().is_some_and(|parsed| {
         let path = parsed.path().to_ascii_lowercase();
         matches!(parsed.scheme(), "http" | "https")
@@ -303,18 +308,30 @@ pub(super) fn from_flags(args: &InitArgs) -> cli_engine::Result<Template> {
     Ok(template)
 }
 
-/// Asks for DNS records when prompting is on and no flag gave one; records
-/// given as flags are kept as they are. The engine has already asked for any
-/// missing identity flag, and nothing optional is asked for: a flag sets it,
-/// or the file is edited afterward.
-pub(super) fn ask_for_records(
+/// Asks, when prompting is on, for what the flags left out. The engine has
+/// already asked for any missing identity flag. DNS records are asked for
+/// when no flag gave one; records given as flags are kept as they are.
+/// Nothing optional is asked for unless `advanced` is set: a flag sets it, or
+/// the file is edited afterward. Without prompts `advanced` changes nothing
+/// and nothing is said about it: every setting is then a flag, so that run
+/// already has what `advanced` adds.
+pub(super) fn ask_for_the_rest(
     ctx: &CommandContext,
+    advanced: bool,
     template: &mut Template,
 ) -> cli_engine::Result<()> {
-    if ctx.is_interactive() && template.records.is_empty() {
-        // The guidance goes to stderr, as the engine's own line above its
-        // questions does, so a redirected result stays clean.
-        prompt_records(ctx.prompter().as_ref(), &mut std::io::stderr(), template)?;
+    if !ctx.is_interactive() {
+        return Ok(());
+    }
+    let prompter = ctx.prompter();
+    // The guidance goes to stderr, as the engine's own line above its
+    // questions does, so a redirected result stays clean.
+    let notice = &mut std::io::stderr();
+    if advanced {
+        prompt_settings(prompter.as_ref(), notice, template)?;
+    }
+    if template.records.is_empty() {
+        prompt_records(prompter.as_ref(), notice, template, advanced)?;
     }
     Ok(())
 }
@@ -449,7 +466,7 @@ fn finish(
 
 async fn run(ctx: CommandContext, args: InitArgs) -> cli_engine::Result<CommandResult> {
     let mut template = from_flags(&args)?;
-    ask_for_records(&ctx, &mut template)?;
+    ask_for_the_rest(&ctx, args.advanced, &mut template)?;
     finish(template, &working_dir()?, args.force, ctx.dry_run())
 }
 
@@ -463,11 +480,24 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  \n\
                  In a terminal, the command asks for any provider or service detail the \
                  flags leave out, then for the DNS records when no --add-<type> flag gives \
-                 one. The prompts offer every record type except REDIR301, REDIR302 and \
-                 APEXCNAME; add one of those with its --add-<type> flag. It doesn't ask for \
+                 one. The prompts list each record type by what it's for, and offer every \
+                 type except REDIR301, REDIR302 and APEXCNAME; add one of those with its \
+                 --add-<type> flag. For most record types they ask whether the value is the \
+                 same for every customer. Answer no, and the command writes a variable in \
+                 its place and tells you its name.\n\
+                 \n\
+                 It doesn't ask for \
                  optional settings like a description, a logo or a group ID: set \
-                 those with flags, or edit the file afterward. With \
-                 --non-interactive it builds the template from flags alone. An existing \
+                 those with flags, or edit the file afterward. It doesn't ask for a \
+                 record's TTL or priority either. It sets the TTL to 3600 seconds and \
+                 the priority to 10. It does ask for the priority of a second MX or \
+                 SRV record, because priority puts those in order. With --advanced it \
+                 asks for these too, and it takes each record's value in one question, \
+                 where you enter a variable like %ip% yourself. Each optional question \
+                 ends with (optional), and \
+                 Enter leaves the setting out. The TTL and priority questions show \
+                 their defaults, and Enter keeps them. With --non-interactive it builds the \
+                 template from flags alone, so --advanced changes nothing there. An existing \
                  file is left alone unless you pass --force.\n\
                  \n\
                  Each --add-<type> flag takes key=value pairs separated by commas. An \

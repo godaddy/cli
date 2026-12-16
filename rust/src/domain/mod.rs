@@ -61,21 +61,9 @@ pub fn module() -> Module {
             )
             .with_alias("domains")
             .with_long(
-                "Work with domains on your GoDaddy account and the public registry.\n\
-             \n\
-             • list / get: your existing domains and their details\n\
-             • available / suggest: find a name to register\n\
-             • quote: price a registration and see required agreements\n\
-             • purchase: register a new domain (charges your account)\n\
-             • nameserver set: point a domain at custom nameservers\n\
-             • auto-renew set: toggle automatic renewal before expiration\n\
-             • transfer-lock set: lock or unlock a domain against transfers\n\
-             • operation status: check on an async operation (like a pending purchase)\n\
-             \n\
-             Reads need the `domains.domain:read` scope; purchase also needs\n\
-             `domains.domain:create`, `nameserver set` needs\n\
-             `domains.nameserver:update`, and `auto-renew set`/`transfer-lock set`\n\
-             need `domains.domain:update`. Manage a domain's DNS with `gddy dns`.",
+                "Work with domains on your GoDaddy account.\n\
+                \n\
+                If you're wanting to manage DNS records, use gddy dns instead.",
             ),
         )
         .with_command(list::command())

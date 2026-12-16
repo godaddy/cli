@@ -54,11 +54,13 @@ impl Fixture {
     fn scopes(&self, scopes: &[&str]) {
         // The process uses the normal OAuth file store. This ID token contains
         // only the fixture subject {"sub":"customer-one"}.
-        fs::write(
-            self.config
-                .path()
-                .join("gddy/credentials/godaddy-mock.json"),
-            json!({
+        let path = self
+            .config
+            .path()
+            .join("gddy/credentials/godaddy-mock.json");
+        cli_engine::fs::write_string_atomic(
+            &path,
+            &json!({
                 "access_token": TOKEN,
                 "id_token": "e30.eyJzdWIiOiJjdXN0b21lci1vbmUifQ.signature",
                 "expires_at": chrono::Utc::now().timestamp() + 3600,
