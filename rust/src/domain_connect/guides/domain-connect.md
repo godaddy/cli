@@ -258,9 +258,9 @@ Leave the optional settings out unless the user brings one up. Two are worth off
 
 ### Show a draft and check it
 
-Build the template with a dry run, show the user a summary, then write the file and check it.
+Build the template with a dry run, show the user a summary, then write the file and check it. The dry run writes nothing, and `init` needs no sign-in.
 
-1. Build the template from flags with `--dry-run`, so the command writes nothing. `init` needs no sign-in:
+1. Build the template from flags with `--dry-run`:
 
    ```
    gddy domain-connect template init \
@@ -276,9 +276,9 @@ Build the template with a dry run, show the user a summary, then write the file 
    ```
 
 2. Show the user the draft as a short summary, not as JSON.
-3. Ask the user what to change. If they want changes, adjust the flags and run step 1 again.
+3. Ask the user what to change, and run step 1 again with the adjusted flags until they're happy.
 4. Run the same command without `--dry-run` to write the file.
-5. Check the file with `validate`. Tell the user first that a browser window may open for sign-in:
+5. Check the file with `validate`:
 
    ```
    gddy domain-connect template validate acme.com.email.json
@@ -294,7 +294,7 @@ In the summary, say what a customer's domain gets, which values are variables, a
 - The domain's sender rules gain `include:_spf.acme.com`.
 - A TXT record proves that the domain is theirs. Its code is the variable `%code%`, which your site supplies for each customer.
 
-`validate` and `submit` need the user to sign in. If they haven't yet, a browser window opens for it. After a failed `validate`, tell the user what you changed. Ask them only when an issue needs their decision, for example a provider ID that belongs to another account.
+`validate` and `submit` need the user to sign in. If they haven't yet, a browser window opens for it, so say so before you run `validate`. After a failed `validate`, tell the user what you changed. Ask them only when an issue needs their decision, for example a provider ID that belongs to another account.
 
 ### Confirm before you submit
 
