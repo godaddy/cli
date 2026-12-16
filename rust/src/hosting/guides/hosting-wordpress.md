@@ -20,7 +20,7 @@ The following terms and concepts are relevant to managed WordPress sites:
 
 ## Create the site
 
-To create a WordPress site, start the create operation and then read the new site's ID from the result.
+To create a WordPress site, start the create operation and then read the new site's ID from the result. The operation usually finishes in a few seconds, and `error` in the response says why if it shows `FAILED`.
 
 1. Create the site:
 
@@ -28,7 +28,7 @@ To create a WordPress site, start the create operation and then read the new sit
    gddy hosting app create --app-type MHWP --name my-site
    ```
 
-2. Poll until the operation shows `COMPLETED` (usually a few seconds) or `FAILED`. If it shows `FAILED`, check `error` in the response. When it shows `COMPLETED`, take `app.id` from the response:
+2. Poll until the operation shows `COMPLETED` or `FAILED`, then take `app.id` from the response:
 
    ```sh
    gddy hosting operation get --operation-id <operation-id>
@@ -50,7 +50,7 @@ Going live needs a plan with a free published-site slot. The command returns an 
    gddy hosting app publish --app-id <app-id>
    ```
 
-2. Poll until the operation shows `COMPLETED` or `FAILED`. If it shows `FAILED`, check `error` in the response:
+2. Poll until the operation shows `COMPLETED` or `FAILED`, and check `error` in the response if it shows `FAILED`:
 
    ```sh
    gddy hosting operation get --operation-id <operation-id>
@@ -66,7 +66,7 @@ Unpublishing shows visitors to your site a placeholder page. Your site's content
    gddy hosting app unpublish --app-id <app-id>
    ```
 
-2. Poll until the operation shows `COMPLETED` or `FAILED`. If it shows `FAILED`, check `error` in the response:
+2. Poll until the operation shows `COMPLETED` or `FAILED`, and check `error` in the response if it shows `FAILED`:
 
    ```sh
    gddy hosting operation get --operation-id <operation-id>
@@ -135,22 +135,18 @@ Deployments, restarts, source imports, secrets, logs, custom domains and plan at
 
 ## Turn on experimental WordPress commands
 
-Ask the person who invited you to the pilot to confirm access for your GoDaddy account and site. Then turn on the commands in the CLI.
+Ask the person who invited you to the pilot to confirm access for your GoDaddy account and site. Then turn on the commands in the CLI. The `gddy` configuration folder is usually `~/.config/gddy` on Linux, `~/Library/Application Support/gddy` on macOS, or `%APPDATA%\gddy` on Windows. If you set `XDG_CONFIG_HOME`, use its `gddy` folder.
 
 1. Open or create `environments.toml` in your `gddy` configuration folder.
 
-   The folder is usually `~/.config/gddy` on Linux, `~/Library/Application Support/gddy` on macOS, or `%APPDATA%\gddy` on Windows. If you set `XDG_CONFIG_HOME`, use its `gddy` folder.
-
-2. Add this setting for the environment you use for the pilot.
+2. Add this setting to your pilot environment's `feature_overrides` section, replacing `prod` if your environment differs:
 
    ```toml
    [prod.feature_overrides]
    hosting-execution = "ga"
    ```
 
-   The example uses `prod`. Replace it with your pilot environment if it differs. If your file already has that section, add `hosting-execution` to it.
-
-3. Check that `visible` is `true` for the commands, then open the guide for that environment.
+3. Check that `visible` is `true` for the commands, then open the guide for that environment:
 
    ```sh
    gddy flags info hosting-execution --env prod
@@ -172,25 +168,25 @@ gddy auth login --env prod
 
 Find the site ID with `gddy hosting app list --app-type MHWP --env prod`. Use the same environment for the following commands as you did for sign-in.
 
-1. List plugins on the site.
+1. List plugins on the site:
 
    ```sh
    gddy hosting plugin list --app-id MHWP-a1b2c3d4e5 --env prod
    ```
 
-2. Preview the target and command for an update.
+2. Preview the target and command for an update:
 
    ```sh
    gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --plugin akismet --dry-run --env prod
    ```
 
-3. Start the update and get its run ID.
+3. Start the update and get its run ID:
 
    ```sh
    gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --plugin akismet --no-wait --env prod
    ```
 
-4. Use the original command and the returned ID to wait for the result.
+4. Use the original command and the returned ID to wait for the result:
 
    ```sh
    gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --resume <run-id> --env prod

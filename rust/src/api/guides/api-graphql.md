@@ -81,7 +81,7 @@ The global `--dry-run` flag short-circuits a `mutation` operation the same way i
    gddy api graphql type get <type-name>
    ```
 
-2. (_Optional_) Repeat with whatever type name shows up next until you've finished identifying which paths to include in your `--select` argument.
+2. (_Optional_) Repeat with the next type name until you can pick the paths for your `--select` argument:
 
    ```
    gddy api graphql type get <next-type-name>
