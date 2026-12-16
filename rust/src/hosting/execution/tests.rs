@@ -90,6 +90,7 @@ async fn the_flag_controls_command_discovery_and_the_guide() {
             "--no-wait",
             "--dry-run",
             "--resume",
+            "--resolve-recovery",
             "--wait-timeout",
         ] {
             assert!(
@@ -101,6 +102,7 @@ async fn the_flag_controls_command_discovery_and_the_guide() {
     }
     let hidden_guide = run_guide(&hidden, Some("hosting-wordpress")).await;
     assert!(!hidden_guide.contains("hosting plugin list"));
+    assert!(hidden_guide.contains("Turn on experimental WordPress commands"));
     let visible_guide = run_guide(&shown, Some("hosting-wordpress")).await;
     assert!(visible_guide.contains("hosting plugin list"));
 
@@ -113,6 +115,25 @@ async fn the_flag_controls_command_discovery_and_the_guide() {
     ] {
         let mut args = vec![
             "plugin", "update", "--app-id", APP, "--resume", "run-id", "--output", "json",
+        ];
+        args.extend_from_slice(other);
+        let output = run_hosting(&shown, &args).await;
+        assert!(output.contains("VALIDATION_ERROR"), "{output}");
+    }
+    for other in [
+        &["--resume", "run-id"][..],
+        &["--dry-run"][..],
+        &["--no-wait"][..],
+    ] {
+        let mut args = vec![
+            "plugin",
+            "list",
+            "--app-id",
+            APP,
+            "--resolve-recovery",
+            "run-id",
+            "--output",
+            "json",
         ];
         args.extend_from_slice(other);
         let output = run_hosting(&shown, &args).await;

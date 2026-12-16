@@ -74,6 +74,28 @@ impl Journal {
             })
     }
 
+    fn expired_record(
+        &mut self,
+        fingerprint: &str,
+        account: &str,
+        now: DateTime<Utc>,
+    ) -> Result<&mut Record, GddyError> {
+        let record = self.records.get_mut(fingerprint);
+        if record.as_ref().is_some_and(|r| r.account != account) {
+            return Err(account_changed());
+        }
+        record
+            .filter(|r| {
+                r.accepted_id.is_none()
+                    && r.attempts > 0
+                    && now - r.first_attempt >= WINDOW - DELIVERY_MARGIN
+            })
+            .ok_or_else(|| {
+                GddyError::validation("No matching expired WordPress submission was found.")
+                    .with_fix("Use the original command, site, inputs, environment and sign-in. If the retry window is still open, retry without --resolve-recovery.")
+            })
+    }
+
     fn normalize(
         &mut self,
         fingerprint: &str,
@@ -241,7 +263,7 @@ pub(super) fn account_changed() -> GddyError {
 
 pub(super) fn expired() -> GddyError {
     GddyError::validation("The earlier run could not be confirmed and its retry window has closed.")
-        .with_fix("Check the original run before starting another. If you have its ID, use --resume. Otherwise contact support to verify the earlier run.")
+        .with_fix("Use --resume to check the original run if you have its ID. After you confirm the original run has finished, repeat the original command with --resolve-recovery and that ID. If you cannot identify the earlier run, contact support.")
 }
 
 pub(super) struct Request<'a> {
@@ -398,6 +420,43 @@ impl Store {
                 return Err(expired());
             }
             Ok((record.cloned(), false))
+        })
+        .await
+    }
+
+    pub(super) async fn expired_key(
+        &self,
+        request: &Request<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<Uuid, GddyError> {
+        self.transaction(request, |journal, fingerprint, account| {
+            let record = journal.expired_record(&fingerprint, &account, now)?;
+            Ok((record.key, false))
+        })
+        .await
+    }
+
+    pub(super) async fn resolve_expired(
+        &self,
+        request: &Request<'_>,
+        key: Uuid,
+        id: &str,
+        now: impl FnOnce() -> DateTime<Utc>,
+    ) -> Result<(), GddyError> {
+        self.transaction(request, |journal, fingerprint, account| {
+            let now = now();
+            let record = journal.expired_record(&fingerprint, &account, now)?;
+            if record.key != key {
+                return Err(
+                    GddyError::validation("The saved WordPress submission changed.")
+                        .with_fix("Check the earlier run before trying again."),
+                );
+            }
+            // The operator supplied the original ID. Preserve it for commands
+            // already in flight, while allowing a later invocation to use a new key.
+            record.accepted_id = Some(id.to_owned());
+            record.reported_at = Some(now);
+            Ok(((), true))
         })
         .await
     }

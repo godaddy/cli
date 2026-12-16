@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use chrono::Utc;
-use cli_engine::{CommandContext, CommandResult, NextAction};
+use cli_engine::{CommandContext, CommandResult, NextAction, NextActionParam};
 use hosting_client::types::Execution;
 use reqwest::StatusCode;
 use serde_json::json;
@@ -17,7 +17,7 @@ use crate::{
 use super::{
     Action, RUNNER,
     client::{ExecutionClient, Reply},
-    errors::ExecutionError,
+    errors::{ENABLE_PILOT_ACCESS, ExecutionError},
     output,
     recovery::{self, Account, Request, Store, SubmitFailure},
     valid_id,
@@ -26,6 +26,8 @@ use super::{
 const SUBMIT_BUDGET: Duration = Duration::from_secs(135);
 const INITIAL_BACKOFF: Duration = Duration::from_millis(500);
 const MAX_BACKOFF: Duration = Duration::from_secs(5);
+const RETRY_SAME_SUBMIT: &str =
+    "Run the same command with the same inputs, environment and sign-in to recover it.";
 
 pub(super) struct Invocation<'a> {
     pub(super) ctx: &'a CommandContext,
@@ -89,7 +91,7 @@ impl Invocation<'_> {
         if read.credential.provider == pat::PROVIDER {
             return Err(
                 GddyError::auth("Sign in with OAuth to run this WordPress command.")
-                    .with_fix("Disable the personal access token for this session, then run gddy auth login.")
+                    .with_fix("Unset GDDY_PAT and any environment-specific GDDY_PAT variable, then run gddy auth login in the same environment.")
                     .into(),
             );
         }
@@ -134,17 +136,45 @@ impl Invocation<'_> {
             .await
     }
 
+    pub(super) async fn resolve_recovery(
+        self,
+        id: &str,
+        bytes: &[u8],
+    ) -> cli_engine::Result<CommandResult> {
+        let store = Store::open(Utc::now())?;
+        let read = self.read_client().await?;
+        let request = Request {
+            env: &read.env,
+            app: self.app,
+            body: bytes,
+            account: Account::resolve(&read.credential, &read.env)?,
+        };
+        let key = store.expired_key(&request, Utc::now()).await?;
+        let reply = read
+            .get(self.app, id)
+            .await
+            .map_err(|error| error.named_cli())?;
+        let resume = self.resume_action(id);
+        self.verify(id, &reply.data, || reply.invalid(), &resume)?;
+        if !terminal(&reply.data) {
+            return Err(
+                GddyError::validation("The original WordPress run is still in progress.")
+                    .with_fix("Wait for the original run to finish before resolving recovery.")
+                    .with_next_action(resume)
+                    .into(),
+            );
+        }
+        store.resolve_expired(&request, key, id, Utc::now).await?;
+        Ok(CommandResult::new(json!({
+            "executionId": id, "status": reply.data.status, "recoveryResolved": true,
+        })))
+    }
+
     async fn check_availability(&self, client: &ExecutionClient) -> cli_engine::Result<()> {
-        let runners = client.runners(self.app).await.map_err(|error| {
-            if error.has_issue("EXECUTIONS_NOT_ENABLED") {
-                unavailable().with_fix(format!(
-                    "Check availability for this site. {}",
-                    error.summary()
-                ))
-            } else {
-                error.cli("hosting")
-            }
-        })?;
+        let runners = client
+            .runners(self.app)
+            .await
+            .map_err(|error| error.named_cli())?;
         let items = runners
             .data
             .items
@@ -245,12 +275,14 @@ impl Invocation<'_> {
 
             let policy_refused =
                 error.status == Some(StatusCode::FORBIDDEN) && error.has_issue("POLICY_REJECTED");
-            let mut report = error.cli("hosting");
+            let mut report = error.named_cli();
             if uncertain {
                 let fix = if error.has_issue("IDEMPOTENCY_KEY_MISMATCH") {
                     "Verify the original run before trying again."
+                } else if error.account_disabled() {
+                    ENABLE_PILOT_ACCESS
                 } else {
-                    "Run the same command with the same input and credential to recover it."
+                    RETRY_SAME_SUBMIT
                 };
                 report = report.with_fix(format!("An earlier attempt might have run. {fix}"));
             } else if policy_refused {
@@ -275,21 +307,37 @@ impl Invocation<'_> {
         } else {
             "--resume <resume>"
         };
-        let active = crate::environments::instance().effective_active(None, self.ctx.config());
-        let description = if self.ctx.middleware.env == active {
-            "Continue this WordPress run and get its output"
+        let env = &self.ctx.middleware.env;
+        // The engine substitutes known parameters verbatim in copyable commands.
+        // Only prefill environment names that are safe as shell words.
+        let (description, env_param) = if !env.is_empty()
+            && env
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        {
+            (
+                "Continue this WordPress run and get its output",
+                required_value(env),
+            )
         } else {
-            "Select the original CLI environment before continuing this WordPress run"
+            (
+                "Replace <env> with the original CLI environment before continuing this WordPress run",
+                NextActionParam {
+                    required: true,
+                    ..Default::default()
+                },
+            )
         };
         next_action(
             format!(
-                "hosting {} {} --app-id <app-id> {resume_arg}",
+                "hosting {} {} --app-id <app-id> {resume_arg} --env=<env>",
                 self.action.group, self.action.name
             ),
             description,
         )
         .with_param("app-id", required_value(self.app))
         .with_param("resume", required_value(id))
+        .with_param("env", env_param)
     }
 
     fn acceptance_matches(&self, run: &Execution) -> bool {
@@ -318,7 +366,7 @@ impl Invocation<'_> {
             return Err(GddyError::validation(
                 "This run does not match the site and WordPress command.",
             )
-            .with_fix("Use --resume with the site ID and command that started the run."));
+            .with_fix("Use the site ID and WordPress command that started the run."));
         }
         Ok(())
     }
@@ -376,9 +424,14 @@ impl Invocation<'_> {
                         .unwrap_or(backoff);
                 }
                 Ok(Err(error)) => {
+                    let fix = if error.account_disabled() {
+                        format!("{ENABLE_PILOT_ACCESS} Then resume WordPress run {id}.")
+                    } else {
+                        format!("Resume WordPress run {id}.")
+                    };
                     return Err(error
-                        .cli("hosting")
-                        .with_fix(format!("Resume WordPress run {id}."))
+                        .named_cli()
+                        .with_fix(fix)
                         .with_next_action(resume)
                         .into());
                 }
@@ -498,7 +551,7 @@ fn unknown_submit(reason: &str) -> GddyError {
     GddyError::network(format!(
         "Could not confirm whether the WordPress run started. {reason}"
     ))
-    .with_fix("Run the same command with the same input and credential to recover it.")
+    .with_fix(RETRY_SAME_SUBMIT)
 }
 
 fn retry_submit(error: &ExecutionError) -> bool {

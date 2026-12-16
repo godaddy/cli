@@ -397,6 +397,121 @@ fn concurrency_refusal_is_not_retried_and_expired_pending_or_corrupt_data_blocks
 }
 
 #[test]
+fn resolving_expired_recovery_requires_the_original_inputs_and_a_matching_terminal_run() {
+    let f = Fixture::new();
+    let runner = f.runners("plugin.update");
+    let mut uncertain = f.server.mock(|when, then| {
+        when.method(POST).path(format!("{APPS}/executions"));
+        then.status(422)
+            .json_body(json!({"details": [{"issue": "IDEMPOTENCY_KEY_MISMATCH"}]}));
+    });
+    let original = [
+        "hosting", "plugin", "update", "--app-id", APP, "--plugin", ARGUMENT, "--output", "json",
+    ];
+    let resolve = |slug| {
+        [
+            "hosting",
+            "plugin",
+            "update",
+            "--app-id",
+            APP,
+            "--plugin",
+            slug,
+            "--resolve-recovery",
+            ID,
+            "--output",
+            "json",
+        ]
+    };
+    assert_eq!(f.named(&original).status.code(), Some(1));
+    let detail_path = format!("{APPS}/executions/{ID}");
+    let mut detail = f.server.mock(|when, then| {
+        when.method(GET).path(&detail_path);
+        then.status(200)
+            .json_body(execution("plugin.update", "COMPLETED", false));
+    });
+    assert_eq!(f.named(&resolve(ARGUMENT)).status.code(), Some(1));
+    detail.assert_calls(0);
+    detail.delete();
+
+    let mut journal: Value = serde_json::from_slice(&fs::read(f.journal()).expect("journal"))
+        .expect("valid journal JSON");
+    let pending = journal["records"]
+        .as_object_mut()
+        .expect("records map")
+        .values_mut()
+        .next()
+        .expect("pending submission");
+    let original_key = pending["key"].clone();
+    pending["first_attempt"] = json!(chrono::Utc::now() - chrono::TimeDelta::hours(24));
+    fs::write(f.journal(), journal.to_string()).expect("expire the retry window");
+
+    f.scopes(&[READ]);
+    for (action, status, error) in [
+        ("plugin.deactivate", "COMPLETED", "does not match"),
+        ("plugin.update", "IN_PROGRESS", "still in progress"),
+    ] {
+        let mut detail = f.server.mock(|when, then| {
+            when.method(GET).path(&detail_path);
+            then.status(200).json_body(execution(action, status, false));
+        });
+        let output = f.named(&resolve(ARGUMENT));
+        assert_eq!(output.status.code(), Some(1));
+        assert!(text(&output.stderr).contains(error));
+        detail.assert();
+        detail.delete();
+        assert!(record(&f)["accepted_id"].is_null());
+    }
+
+    let detail = f.server.mock(|when, then| {
+        when.method(GET)
+            .path(&detail_path)
+            .header("authorization", format!("Bearer {TOKEN}"));
+        then.status(200)
+            .json_body(execution("plugin.update", "COMPLETED", true));
+    });
+    let stdout = f.output("STDOUT", CAPTURE);
+    let stderr = f.output("STDERR", "");
+    assert_eq!(f.named(&resolve("other-slug")).status.code(), Some(1));
+    detail.assert_calls(0);
+    let resumed = f.named(&[
+        "hosting", "plugin", "update", "--app-id", APP, "--resume", ID, "--output", "json",
+    ]);
+    assert_eq!(result(&resumed, 0)["data"]["executionId"], ID);
+    assert!(record(&f)["accepted_id"].is_null());
+    let blocked = f.named(&original);
+    assert_eq!(blocked.status.code(), Some(1));
+    assert!(text(&blocked.stderr).contains("--resolve-recovery"));
+    assert_eq!(
+        result(&f.named(&resolve(ARGUMENT)), 0)["data"],
+        json!({"executionId": ID, "status": "COMPLETED", "recoveryResolved": true})
+    );
+    assert_eq!(record(&f)["accepted_id"], ID);
+    detail.assert_calls(2);
+    stdout.assert();
+    stderr.assert();
+    uncertain.assert();
+    uncertain.delete();
+
+    f.scopes(&[READ, EXECUTE]);
+    let fresh_id = "new-run";
+    let fresh = f.server.mock(|when, then| {
+        when.method(POST)
+            .path(format!("{APPS}/executions"))
+            .header_exists("idempotency-key")
+            .json_body(json!({"runner": "WP_CLI", "action": "plugin.update", "command": ["plugin", "update", ARGUMENT]}));
+        let mut run = execution("plugin.update", "PENDING", false);
+        run["executionId"] = json!(fresh_id);
+        then.status(202).json_body(run);
+    });
+    let output = f.named(&[original.as_slice(), &["--no-wait"]].concat());
+    assert_eq!(result(&output, 0)["data"]["executionId"], fresh_id);
+    assert_ne!(record(&f)["key"], original_key);
+    fresh.assert();
+    runner.assert_calls(2);
+}
+
+#[test]
 fn waiting_honors_202_retry_after_and_bodyless_rate_limit_reset() {
     let f = Fixture::new();
     let submit_time = Instant::now();

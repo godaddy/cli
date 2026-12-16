@@ -85,35 +85,82 @@ The response lists the site's WordPress and PHP versions.
 
 Deployments, restarts, source imports, secrets, logs, custom domains and plan attachment aren't part of the WordPress product at all. The platform chooses the subscription for you when it creates the site. Edit pages, posts, and site settings in WordPress admin.
 
+## Turn on experimental WordPress commands
+
+Ask the person who invited you to the pilot to confirm access for your GoDaddy account and site. Then turn on the commands in the CLI.
+
+1. Open or create `environments.toml` in your `gddy` configuration folder.
+
+   The folder is usually `~/.config/gddy` on Linux, `~/Library/Application Support/gddy` on macOS, or `%APPDATA%\gddy` on Windows. If you set `XDG_CONFIG_HOME`, use its `gddy` folder.
+
+2. Add this setting for the environment you use for the pilot.
+
+   ```toml
+   [prod.feature_overrides]
+   hosting-execution = "ga"
+   ```
+
+   The example uses `prod`. Replace it with your pilot environment if it differs. If your file already has that section, add `hosting-execution` to it.
+
+3. Check that `visible` is `true` for the commands, then open the guide for that environment.
+
+   ```sh
+   gddy flags info hosting-execution --env prod
+   gddy guide hosting-wordpress --env prod
+   ```
+
 ## Run commands on the live site
 
-You can list, update, activate, and deactivate plugins, list themes, check the WordPress version, and flush the cache. Use the site ID from `gddy hosting app list --app-type MHWP`. These experimental commands run on the live site and wait for a result by default.
+You can list, update, activate, and deactivate plugins, list themes, check the WordPress version, and flush the cache. These experimental commands run on the live site and wait for a result by default.
+
+Starting a new run requires browser sign-in, even for `plugin list`. You can use a personal access token (PAT) with permission to read WordPress runs to preview a command or resume an accepted run.
+
+An exported `GDDY_PAT` or environment-specific variable like `GDDY_PAT_PROD` takes precedence over browser sign-in. Unset both variables that apply to your environment before signing in. In Bash or Zsh, use this example for `prod`.
+
+```sh
+unset GDDY_PAT GDDY_PAT_PROD
+gddy auth login --env prod
+```
+
+Find the site ID with `gddy hosting app list --app-type MHWP --env prod`. Use the same environment for the following commands as you did for sign-in.
 
 1. List plugins on the site.
 
    ```sh
-   gddy hosting plugin list --app-id MHWP-a1b2c3d4e5
+   gddy hosting plugin list --app-id MHWP-a1b2c3d4e5 --env prod
    ```
 
 2. Preview the target and command for an update.
 
    ```sh
-   gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --plugin akismet --dry-run
+   gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --plugin akismet --dry-run --env prod
    ```
 
 3. Start the update and get its run ID.
 
    ```sh
-   gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --plugin akismet --no-wait
+   gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --plugin akismet --no-wait --env prod
    ```
 
 4. Use the original command and the returned ID to wait for the result.
 
    ```sh
-   gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --resume <run-id>
+   gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --resume <run-id> --env prod
    ```
 
-Use `--wait-timeout 180` to wait up to three minutes. If the wait ends early, keep the run ID and use the suggested resume command.
+Use `--wait-timeout 180` to poll an accepted or resumed run for up to three minutes. The run keeps going if the CLI stops waiting. Keep the run ID and use the suggested resume command.
+
+## Recover an unconfirmed run
+
+If the CLI couldn't confirm submission and you have no run ID, rerun the same command with the same inputs, environment, and credential while the retry window is open. If you have a run ID, use `--resume` as shown earlier in this guide.
+
+If the retry window has closed, confirm the original run ID against your records before starting another run. Contact GoDaddy support if you can't identify it. Check its result with `--resume`, then use `--resolve-recovery` with that ID, the original command, and its original inputs. Use the original environment and sign in with the same account.
+
+```sh
+gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --plugin akismet --resolve-recovery <run-id> --env prod
+```
+
+The CLI checks that the run you identified has finished and matches the site and action. It then clears the block for that request. To start another run, issue the original command again.
 
 ## Related
 

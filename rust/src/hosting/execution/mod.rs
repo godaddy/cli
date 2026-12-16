@@ -68,6 +68,7 @@ output_schema!(WordPressRun {
     "command": "[]string", optional;
     "executionId": "string", optional;
     "status": "string | null", optional;
+    "recoveryResolved": "boolean", optional;
     "execution": "object", optional;
     "stdout": "string | null", optional;
     "stderr": "string | null", optional;
@@ -161,6 +162,12 @@ pub(super) fn command(action: Action, description: &'static str) -> RuntimeComma
                 .help("Continue a run using the ID from an earlier invocation"),
         )
         .with_arg(
+            Arg::new("resolve-recovery")
+                .long("resolve-recovery")
+                .value_name("RUN_ID")
+                .help("Confirm an expired submission using the original run ID and command inputs"),
+        )
+        .with_arg(
             Arg::new("no-wait")
                 .long("no-wait")
                 .action(clap::ArgAction::SetTrue)
@@ -171,14 +178,14 @@ pub(super) fn command(action: Action, description: &'static str) -> RuntimeComma
                 .long("wait-timeout")
                 .value_name("SECONDS")
                 .default_value(DEFAULT_WAIT)
-                .help("Time to wait for a verdict, from 1 to 600 seconds (for example, 180)"),
+                .help("Time to wait after acceptance, from 1 to 600 seconds (for example, 180)"),
         );
     if action.plugin {
         spec = spec.with_arg(
             Arg::new("plugin")
                 .long("plugin")
                 .value_name("SLUG")
-                .help("Required for a new run. Use a plugin slug from gddy hosting plugin list, for example akismet"),
+                .help("Required for a new run or to resolve recovery. Use a slug from gddy hosting plugin list, for example akismet"),
         );
     }
     RuntimeCommandSpec::new_with_context(spec, move |ctx| async move {
@@ -195,6 +202,7 @@ async fn run_named(ctx: &CommandContext, action: Action) -> cli_engine::Result<C
     let get = |name: &str| ctx.args.get(name).and_then(|v| v.as_str());
     let app = app_id(get("app-id").unwrap_or_default())?;
     let resume = get("resume");
+    let resolve = get("resolve-recovery");
     let plugin = get("plugin");
     let no_wait = ctx
         .args
@@ -217,6 +225,17 @@ async fn run_named(ctx: &CommandContext, action: Action) -> cli_engine::Result<C
         app: &app,
         wait,
     };
+    if let Some(id) = resolve {
+        if !valid_id(id) || resume.is_some() || no_wait || ctx.dry_run() {
+            return Err(GddyError::validation(
+                "Use --resolve-recovery with the original run ID and command inputs.",
+            )
+            .with_fix("Pass --resolve-recovery without --resume, --no-wait or --dry-run.")
+            .into());
+        }
+        let (_, bytes) = action.request(plugin)?;
+        return invocation.resolve_recovery(id, &bytes).await;
+    }
     if let Some(id) = resume {
         if !valid_id(id) || plugin.is_some() || no_wait || ctx.dry_run() {
             return Err(GddyError::validation(

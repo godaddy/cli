@@ -71,6 +71,116 @@ async fn cutoff_blocks_at_and_after_the_delivery_margin_and_survives_restart() {
 }
 
 #[tokio::test]
+async fn explicitly_resolving_one_expired_record_preserves_it_for_overlapping_invocations() {
+    let started = Utc::now();
+    let (_temp, older) = store(started);
+    let env = env();
+    let request = request(&env);
+    let other_request = Request {
+        body: b"other-plugin",
+        account: request.account.clone(),
+        ..request
+    };
+    let old = older
+        .claim(&request, started, None)
+        .await
+        .expect("first key");
+    let other = older
+        .claim(&other_request, started, None)
+        .await
+        .expect("other key");
+    let cutoff = started + WINDOW - DELIVERY_MARGIN;
+    let resolver = Store {
+        dir: older.dir.clone(),
+        started_at: cutoff,
+    };
+    let other_account = Request {
+        account: Account::Pat("different-token"),
+        ..request
+    };
+    assert!(resolver.expired_key(&other_account, cutoff).await.is_err());
+    assert!(
+        resolver
+            .expired_key(&request, cutoff - TimeDelta::seconds(1))
+            .await
+            .is_err()
+    );
+    let key = resolver
+        .expired_key(&request, cutoff)
+        .await
+        .expect("expired key");
+    assert_eq!(key, old.key);
+    assert!(
+        resolver
+            .resolve_expired(&request, other.key, "verified-run", || cutoff)
+            .await
+            .is_err()
+    );
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(older.dir.join("lock"))
+        .expect("open the journal lock");
+    lock.try_lock().expect("hold the journal lock");
+    let sampled = std::cell::Cell::new(false);
+    let mut resolving =
+        std::pin::pin!(resolver.resolve_expired(&request, key, "verified-run", || {
+            sampled.set(true);
+            cutoff
+        }));
+    std::future::poll_fn(|cx| {
+        assert!(resolving.as_mut().poll(cx).is_pending());
+        std::task::Poll::Ready(())
+    })
+    .await;
+    assert!(
+        !sampled.get(),
+        "resolution clock sampled while waiting for the journal lock"
+    );
+    lock.unlock()
+        .expect("allow the resolution transaction to run");
+    resolving.await.expect("resolve one record");
+    assert!(sampled.get());
+
+    let later_time = cutoff + TimeDelta::seconds(1);
+    let later = Store {
+        dir: older.dir.clone(),
+        started_at: later_time,
+    };
+    assert_eq!(
+        later
+            .expired_key(&other_request, later_time)
+            .await
+            .expect("independent expired record"),
+        other.key
+    );
+    assert!(later.lookup(&other_request, later_time).await.is_err());
+    assert!(
+        later
+            .lookup(&request, later_time)
+            .await
+            .expect("read resolved record")
+            .is_none()
+    );
+    assert_ne!(
+        later
+            .claim(&request, later_time, None)
+            .await
+            .expect("start a new run")
+            .key,
+        old.key
+    );
+    for expected in [None, Some(old.key)] {
+        let record = older
+            .claim(&request, later_time, expected)
+            .await
+            .expect("use the old run from the archive");
+        assert_eq!(record.key, old.key);
+        assert_eq!(record.accepted_id.as_deref(), Some("verified-run"));
+    }
+}
+
+#[tokio::test]
 async fn fingerprints_bind_app_environment_body_and_the_authenticated_account() {
     let now = Utc::now();
     let (_temp, store) = store(now);

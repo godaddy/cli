@@ -6,6 +6,8 @@ use serde_json::Value;
 
 use crate::error::GddyError;
 
+pub(super) const ENABLE_PILOT_ACCESS: &str = "Ask your pilot coordinator to enable WordPress commands for the account that owns this site. Run gddy guide hosting-wordpress for setup instructions.";
+
 #[derive(Debug)]
 pub(crate) struct ExecutionError {
     pub(super) status: Option<StatusCode>,
@@ -79,6 +81,26 @@ impl ExecutionError {
 
     pub(super) fn has_issue(&self, issue: &str) -> bool {
         self.issues.contains(&issue)
+    }
+
+    pub(super) fn account_disabled(&self) -> bool {
+        self.status == Some(StatusCode::FORBIDDEN) && self.has_issue("EXECUTIONS_NOT_ENABLED")
+    }
+
+    pub(super) fn named_cli(&self) -> GddyError {
+        if self.account_disabled() {
+            return GddyError::new(
+                "COMMAND_UNAVAILABLE",
+                format!(
+                    "Live WordPress commands are disabled for this account. {}",
+                    self.reason()
+                ),
+            )
+            .with_fix(ENABLE_PILOT_ACCESS)
+            .with_system("hosting")
+            .with_request_id(&self.request_id);
+        }
+        self.cli("hosting")
     }
 
     fn reason(&self) -> String {

@@ -93,6 +93,8 @@ fn timeout_emits_one_result_on_submit_and_resume_but_polling_error_uses_stderr()
         "1",
         "--output",
         "json",
+        "--fields",
+        "executionId,status",
     ];
     for resume in [false, true] {
         let mut args = args.to_vec();
@@ -107,7 +109,7 @@ fn timeout_emits_one_result_on_submit_and_resume_but_polling_error_uses_stderr()
     }
     assert!(poll.calls() >= 2);
     poll.delete();
-    let broken = f.server.mock(|when, then| {
+    let mut broken = f.server.mock(|when, then| {
         when.method(GET).path(format!("{APPS}/executions/{ID}"));
         then.status(500)
             .header("x-request-id", "polling-req")
@@ -122,6 +124,18 @@ fn timeout_emits_one_result_on_submit_and_resume_but_polling_error_uses_stderr()
     }
     assert!(!error.contains(CAPTURE));
     broken.assert();
+    broken.delete();
+    let terminal = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{ID}"));
+        then.status(200)
+            .json_body(execution("plugin.list", "COMPLETED", false));
+    });
+    let output = f.named(&[args.as_slice(), &["--resume", ID]].concat());
+    assert_eq!(
+        result(&output, 0)["data"],
+        json!({"executionId": ID, "status": "COMPLETED"})
+    );
+    terminal.assert();
     runner.assert_calls(2);
     submit.assert_calls(2);
 }
@@ -214,6 +228,8 @@ fn failed_streams_keep_the_verdict_and_the_other_stream() {
         ]);
         let document = result(&out, exit);
         assert_eq!(document["data"]["execution"]["status"], status);
+        assert_eq!(document["data"]["executionId"], ID);
+        assert_eq!(document["data"]["status"], status);
         assert_eq!(document["data"]["stdout"], "success stream");
         assert!(document["data"]["stderr"].is_null());
         let rendered = text(&out.stdout);
@@ -265,10 +281,10 @@ fn no_wait_returns_a_run_that_a_read_only_credential_can_resume() {
     detail.assert_calls(0);
     f.scopes(&[READ]);
     let action = &acceptance["next_actions"][0];
-    assert!(action["params"].get("env").is_none());
+    assert_eq!(action["params"]["env"]["value"], "mock");
     assert_eq!(
         action["command"],
-        "gddy hosting plugin list --app-id <app-id> --resume <resume>"
+        "gddy hosting plugin list --app-id <app-id> --resume <resume> --env=<env>"
     );
     assert_eq!(
         action["description"],
@@ -301,7 +317,7 @@ fn no_wait_returns_a_run_that_a_read_only_credential_can_resume() {
 }
 
 #[test]
-fn resume_action_prompts_for_the_original_environment_after_a_one_off_selection() {
+fn printed_resume_command_uses_the_original_environment_after_a_one_off_selection() {
     let f = Fixture::new();
     fs::write(
         f.config.path().join("gddy/config.toml"),
@@ -310,6 +326,11 @@ fn resume_action_prompts_for_the_original_environment_after_a_one_off_selection(
     .expect("select a different environment in config");
     let runner = f.runners("plugin.list");
     let submit = f.submit("plugin.list", &["plugin", "list"], "PENDING", false);
+    let detail = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{ID}"));
+        then.status(200)
+            .json_body(execution("plugin.list", "COMPLETED", false));
+    });
     let output = f.named(&[
         "hosting",
         "plugin",
@@ -322,18 +343,144 @@ fn resume_action_prompts_for_the_original_environment_after_a_one_off_selection(
     ]);
     let document = result(&output, 0);
     let action = &document["next_actions"][0];
-    let guidance = "Select the original CLI environment before continuing this WordPress run";
-    assert_eq!(action["description"], guidance);
-    assert_eq!(
-        action["command"],
-        "gddy hosting plugin list --app-id <app-id> --resume <resume>"
-    );
-    assert!(action["params"].get("env").is_none());
-    let diagnostic = text(&output.stderr);
-    assert!(diagnostic.contains(guidance));
-    assert!(!diagnostic.contains("--env"));
+    assert_eq!(action["params"]["env"]["value"], "mock");
+    let command = text(&output.stderr)
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("gddy hosting plugin list"))
+        .expect("copyable resume command");
+    assert!(command.contains("--env=mock"), "{command}");
+    detail.assert_calls(0);
+    f.scopes(&[READ]);
+    let resumed = f
+        .process()
+        .args(command.split_ascii_whitespace().skip(1))
+        .args(["--output", "json"])
+        .output()
+        .expect("run the printed command with prod still selected");
+    assert_eq!(result(&resumed, 0)["data"]["executionId"], ID);
     runner.assert();
     submit.assert();
+    detail.assert();
+}
+
+#[test]
+fn shell_unsafe_environment_names_are_left_as_required_resume_parameters() {
+    let f = Fixture::new();
+    let env = "pilot;other";
+    let config = f.config.path().join("gddy/environments.toml");
+    let environments = fs::read_to_string(&config).expect("read environment fixtures");
+    let environments = environments
+        .replace("[mock]", &format!("[\"{env}\"]"))
+        .replace(
+            "[mock.feature_overrides]",
+            &format!("[\"{env}\".feature_overrides]"),
+        );
+    fs::write(config, environments).expect("configure the custom environment");
+    let credentials = f.config.path().join("gddy/credentials");
+    fs::rename(
+        credentials.join("godaddy-mock.json"),
+        credentials.join(format!("godaddy-{env}.json")),
+    )
+    .expect("move the OAuth credential to the custom environment");
+    let runner = f.runners("plugin.list");
+    let submit = f.submit("plugin.list", &["plugin", "list"], "PENDING", false);
+    let output = f
+        .process()
+        .args([
+            "--env",
+            env,
+            "hosting",
+            "plugin",
+            "list",
+            "--app-id",
+            APP,
+            "--no-wait",
+            "--output",
+            "json",
+        ])
+        .output()
+        .expect("use the custom environment");
+    let document = result(&output, 0);
+    let action = &document["next_actions"][0];
+    assert!(action["params"]["env"]["value"].is_null());
+    assert_eq!(action["params"]["env"]["required"], true);
+    assert!(!text(&output.stderr).contains(env));
+    runner.assert();
+    submit.assert();
+}
+
+#[test]
+fn a_site_outside_the_pilot_gets_account_setup_guidance() {
+    let f = Fixture::new();
+    f.scopes(&[READ]);
+    let disabled = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/execution-runners"));
+        then.status(403)
+            .header("x-request-id", "account-disabled-req")
+            .json_body(json!({
+                "message": CAPTURE, "details": [{"issue": "EXECUTIONS_NOT_ENABLED"}],
+            }));
+    });
+    let post = f.submit("plugin.list", &["plugin", "list"], "PENDING", false);
+    let output = f.named(&[
+        "hosting", "plugin", "list", "--app-id", APP, "--output", "json",
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    let diagnostic = text(&output.stderr);
+    for expected in [
+        "COMMAND_UNAVAILABLE",
+        "pilot coordinator",
+        "gddy guide hosting-wordpress",
+        "account-disabled-req",
+        "403",
+        "EXECUTIONS_NOT_ENABLED",
+    ] {
+        assert!(diagnostic.contains(expected), "{diagnostic}");
+    }
+    assert!(!diagnostic.contains(CAPTURE));
+    disabled.assert();
+    post.assert_calls(0);
+}
+
+#[test]
+fn account_disabled_during_polling_keeps_the_accepted_id_and_resume_action() {
+    let f = Fixture::new();
+    let runner = f.runners("plugin.list");
+    let submit = f.submit("plugin.list", &["plugin", "list"], "PENDING", false);
+    let poll = f.server.mock(|when, then| {
+        when.method(GET).path(format!("{APPS}/executions/{ID}"));
+        then.status(403)
+            .header("x-request-id", "poll-disabled-req")
+            .json_body(json!({
+                "message": CAPTURE, "details": [{"issue": "EXECUTIONS_NOT_ENABLED"}],
+            }));
+    });
+    let output = f.named(&[
+        "hosting", "plugin", "list", "--app-id", APP, "--output", "json",
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    let diagnostic = text(&output.stderr);
+    let start = diagnostic
+        .find("\n{")
+        .expect("JSON error after acceptance notice")
+        + 1;
+    let error: Value = serde_json::from_str(&diagnostic[start..]).expect("valid JSON error");
+    assert_eq!(error["error"]["code"], "COMMAND_UNAVAILABLE");
+    assert_eq!(error["next_actions"][0]["params"]["resume"]["value"], ID);
+    assert_eq!(error["next_actions"][0]["params"]["env"]["value"], "mock");
+    for expected in [
+        "pilot coordinator",
+        "poll-disabled-req",
+        "EXECUTIONS_NOT_ENABLED",
+        ID,
+    ] {
+        assert!(diagnostic.contains(expected), "{diagnostic}");
+    }
+    assert!(!diagnostic.contains(CAPTURE));
+    for mock in [runner, submit, poll] {
+        mock.assert();
+    }
 }
 
 #[test]

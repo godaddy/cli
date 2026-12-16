@@ -269,6 +269,7 @@ pub(super) fn terminal(
         execution["error"] = json!({"details": [{"issue": issue}]});
     }
     let mut result = CommandResult::new(json!({
+        "executionId": execution["executionId"], "status": execution["status"],
         "execution": execution, "stdout": stdout, "stderr": stderr,
     }))
     .with_next_actions(actions);
