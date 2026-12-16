@@ -125,6 +125,16 @@ impl HostingClient {
         .map_err(ClientError::Build)
     }
 
+    pub(super) fn execution_api(&self) -> cli_engine::Result<hosting_client::Client> {
+        hosting_client::client_with_builder(
+            crate::http::api_client_builder().redirect(reqwest::redirect::Policy::none()),
+            &self.base_url,
+            &format!("Bearer {}", self.token),
+            &Self::new_request_id(),
+        )
+        .map_err(|e| crate::error::GddyError::from(ClientError::Build(e)).into_cli_error())
+    }
+
     // JSON Patch (RFC 6902) requires application/json-patch+json, which the
     // generated client does not set. Keep PATCH app/secrets on this path.
     async fn send_patch(

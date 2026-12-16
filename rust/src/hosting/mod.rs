@@ -1,16 +1,21 @@
 mod app;
+mod cache;
 pub mod client;
 pub mod common;
+mod core;
 mod deployment;
 mod domain;
+pub(crate) mod execution;
 mod log;
 mod operation;
+mod plugin;
 mod runtime;
 mod secrets;
 mod source;
 mod subscription;
 #[cfg(test)]
 mod test_support;
+mod theme;
 mod vps;
 
 use cli_engine::{GroupSpec, Module, RuntimeGroupSpec};
@@ -21,14 +26,24 @@ pub fn module() -> Module {
         // `hosting-nodejs` ahead of the `hosting` index.
         ctx.add_guides_from_markdown([("hosting.md", common::HOSTING_GUIDE)]);
         ctx.add_guides_from_markdown([("hosting-nodejs.md", common::NODEJS_GUIDE)]);
-        ctx.add_guides_from_markdown([("hosting-wordpress.md", common::WORDPRESS_GUIDE)]);
+        let wp_commands = ctx
+            .middleware()
+            .flag_policy
+            .visible(Some(execution::FLAG), cli_engine::Stage::Experimental);
+        let wordpress = common::wordpress_guide(wp_commands);
+        ctx.add_guides_from_markdown([("hosting-wordpress.md", wordpress.as_ref())]);
         ctx.add_guides_from_markdown([("hosting-vps.md", common::VPS_GUIDE)]);
-        let long = String::from(
+        let mut long = String::from(
             "Work with GoDaddy hosting APIs.\n\
             \n\
             Run `gddy guide hosting` for an overview of GoDaddy's application hosting products.\n\
             Run `gddy guide hosting-vps` for an overview of GoDaddy's Virtual Private Servers.",
         );
+        if wp_commands {
+            long.push_str(
+                "\nGo to `gddy guide hosting-wordpress` to manage a live WordPress site.",
+            );
+        }
         RuntimeGroupSpec::new(
             GroupSpec::new("hosting", "Manage GoDaddy hosting products").with_long(long),
         )
@@ -42,6 +57,10 @@ pub fn module() -> Module {
         .with_group(subscription::group())
         .with_group(operation::group())
         .with_group(vps::group())
+        .with_group(plugin::group())
+        .with_group(theme::group())
+        .with_group(core::group())
+        .with_group(cache::group())
     })
 }
 
