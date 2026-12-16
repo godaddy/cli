@@ -258,7 +258,7 @@ Leave the optional settings out unless the user brings one up. Two are worth off
 
 ### Show a draft and check it
 
-Build the template with a dry run, show the user a summary, then write the file and check it. The dry run writes nothing, and `init` needs no sign-in.
+Build the template with a dry run, show the user a summary, then write the file and check it.
 
 1. Build the template from flags with `--dry-run`:
 
@@ -286,15 +286,15 @@ Build the template with a dry run, show the user a summary, then write the file 
 
 6. If the outcome isn't `READY`, fix the issues in the file and run `validate` again.
 
-Always pass `--non-interactive`, because the prompts need a terminal. When a command rejects a value, the error says why and its `fix` says what to change. Correct the flag and run the command again. Ask the user only when the fix needs something they know and you don't.
-
 In the summary, say what a customer's domain gets, which values are variables, and what each variable stands for. For the command in step 1, that's:
 
 - Mail for the domain goes to `mail.acme.com`.
 - The domain's sender rules gain `include:_spf.acme.com`.
 - A TXT record proves that the domain is theirs. Its code is the variable `%code%`, which your site supplies for each customer.
 
-`validate` and `submit` need the user to sign in. If they haven't yet, a browser window opens for it, so say so before you run `validate`. After a failed `validate`, tell the user what you changed. Ask them only when an issue needs their decision, for example a provider ID that belongs to another account.
+`validate` needs the user to sign in. If they haven't yet, a browser window opens, so say so before you run it.
+
+Pass `--non-interactive` to every command, because the prompts need a terminal. Tell the user what you change to fix a rejected value or a failed `validate`. Ask them only when the fix needs something they know and you don't, for example a provider ID that belongs to another account.
 
 ### Confirm before you submit
 
