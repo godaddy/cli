@@ -86,11 +86,20 @@ output_schema!(ApplicationArchive {
 });
 
 output_schema!(ApplicationRelease {
-    "id": "string";
+    "id": "string", optional;
     "version": "string";
     "description": "string", optional;
-    "createdAt": "string";
+    "createdAt": "string", optional;
     "nativeExtensions": "[]object", optional;
+    "command": "string", optional;
+    "action": "string", optional;
+    "planVersion": "number", optional;
+    "operation": "string", optional;
+    "manifestPath": "string", optional;
+    "input": "object", optional;
+    "bindings": "object", optional;
+    "validation": "object", optional;
+    "warnings": "[]string", optional;
 });
 
 output_schema!(ValidationResult {
