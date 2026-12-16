@@ -21,8 +21,12 @@ use crate::output_schema::output_schema;
 use crate::scopes::{DOMAINS_DOMAIN_UPDATE, DOMAINS_READ};
 
 output_schema!(DomainRenewalPurchaseResult {
+    // Present only in a `--dry-run` preview: what the real run would do.
+    "action": "string", optional;
     "domain": "string";
-    "status": "string";
+    "period": "number";
+    // Absent in a `--dry-run` preview, which sends nothing.
+    "status": "string", optional;
     "operationId": "string", optional;
     // The order that holds the total actually charged (tax and fees included).
     // Absent while the renewal is still in progress.
@@ -52,6 +56,7 @@ fn purchase_result(
 ) -> serde_json::Value {
     let mut result = json!({
         "domain": domain,
+        "period": quote.period,
         "status": progress.status,
     });
     if let Some(op) = operation_id {
@@ -71,6 +76,24 @@ fn purchase_result(
         result["currency"] = json!(currency);
     }
     result
+}
+
+/// What `--dry-run` shows: the renewal the saved quote would submit, with the
+/// same fields the real run reports (minus what only a submitted renewal has).
+fn dry_run_preview(domain: &str, quote: &CachedRenewalQuote) -> serde_json::Value {
+    let mut preview = json!({
+        "action": "dry-run: would renew",
+        "domain": domain,
+        "period": quote.period,
+    });
+    if let Some(price) = quote.price.as_deref() {
+        preview["price"] = json!(price);
+        preview["note"] = json!(QUOTED_PRICE_NOTE);
+    }
+    if let Some(currency) = quote.currency.as_deref() {
+        preview["currency"] = json!(currency);
+    }
+    preview
 }
 
 /// The request that renews `quote`: its domain and period restated next to the
@@ -187,7 +210,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
         .with_tier(Tier::Destructive)
         .mutates(true)
         .handles_dry_run(true)
-        .with_default_fields("domain,status,expiresAt,operationId,orderId,price,currency,note")
+        .with_default_fields(
+            "action,domain,period,status,expiresAt,operationId,orderId,price,currency,note",
+        )
         .with_output_schema::<DomainRenewalPurchaseResult>()
         .with_scopes(&[DOMAINS_READ, DOMAINS_DOMAIN_UPDATE]),
         |ctx, args: PurchaseArgs| async move {
@@ -229,26 +254,20 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .into_cli_error()
             })?;
 
+            // Built before the preview, so a client setting the real call
+            // would reject (like a non-HTTPS API address) fails here too.
+            // Building sends nothing.
+            let client = make_client_with_cred(&ctx.middleware.env, &cred)?;
+
             if ctx.dry_run() {
                 // Everything the real call needs has been read and checked above.
-                let mut preview = json!({
-                    "action": "dry-run: would renew",
-                    "domain": domain,
-                    "period": cached.period,
-                });
-                if let Some(price) = cached.price.as_deref() {
-                    preview["price"] = json!(price);
-                }
-                if let Some(currency) = cached.currency.as_deref() {
-                    preview["currency"] = json!(currency);
-                }
+                let mut preview = dry_run_preview(&domain, &cached);
                 domain_format.convert_fields(&mut preview, &["domain"]);
                 return Ok(CommandResult::new(preview).with_dry_run());
             }
 
             let renewal = renewal_request(&cached, &quote_token, period_nz, chrono::Utc::now());
 
-            let client = make_client_with_cred(&ctx.middleware.env, &cred)?;
             let accepted = match client
                 .renew_domain()
                 .idempotency_key(cached.idempotency_key.clone())
@@ -351,7 +370,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
 
 #[cfg(test)]
 mod tests {
-    use cli_engine::DetailedError as _;
+    use cli_engine::{DetailedError as _, PipelineOpts, apply_pipeline};
 
     use super::*;
 
@@ -420,6 +439,55 @@ mod tests {
         assert_eq!(done["orderId"], "order-1");
         assert_eq!(done["expiresAt"], "2029-03-15T00:00:00Z");
         assert_eq!(done["operationId"], "op-1");
+    }
+
+    // The engine projects every result, a preview included, onto the default
+    // fields, so a field missing from that list silently disappears from what
+    // users see. Runs the engine's own projection on both outputs.
+    #[test]
+    fn the_default_fields_keep_everything_a_real_run_and_a_preview_report() {
+        let mut done = progress("COMPLETED");
+        done.order_id = Some("order-1".to_owned());
+        done.expires_at = Some("2029-03-15T00:00:00Z".to_owned());
+        let real = purchase_result("example.com", &done, Some("op-1".to_owned()), &quote());
+        let preview = dry_run_preview("example.com", &quote());
+
+        for (what, output) in [("real run", real), ("dry-run preview", preview)] {
+            let emitted: Vec<String> = output
+                .as_object()
+                .expect("an object")
+                .keys()
+                .cloned()
+                .collect();
+            let mut projected = output.clone();
+            apply_pipeline(
+                &mut projected,
+                &PipelineOpts {
+                    fields: command()
+                        .spec
+                        .default_fields
+                        .expect("default fields are set"),
+                    fields_are_default: true,
+                    ..PipelineOpts::default()
+                },
+            )
+            .expect("the default projection applies");
+            for field in &emitted {
+                assert!(
+                    projected.get(field).is_some(),
+                    "{what}: {field} is reported but dropped by the default fields: {projected}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_preview_says_what_would_happen_and_for_how_long() {
+        let preview = dry_run_preview("example.com", &quote());
+        assert_eq!(preview["action"], "dry-run: would renew");
+        assert_eq!(preview["period"], 2);
+        assert_eq!(preview["price"], "45.98");
+        assert!(preview.get("status").is_none(), "nothing was submitted");
     }
 
     #[test]

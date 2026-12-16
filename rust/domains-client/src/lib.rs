@@ -761,34 +761,54 @@ mod tests {
         // The caller still gets the full response.
         assert_eq!(accepted.status.expect("status").to_string(), "CONFIRMED");
 
-        let traced = format!(
-            "{:?} {:?}",
-            observer
-                .request_bodies
-                .lock()
-                .expect("lock is never held across a panic"),
-            observer
-                .responses
-                .lock()
-                .expect("lock is never held across a panic")
-                .iter()
-                .map(|(_, body)| String::from_utf8_lossy(body).into_owned())
-                .collect::<Vec<_>>(),
-        );
+        // Decoded to text, so a leak is visible as the text itself. The
+        // request and response sides are checked separately: each must carry
+        // the withheld marker and none of the sensitive values, so removing
+        // either side's redaction fails this test.
+        let request_bodies: Vec<String> = observer
+            .request_bodies
+            .lock()
+            .expect("lock is never held across a panic")
+            .iter()
+            .map(|body| String::from_utf8_lossy(body).into_owned())
+            .collect();
+        let response_bodies: Vec<String> = observer
+            .responses
+            .lock()
+            .expect("lock is never held across a panic")
+            .iter()
+            .map(|(_, body)| String::from_utf8_lossy(body).into_owned())
+            .collect();
         // Unique values, because the observer is process-wide and other tests
         // in this binary send traffic through it too.
-        for sensitive in [
+        let sensitive = [
             "customer-principal-id",
             "203.0.113.7",
             "trace-check.example",
             "trace-check-token",
-        ] {
-            assert!(
-                !traced.contains(sensitive),
-                "{sensitive} reached the transport trace: {traced}"
-            );
+        ];
+        for (side, bodies) in [("request", &request_bodies), ("response", &response_bodies)] {
+            for body in bodies {
+                for value in sensitive {
+                    assert!(
+                        !body.contains(value),
+                        "{value} reached the transport trace in a {side} body: {body}"
+                    );
+                }
+            }
         }
-        assert!(traced.contains("withheld"), "{traced}");
+        assert!(
+            request_bodies
+                .iter()
+                .any(|body| body.contains("request body withheld")),
+            "the request body should be replaced by the withheld marker: {request_bodies:?}"
+        );
+        assert!(
+            response_bodies
+                .iter()
+                .any(|body| body.contains("response body withheld")),
+            "the response body should be replaced by the withheld marker: {response_bodies:?}"
+        );
     }
 
     // --- spec regression guards ----------------------------------------------
