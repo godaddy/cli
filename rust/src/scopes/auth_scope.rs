@@ -121,9 +121,9 @@ fn long_help(show_agent_note: bool) -> String {
         \n\
         To customize the grants for your login, pass scope names or shortcuts \
         to `gddy auth login --scope` (adds to the defaults) or `--only-scopes` \
-        (replaces them). The shortcuts are `default`, `all`, actions such as \
+        (replaces them). The shortcuts are `default`, `all`, actions like \
         `read` (this will match scopes with the `:read` suffix), and a pattern \
-        such as `shopping.*`. Put quotes around patterns so your shell doesn't \
+        like `shopping.*`. Put quotes around patterns so your shell doesn't \
         try to expand them. For example, `gddy auth login --only-scopes read` \
         grants every read-only scope.";
     if show_agent_note {
