@@ -20,15 +20,13 @@ The following terms and concepts are relevant to managed WordPress sites:
 
 ## Create the site
 
-Creation is asynchronous but usually finishes in seconds.
-
 1. Create the site:
 
    ```sh
    gddy hosting app create --app-type MHWP --name my-site
    ```
 
-2. Poll until the operation shows COMPLETED, then take `app.id` from the response:
+2. Poll until the operation shows COMPLETED (usually a few seconds), then take `app.id` from the response:
 
    ```sh
    gddy hosting operation get --operation-id <operation-id>
@@ -58,7 +56,7 @@ Going live needs a plan with a free published-site slot. The command returns an 
 
 ## Take the site offline
 
-Unpublishing changes nothing inside the site: the content stays in place and visitors see the placeholder page again. The command returns an operation ID to poll.
+Unpublishing shows visitors to your site a placeholder page. Your site's content remains in place for you to edit and re-publish later. The command returns an operation ID to poll if you want to wait for the unpublish to complete.
 
 1. Unpublish the site:
 

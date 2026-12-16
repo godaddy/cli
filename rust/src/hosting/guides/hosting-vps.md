@@ -26,7 +26,7 @@ The following terms and concepts are relevant to working with servers:
   gddy hosting vps list
   ```
 
-Add `--limit <n>` to cap how many come back, and `--output json` for the same fields as JSON.
+Add `--limit <n>` to cap how many come back, and `--output json` to get the data in JSON format.
 
 ## Show one server
 
