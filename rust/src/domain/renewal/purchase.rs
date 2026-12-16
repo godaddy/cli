@@ -259,10 +259,6 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 Ok(r) => r.into_inner(),
                 Err(e) => return Err(renewal_error("domain renewal", &domain, debug, e).await),
             };
-            // The token is consumed server-side once the renewal is accepted, so
-            // drop the saved copy too (single-use).
-            cache::remove(&quote_token);
-
             let operation_id = accepted.operation_id.clone();
             let mut progress = OperationProgress {
                 status: accepted
@@ -276,6 +272,14 @@ pub(super) fn command() -> RuntimeCommandSpec {
             };
             if let Some(op_id) = operation_id.as_ref() {
                 progress = poll_operation(&client, op_id, progress).await;
+            }
+            // The token is spent once the renewal reaches a final status, so
+            // drop the saved copy too (single-use). Until then keep it: if this
+            // run is interrupted while waiting, running the same command again
+            // replays the accepted renewal (same idempotency key) instead of
+            // sending anyone back to quote and pay a second time.
+            if is_terminal_status(&progress.status) {
+                cache::remove(&quote_token);
             }
 
             // A terminal FAILED status means nothing was renewed: report an

@@ -256,10 +256,13 @@ pub(super) fn lookup<Q: Cacheable>(path: Option<&Path>, token: &str) -> Lookup<Q
         return Lookup::NoConfigDir;
     };
     let now = chrono::Utc::now();
+    // Read first: pruning drops the requested token when it has expired, which
+    // would turn "that quote expired" into "no such quote".
+    let found = get_at(path, now, token);
     // Best-effort: drop any expired entries (whose serialized profile may hold
     // contact PII) so an abandoned quote doesn't linger on disk past its expiry.
     prune_expired::<Q>(path, now);
-    get_at(path, now, token)
+    found
 }
 
 /// Remove every expired entry from the cache file, rewriting it only if any were
@@ -377,6 +380,37 @@ mod tests {
         assert!(matches!(
             get_at::<CachedQuote>(&path, now, "tok-1"),
             Lookup::Missing
+        ));
+    }
+
+    #[test]
+    fn lookup_reports_an_expired_token_as_expired_then_prunes_it() {
+        // `lookup` prunes expired entries, which removes the very token being
+        // asked about: it must read the entry first, or "that quote expired"
+        // would come back as "no such quote".
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("quotes.json");
+        save_at(
+            &path,
+            at(2020, 1, 1, 12),
+            "old",
+            quote("old.com", Some("2020-01-01T12:09:00Z")),
+        )
+        .expect("save");
+
+        assert!(matches!(
+            lookup::<CachedQuote>(Some(&path), "old"),
+            Lookup::Expired
+        ));
+        // The stale entry is gone afterwards, so the next ask can't see it.
+        assert!(!load::<CachedQuote>(&path).quotes.contains_key("old"));
+        assert!(matches!(
+            lookup::<CachedQuote>(Some(&path), "old"),
+            Lookup::Missing
+        ));
+        assert!(matches!(
+            lookup::<CachedQuote>(None, "old"),
+            Lookup::NoConfigDir
         ));
     }
 

@@ -20,13 +20,13 @@ impl Reported {
         #[derive(serde::Deserialize)]
         struct Body {
             name: Option<String>,
-            #[serde(default)]
-            details: Vec<Detail>,
+            // The API allows `details: null`, which `#[serde(default)]` alone
+            // wouldn't accept, so read it as optional.
+            details: Option<Vec<Detail>>,
         }
         #[derive(serde::Deserialize)]
         struct Detail {
-            #[serde(default)]
-            issue: String,
+            issue: Option<String>,
         }
         let parsed = serde_json::from_str::<Body>(body).ok();
         Self {
@@ -37,8 +37,10 @@ impl Reported {
             issues: parsed
                 .map(|b| {
                     b.details
+                        .unwrap_or_default()
                         .iter()
-                        .map(|d| d.issue.to_ascii_uppercase())
+                        .filter_map(|d| d.issue.as_deref())
+                        .map(str::to_ascii_uppercase)
                         .collect()
                 })
                 .unwrap_or_default(),
@@ -224,6 +226,20 @@ mod tests {
         )
         .expect("classified");
         assert!(error.to_string().contains("too far from its expiry"));
+    }
+
+    #[test]
+    fn null_details_or_issues_still_classify_by_name() {
+        for payload in [
+            r#"{"name":"QUOTE_CONSUMED","details":null}"#,
+            r#"{"name":"QUOTE_CONSUMED","details":[{"issue":null}]}"#,
+            r#"{"name":"QUOTE_CONSUMED"}"#,
+        ] {
+            let classified = classify("example.com", payload);
+            assert!(classified.is_some(), "{payload} should be classified");
+            let error = classified.expect("checked above");
+            assert_eq!(error.error_code(), "CONFLICT", "{payload}");
+        }
     }
 
     #[test]

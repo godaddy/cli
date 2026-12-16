@@ -37,24 +37,46 @@ mod generated {
 pub use generated::*;
 pub use generated_client_support::{BuildError, TransportObserver, set_transport_observer};
 
+/// Operations whose request or response carries the customer's consent record:
+/// who agreed (their account ID) and the IP address they agreed from. A
+/// `--debug transport` trace sees only the method, URL, status and headers for
+/// these, never the bodies.
+///
+/// Names are the generated operation IDs (snake_case), which differ from the
+/// spec's camelCase `operationId`s.
+const METADATA_ONLY_OPERATIONS: &[&str] = &["renew_domain", "get_renewal"];
+
+fn withholds_bodies(info: &progenitor_client::OperationInfo) -> bool {
+    METADATA_ONLY_OPERATIONS.contains(&info.operation_id)
+}
+
 /// Bridges generated requests/responses into the registered
 /// [`TransportObserver`], if any.
 impl progenitor_client::ClientHooks<()> for Client {
     async fn pre<E>(
         &self,
         request: &mut reqwest::Request,
-        _info: &progenitor_client::OperationInfo,
+        info: &progenitor_client::OperationInfo,
     ) -> Result<(), progenitor_client::Error<E>> {
-        generated_client_support::notify_request(request);
+        if withholds_bodies(info) {
+            generated_client_support::notify_request_metadata_only(request);
+        } else {
+            generated_client_support::notify_request(request);
+        }
         Ok(())
     }
 
     async fn exec(
         &self,
         request: reqwest::Request,
-        _info: &progenitor_client::OperationInfo,
+        info: &progenitor_client::OperationInfo,
     ) -> reqwest::Result<reqwest::Response> {
-        generated_client_support::execute_and_observe(self.client(), request).await
+        if withholds_bodies(info) {
+            generated_client_support::execute_and_observe_metadata_only(self.client(), request)
+                .await
+        } else {
+            generated_client_support::execute_and_observe(self.client(), request).await
+        }
     }
 }
 
@@ -573,6 +595,7 @@ mod tests {
     #[derive(Debug, Default)]
     struct RecordingObserver {
         requests: std::sync::Mutex<Vec<String>>,
+        request_bodies: std::sync::Mutex<Vec<Vec<u8>>>,
         responses: std::sync::Mutex<Vec<(u16, Vec<u8>)>>,
     }
 
@@ -582,6 +605,16 @@ mod tests {
                 .lock()
                 .expect("lock is never held across a panic")
                 .push(request.method().to_string());
+            self.request_bodies
+                .lock()
+                .expect("lock is never held across a panic")
+                .push(
+                    request
+                        .body()
+                        .and_then(reqwest::Body::as_bytes)
+                        .map(<[u8]>::to_vec)
+                        .unwrap_or_default(),
+                );
         }
 
         fn on_response(
@@ -667,6 +700,95 @@ mod tests {
                     && String::from_utf8_lossy(body).contains("items")),
             "expected a response event carrying the real body, got: {responses:?}"
         );
+    }
+
+    // A renewal's request and response carry the customer's consent record
+    // (their account ID and IP address), so a `--debug transport` trace must
+    // see only metadata for them — while the call itself still sends and
+    // receives the real bodies. Other operations keep full tracing.
+    #[tokio::test]
+    async fn renewal_bodies_are_withheld_from_the_transport_observer() {
+        let _test_lock = TRANSPORT_OBSERVER_TEST_LOCK.lock().await;
+        let _clear = ClearTransportObserver;
+
+        let observer = std::sync::Arc::new(RecordingObserver::default());
+        set_transport_observer(Some(observer.clone()));
+
+        let server = MockServer::start_async().await;
+        let mock = server
+            .mock_async(|when, then| {
+                when.method(POST)
+                    .path("/v3/domains/renewals")
+                    .json_body_includes(r#"{"domain": "trace-check.example"}"#);
+                then.status(202).json_body(json!({
+                    "domain": "trace-check.example",
+                    "period": 1,
+                    "consent": {
+                        "agreedAt": "2026-09-01T14:02:00Z",
+                        "agreedBy": {"type": "DIRECT", "principal": "customer-principal-id", "ip": "203.0.113.7"}
+                    },
+                    "status": "CONFIRMED"
+                }));
+            })
+            .await;
+
+        let accepted = client_for(&server)
+            .renew_domain()
+            .idempotency_key("idem-1")
+            .body(types::Renewal {
+                consent: types::RenewalConsent {
+                    agreed_at: types::DateTime("2026-09-01T14:02:00Z".to_owned()),
+                    agreed_by: None,
+                },
+                created_at: None,
+                domain: "trace-check.example".to_owned(),
+                expires_at: None,
+                links: vec![],
+                operation_id: None,
+                order_id: None,
+                period: std::num::NonZeroU64::new(1).expect("nonzero"),
+                price: None,
+                quote_token: Some(types::Uuid("trace-check-token".to_owned())),
+                renewal_id: None,
+                status: None,
+                updated_at: None,
+            })
+            .send()
+            .await
+            .expect("request succeeds")
+            .into_inner();
+        mock.assert_async().await;
+        // The caller still gets the full response.
+        assert_eq!(accepted.status.expect("status").to_string(), "CONFIRMED");
+
+        let traced = format!(
+            "{:?} {:?}",
+            observer
+                .request_bodies
+                .lock()
+                .expect("lock is never held across a panic"),
+            observer
+                .responses
+                .lock()
+                .expect("lock is never held across a panic")
+                .iter()
+                .map(|(_, body)| String::from_utf8_lossy(body).into_owned())
+                .collect::<Vec<_>>(),
+        );
+        // Unique values, because the observer is process-wide and other tests
+        // in this binary send traffic through it too.
+        for sensitive in [
+            "customer-principal-id",
+            "203.0.113.7",
+            "trace-check.example",
+            "trace-check-token",
+        ] {
+            assert!(
+                !traced.contains(sensitive),
+                "{sensitive} reached the transport trace: {traced}"
+            );
+        }
+        assert!(traced.contains("withheld"), "{traced}");
     }
 
     // --- spec regression guards ----------------------------------------------
