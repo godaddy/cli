@@ -26,7 +26,7 @@ The following terms and concepts are relevant to managed WordPress sites:
    gddy hosting app create --app-type MHWP --name my-site
    ```
 
-2. Poll until the operation shows COMPLETED (usually a few seconds), then take `app.id` from the response:
+2. Poll until the operation shows `COMPLETED` (usually a few seconds) or `FAILED`. If it shows `FAILED`, check `error` in the response. When it shows `COMPLETED`, take `app.id` from the response:
 
    ```sh
    gddy hosting operation get --operation-id <operation-id>
@@ -48,7 +48,7 @@ Going live needs a plan with a free published-site slot. The command returns an 
    gddy hosting app publish --app-id <app-id>
    ```
 
-2. Poll until the operation shows COMPLETED:
+2. Poll until the operation shows `COMPLETED` or `FAILED`. If it shows `FAILED`, check `error` in the response:
 
    ```sh
    gddy hosting operation get --operation-id <operation-id>
@@ -64,7 +64,7 @@ Unpublishing shows visitors to your site a placeholder page. Your site's content
    gddy hosting app unpublish --app-id <app-id>
    ```
 
-2. Poll until the operation shows COMPLETED:
+2. Poll until the operation shows `COMPLETED` or `FAILED`. If it shows `FAILED`, check `error` in the response:
 
    ```sh
    gddy hosting operation get --operation-id <operation-id>

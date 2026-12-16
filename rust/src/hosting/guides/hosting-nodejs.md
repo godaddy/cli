@@ -40,6 +40,8 @@ The `create` command starts the asynchronous app creation process.
    gddy hosting operation get --operation-id <operation-id>
    ```
 
+   When the operation shows `COMPLETED`, copy `app.id` from the response and use it as `--app-id` in the following commands.
+
 If create fails because Airo App Builder isn't available for your account, check that your GoDaddy Hosting plan is active. Or run the command again with `--hosting-product WEB_HOSTING` to host the app on a Web Hosting plan.
 
 ## Check where the app runs
