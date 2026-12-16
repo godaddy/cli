@@ -30,7 +30,7 @@ Use `get` after a settings change to confirm the value you expect.
 
 ## Turn auto-renewal on or off
 
-When auto-renew is on, the domain renews automatically before it expires using the payment method on file. Turning auto-renew off means the domain won't renew on its own. Renew it before it expires if you want to keep it.
+When auto-renew is on, the domain renews automatically before it expires using the payment method on file. Turning auto-renew off means the domain won't renew on its own. Renew it before it expires if you want to keep it. Go to `gddy guide domain-renewal` to renew a domain yourself.
 
 - Run `auto-renew set` for a domain you own, with exactly one of `--enable` or `--disable`:
 
@@ -93,4 +93,5 @@ If a change fails, the operation status (or the original command error) explains
 ## Related
 
 - `gddy guide domain-purchase`: find, quote, and register a new domain
+- `gddy guide domain-renewal`: quote and pay to renew a domain before it expires
 - `gddy guide dns`: list, add, set, and delete DNS records
