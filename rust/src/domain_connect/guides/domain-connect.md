@@ -258,36 +258,43 @@ Leave the optional settings out unless the user brings one up. Two are worth off
 
 ### Show a draft and check it
 
-Build the template from flags with `--dry-run` first, so you can show it before the command writes anything. `init` needs no sign-in:
+Build the template with a dry run, show the user a summary, then write the file and check it.
 
-```
-gddy domain-connect template init \
-  --non-interactive \
-  --dry-run \
-  --provider-id acme.com \
-  --provider-name "Acme Corp" \
-  --service-id email \
-  --service-name "Acme Email" \
-  --add-mx "value=mail.acme.com,priority=10" \
-  --add-spfm "rules=include:_spf.acme.com" \
-  --add-txt "data=acme-verification=%code%"
-```
+1. Build the template from flags with `--dry-run`, so the command writes nothing. `init` needs no sign-in:
+
+   ```
+   gddy domain-connect template init \
+     --non-interactive \
+     --dry-run \
+     --provider-id acme.com \
+     --provider-name "Acme Corp" \
+     --service-id email \
+     --service-name "Acme Email" \
+     --add-mx "value=mail.acme.com,priority=10" \
+     --add-spfm "rules=include:_spf.acme.com" \
+     --add-txt "data=acme-verification=%code%"
+   ```
+
+2. Show the user the draft as a short summary, not as JSON.
+3. Ask the user what to change. If they want changes, adjust the flags and run step 1 again.
+4. Run the same command without `--dry-run` to write the file.
+5. Check the file with `validate`. Tell the user first that a browser window may open for sign-in:
+
+   ```
+   gddy domain-connect template validate acme.com.email.json
+   ```
+
+6. If the outcome isn't `READY`, fix the issues in the file and run `validate` again.
 
 Always pass `--non-interactive`, because the prompts need a terminal. When a command rejects a value, the error says why and its `fix` says what to change. Correct the flag and run the command again. Ask the user only when the fix needs something they know and you don't.
 
-Show the draft as a short summary, not as JSON. Say what a customer's domain gets, which values are variables, and what each variable stands for. For the command in this section, that's:
+In the summary, say what a customer's domain gets, which values are variables, and what each variable stands for. For the command in step 1, that's:
 
 - Mail for the domain goes to `mail.acme.com`.
 - The domain's sender rules gain `include:_spf.acme.com`.
 - A TXT record proves that the domain is theirs. Its code is the variable `%code%`, which your site supplies for each customer.
 
-Ask what to change. When the user is happy with the draft, run the same command without `--dry-run` to write the file, then check it:
-
-```
-gddy domain-connect template validate acme.com.email.json
-```
-
-`validate` and `submit` need the user to sign in. If they haven't yet, a browser window opens for it, so say so before you run the command. If the outcome isn't `READY`, read the issues, fix what you can in the file, and run `validate` again. Tell the user what you changed. Ask them only when an issue needs their decision, for example a provider ID that belongs to another account.
+`validate` and `submit` need the user to sign in. If they haven't yet, a browser window opens for it. After a failed `validate`, tell the user what you changed. Ask them only when an issue needs their decision, for example a provider ID that belongs to another account.
 
 ### Confirm before you submit
 
