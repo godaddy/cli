@@ -168,6 +168,12 @@ pub(super) fn command(action: Action, description: &'static str) -> RuntimeComma
                 .help("Confirm an expired submission using the original run ID and command inputs"),
         )
         .with_arg(
+            Arg::new("confirm-no-run")
+                .long("confirm-no-run")
+                .action(clap::ArgAction::SetTrue)
+                .help("Resolve an expired submission after support confirms no run was created"),
+        )
+        .with_arg(
             Arg::new("no-wait")
                 .long("no-wait")
                 .action(clap::ArgAction::SetTrue)
@@ -200,15 +206,18 @@ pub(super) fn command(action: Action, description: &'static str) -> RuntimeComma
 
 async fn run_named(ctx: &CommandContext, action: Action) -> cli_engine::Result<CommandResult> {
     let get = |name: &str| ctx.args.get(name).and_then(|v| v.as_str());
+    let flag = |name: &str| {
+        ctx.args
+            .get(name)
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+    };
     let app = app_id(get("app-id").unwrap_or_default())?;
     let resume = get("resume");
     let resolve = get("resolve-recovery");
+    let no_run = flag("confirm-no-run");
     let plugin = get("plugin");
-    let no_wait = ctx
-        .args
-        .get("no-wait")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
+    let no_wait = flag("no-wait");
     let wait = get("wait-timeout")
         .unwrap_or(DEFAULT_WAIT)
         .parse::<u64>()
@@ -225,16 +234,20 @@ async fn run_named(ctx: &CommandContext, action: Action) -> cli_engine::Result<C
         app: &app,
         wait,
     };
-    if let Some(id) = resolve {
-        if !valid_id(id) || resume.is_some() || no_wait || ctx.dry_run() {
+    if resolve.is_some() || no_run {
+        if resolve.is_some_and(|id| no_run || !valid_id(id))
+            || resume.is_some()
+            || no_wait
+            || ctx.dry_run()
+        {
             return Err(GddyError::validation(
-                "Use --resolve-recovery with the original run ID and command inputs.",
+                "Use --resolve-recovery with the original run ID or use --confirm-no-run after verification.",
             )
-            .with_fix("Pass --resolve-recovery without --resume, --no-wait or --dry-run.")
+            .with_fix("Use the original command inputs. Leave out --resume, --no-wait and --dry-run.")
             .into());
         }
         let (_, bytes) = action.request(plugin)?;
-        return invocation.resolve_recovery(id, &bytes).await;
+        return invocation.resolve_recovery(resolve, &bytes).await;
     }
     if let Some(id) = resume {
         if !valid_id(id) || plugin.is_some() || no_wait || ctx.dry_run() {

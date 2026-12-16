@@ -91,6 +91,7 @@ async fn the_flag_controls_command_discovery_and_the_guide() {
             "--dry-run",
             "--resume",
             "--resolve-recovery",
+            "--confirm-no-run",
             "--wait-timeout",
         ] {
             assert!(
@@ -124,6 +125,7 @@ async fn the_flag_controls_command_discovery_and_the_guide() {
         &["--resume", "run-id"][..],
         &["--dry-run"][..],
         &["--no-wait"][..],
+        &["--confirm-no-run"][..],
     ] {
         let mut args = vec![
             "plugin",
@@ -132,6 +134,24 @@ async fn the_flag_controls_command_discovery_and_the_guide() {
             APP,
             "--resolve-recovery",
             "run-id",
+            "--output",
+            "json",
+        ];
+        args.extend_from_slice(other);
+        let output = run_hosting(&shown, &args).await;
+        assert!(output.contains("VALIDATION_ERROR"), "{output}");
+    }
+    for other in [
+        &["--resume", "run-id"][..],
+        &["--dry-run"][..],
+        &["--no-wait"][..],
+    ] {
+        let mut args = vec![
+            "plugin",
+            "list",
+            "--app-id",
+            APP,
+            "--confirm-no-run",
             "--output",
             "json",
         ];

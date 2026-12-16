@@ -23,6 +23,7 @@ use crate::{environments::GddyEnvConfig, error::GddyError, pat};
 
 const WINDOW: TimeDelta = TimeDelta::hours(24);
 const DELIVERY_MARGIN: TimeDelta = TimeDelta::minutes(1);
+const CREATION_CLOCK_SKEW: TimeDelta = TimeDelta::minutes(1);
 const VERSION: u8 = 1;
 const LOCK_TIMEOUT: Duration = Duration::from_secs(2);
 const LOCK_RETRY_DELAY: Duration = Duration::from_millis(25);
@@ -59,7 +60,7 @@ impl Journal {
             }
         });
         self.reported
-            .retain(|_, entry| entry.record.reported_at.is_some_and(&mut keep_recent));
+            .retain(|_, entry| entry.record.reported_at.is_none_or(&mut keep_recent));
     }
 
     fn by_key(&self, request: &str, key: Uuid) -> Option<&Record> {
@@ -87,12 +88,13 @@ impl Journal {
         record
             .filter(|r| {
                 r.accepted_id.is_none()
+                    && r.reported_at.is_none()
                     && r.attempts > 0
                     && now - r.first_attempt >= WINDOW - DELIVERY_MARGIN
             })
             .ok_or_else(|| {
                 GddyError::validation("No matching expired WordPress submission was found.")
-                    .with_fix("Use the original command, site, inputs, environment and sign-in. If the retry window is still open, retry without --resolve-recovery.")
+                    .with_fix("Use the original command, site, inputs, environment and sign-in. If the retry window is still open, run the original command again.")
             })
     }
 
@@ -149,7 +151,7 @@ impl Default for Journal {
     }
 }
 
-// Keep the original acceptance available to overlapping invocations
+// Preserve acceptances and explicit resolutions for overlapping invocations
 // after a later command replaces the active record.
 #[derive(Serialize, Deserialize)]
 struct ReportedRecord {
@@ -165,6 +167,9 @@ pub(super) struct Record {
     // Attempts whose refusal or acceptance has yet to be established.
     attempts: u64,
     pub(super) accepted_id: Option<String>,
+    #[serde(default)]
+    confirmed_no_run: bool,
+    // A run ID was reported or the operator confirmed no run was created.
     reported_at: Option<DateTime<Utc>>,
     #[serde(default)]
     canonical_endpoint: bool,
@@ -173,11 +178,29 @@ pub(super) struct Record {
 impl Record {
     pub(super) fn can_send(&self, now: DateTime<Utc>) -> bool {
         let age = now - self.first_attempt;
-        age >= TimeDelta::zero() && age < WINDOW - DELIVERY_MARGIN
+        !self.confirmed_no_run && age >= TimeDelta::zero() && age < WINDOW - DELIVERY_MARGIN
+    }
+
+    fn require_send_window(&self, now: DateTime<Utc>) -> Result<(), GddyError> {
+        if self.confirmed_no_run {
+            return Err(resolved_without_run());
+        }
+        if !self.can_send(now) {
+            return Err(expired());
+        }
+        Ok(())
     }
 
     fn expired_reservation(&self, now: DateTime<Utc>) -> bool {
         self.attempts == 0 && self.accepted_id.is_none() && !self.can_send(now)
+    }
+
+    fn accept(&mut self, id: &str) {
+        // A late 202 takes precedence over a no-run confirmation. A restart
+        // must recover the ID if the CLI exits before printing it.
+        self.accepted_id = Some(id.to_owned());
+        self.confirmed_no_run = false;
+        self.reported_at = None;
     }
 
     fn normalize_account(&mut self, legacy: &str, account: &str) -> bool {
@@ -194,6 +217,15 @@ pub(super) enum SubmitFailure {
     Accepted(String),
     Unconfirmed,
     Refused,
+}
+
+pub(super) enum Resolution<'a> {
+    Run {
+        key: Uuid,
+        id: &'a str,
+        created_at: DateTime<Utc>,
+    },
+    NoRun,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -263,7 +295,17 @@ pub(super) fn account_changed() -> GddyError {
 
 pub(super) fn expired() -> GddyError {
     GddyError::validation("The earlier run could not be confirmed and its retry window has closed.")
-        .with_fix("Use --resume to check the original run if you have its ID. After you confirm the original run has finished, repeat the original command with --resolve-recovery and that ID. If you cannot identify the earlier run, contact support.")
+        .with_fix("Check the original run with --resume. Once it finishes, use --resolve-recovery with its ID and the original command inputs. If you cannot find the run, contact GoDaddy support. Use --confirm-no-run with the original command inputs only after support confirms no run was created.")
+}
+
+fn resolved_without_run() -> GddyError {
+    GddyError::validation("The earlier WordPress submission was resolved without a run.")
+        .with_fix("To start a new run, issue the original command again.")
+}
+
+fn submission_changed() -> GddyError {
+    GddyError::validation("The saved WordPress submission changed.")
+        .with_fix("Check the earlier run before trying again.")
 }
 
 pub(super) struct Request<'a> {
@@ -389,18 +431,19 @@ impl Store {
         now: DateTime<Utc>,
     ) -> Result<Option<&'a Record>, GddyError> {
         // A command that started before a report may not have claimed a key
-        // yet. Prefer that run even if a newer command rotated it out.
+        // yet. Honor that report even if a newer command rotated it out.
+        // An unreported late acceptance takes priority so a restart can print its ID.
         let archived = journal
             .reported
             .values()
             .filter(|entry| entry.request == fingerprint)
             .map(|entry| &entry.record)
-            .filter(|record| record.reported_at.is_some_and(|at| at > self.started_at))
-            .min_by_key(|record| (record.reported_at, record.key));
+            .filter(|record| record.reported_at.is_none_or(|at| at >= self.started_at))
+            .min_by_key(|record| (record.reported_at, record.first_attempt, record.key));
         let record = archived.or_else(|| {
             journal.records.get(fingerprint).filter(|record| {
                 !record.expired_reservation(now)
-                    && record.reported_at.is_none_or(|at| at > self.started_at)
+                    && record.reported_at.is_none_or(|at| at >= self.started_at)
             })
         });
         if record.is_some_and(|record| record.account != account) {
@@ -416,8 +459,8 @@ impl Store {
     ) -> Result<Option<Record>, GddyError> {
         self.transaction(request, |journal, fingerprint, account| {
             let record = self.active(journal, &fingerprint, &account, now)?;
-            if record.is_some_and(|r| r.accepted_id.is_none() && !r.can_send(now)) {
-                return Err(expired());
+            if let Some(record) = record.filter(|r| r.accepted_id.is_none()) {
+                record.require_send_window(now)?;
             }
             Ok((record.cloned(), false))
         })
@@ -439,22 +482,28 @@ impl Store {
     pub(super) async fn resolve_expired(
         &self,
         request: &Request<'_>,
-        key: Uuid,
-        id: &str,
+        resolution: Resolution<'_>,
         now: impl FnOnce() -> DateTime<Utc>,
     ) -> Result<(), GddyError> {
         self.transaction(request, |journal, fingerprint, account| {
             let now = now();
             let record = journal.expired_record(&fingerprint, &account, now)?;
-            if record.key != key {
-                return Err(
-                    GddyError::validation("The saved WordPress submission changed.")
-                        .with_fix("Check the earlier run before trying again."),
-                );
+            if record.first_attempt > self.started_at {
+                return Err(submission_changed());
             }
-            // The operator supplied the original ID. Preserve it for commands
-            // already in flight, while allowing a later invocation to use a new key.
-            record.accepted_id = Some(id.to_owned());
+            if let Resolution::Run { key, id, created_at } = resolution {
+                if record.key != key {
+                    return Err(submission_changed());
+                }
+                if record.first_attempt - created_at > CREATION_CLOCK_SKEW {
+                    return Err(GddyError::validation("This WordPress run predates the saved submission.")
+                        .with_fix("Find the original run ID or ask GoDaddy support to verify the earlier submission."));
+                }
+                record.accepted_id = Some(id.to_owned());
+            } else {
+                record.confirmed_no_run = true;
+            }
+            // Keep a record for older invocations while letting a later command use a new key.
             record.reported_at = Some(now);
             Ok(((), true))
         })
@@ -493,10 +542,10 @@ impl Store {
                     .with_fix("Restore the original environment settings and retry the earlier command with the same credential. If you have the run ID, verify it with --resume."));
             }
             // An unpinned invocation could otherwise submit again after its
-            // acceptance was pruned, even if a newer request already has a key.
+            // report was pruned, even if a newer request already has a key.
             if expected_key.is_none()
                 && existing.is_none_or(|record| record.accepted_id.is_none())
-                && journal.pruned_reported_through.is_some_and(|at| at > self.started_at)
+                && journal.pruned_reported_through.is_some_and(|at| at >= self.started_at)
             {
                 return Err(GddyError::validation("An earlier WordPress run may already have finished.")
                     .with_fix("Check the original run before retrying. Use --resume if you have its ID."));
@@ -507,15 +556,14 @@ impl Store {
                 first_attempt: now,
                 attempts: 0,
                 accepted_id: None,
+                confirmed_no_run: false,
                 reported_at: None,
                 canonical_endpoint: true,
             });
             if record.accepted_id.is_some() {
                 return Ok((record, false));
             }
-            if !record.can_send(now) {
-                return Err(expired());
-            }
+            record.require_send_window(now)?;
             record.attempts = record.attempts.saturating_add(1);
             journal.prune(now);
             if let Some(previous) = journal.records.insert(fingerprint.clone(), record.clone())
@@ -545,11 +593,15 @@ impl Store {
                 // A later invocation replaced this key after acceptance.
                 return match journal
                     .reported
-                    .get(&key)
+                    .get_mut(&key)
                     .filter(|prior| prior.request == fingerprint)
                 {
                     Some(prior) if prior.record.accepted_id.as_deref() == Some(id) => {
                         Ok(((), false))
+                    }
+                    Some(prior) if prior.record.confirmed_no_run => {
+                        prior.record.accept(id);
+                        Ok(((), true))
                     }
                     Some(_) => Err(storage(
                         "The service returned a different run ID for the same request.",
@@ -565,7 +617,7 @@ impl Store {
                 }
                 return Ok(((), false));
             }
-            record.accepted_id = Some(id.to_owned());
+            record.accept(id);
             Ok(((), true))
         })
         .await
@@ -576,7 +628,14 @@ impl Store {
             let record = journal
                 .records
                 .get_mut(&fingerprint)
-                .filter(|r| r.key == key);
+                .filter(|r| r.key == key)
+                .or_else(|| {
+                    journal
+                        .reported
+                        .get_mut(&key)
+                        .filter(|entry| entry.request == fingerprint)
+                        .map(|entry| &mut entry.record)
+                });
             if let Some(record) =
                 record.filter(|r| r.accepted_id.is_some() && r.reported_at.is_none())
             {
@@ -602,6 +661,9 @@ impl Store {
                 }
                 if let Some(id) = &record.accepted_id {
                     return Ok((SubmitFailure::Accepted(id.clone()), false));
+                }
+                if record.confirmed_no_run {
+                    return Err(resolved_without_run());
                 }
             }
             if !refused {
@@ -741,12 +803,22 @@ fn load(path: &Path) -> Result<Journal, GddyError> {
                 .accepted_id
                 .as_deref()
                 .is_some_and(|id| !super::valid_id(id))
-            || (record.reported_at.is_some() && record.accepted_id.is_none())
+            || if record.confirmed_no_run {
+                record.accepted_id.is_some()
+                    || record.attempts == 0
+                    || record
+                        .reported_at
+                        .is_none_or(|at| at - record.first_attempt < WINDOW - DELIVERY_MARGIN)
+            } else {
+                record.reported_at.is_some() && record.accepted_id.is_none()
+            }
     };
     if journal.version != VERSION
         || journal.records.values().any(invalid)
         || journal.reported.iter().any(|(key, prior)| {
-            *key != prior.record.key || prior.record.reported_at.is_none() || invalid(&prior.record)
+            *key != prior.record.key
+                || invalid(&prior.record)
+                || (prior.record.reported_at.is_none() && prior.record.accepted_id.is_none())
         })
     {
         return Err(storage("The recovery data is invalid."));

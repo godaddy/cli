@@ -1,5 +1,7 @@
 use std::{process::Child, time::Instant};
 
+use chrono::{DateTime, TimeDelta, Utc};
+
 use super::*;
 
 const LIST: &[&str] = &[
@@ -56,6 +58,21 @@ fn record(f: &Fixture) -> Value {
         .next()
         .cloned()
         .unwrap_or(Value::Null)
+}
+
+fn expire_pending(f: &Fixture) -> DateTime<Utc> {
+    let mut journal: Value = serde_json::from_slice(&fs::read(f.journal()).expect("journal"))
+        .expect("valid journal JSON");
+    let pending = journal["records"]
+        .as_object_mut()
+        .expect("records map")
+        .values_mut()
+        .next()
+        .expect("pending submission");
+    let attempted = Utc::now() - TimeDelta::hours(24);
+    pending["first_attempt"] = json!(attempted);
+    fs::write(f.journal(), journal.to_string()).expect("expire the retry window");
+    attempted
 }
 
 #[test]
@@ -374,16 +391,7 @@ fn concurrency_refusal_is_not_retried_and_expired_pending_or_corrupt_data_blocks
     let out = f.named(LIST);
     assert_eq!(out.status.code(), Some(1));
     assert!(text(&out.stderr).contains("IDEMPOTENCY_KEY_MISMATCH"));
-    let mut file: Value =
-        serde_json::from_str(&fs::read_to_string(f.journal()).expect("journal")).expect("json");
-    let pending = file["records"]
-        .as_object_mut()
-        .expect("records")
-        .values_mut()
-        .next()
-        .expect("kept mismatch key");
-    pending["first_attempt"] = json!(chrono::Utc::now() - chrono::TimeDelta::hours(24));
-    fs::write(f.journal(), file.to_string()).expect("expire first attempt");
+    expire_pending(&f);
     let out = f.named(LIST);
     assert_eq!(out.status.code(), Some(1));
     assert!(text(&out.stderr).contains("retry window has closed"));
@@ -434,30 +442,47 @@ fn resolving_expired_recovery_requires_the_original_inputs_and_a_matching_termin
     detail.assert_calls(0);
     detail.delete();
 
-    let mut journal: Value = serde_json::from_slice(&fs::read(f.journal()).expect("journal"))
-        .expect("valid journal JSON");
-    let pending = journal["records"]
-        .as_object_mut()
-        .expect("records map")
-        .values_mut()
-        .next()
-        .expect("pending submission");
-    let original_key = pending["key"].clone();
-    pending["first_attempt"] = json!(chrono::Utc::now() - chrono::TimeDelta::hours(24));
-    fs::write(f.journal(), journal.to_string()).expect("expire the retry window");
+    let original_key = record(&f)["key"].clone();
+    let attempted = expire_pending(&f);
 
     f.scopes(&[READ]);
-    for (action, status, error) in [
-        ("plugin.deactivate", "COMPLETED", "does not match"),
-        ("plugin.update", "IN_PROGRESS", "still in progress"),
+    for (action, status, created_at, error) in [
+        ("plugin.deactivate", "COMPLETED", None, "does not match"),
+        ("plugin.update", "IN_PROGRESS", None, "still in progress"),
+        (
+            "plugin.update",
+            "COMPLETED",
+            None,
+            "no usable creation time",
+        ),
+        (
+            "plugin.update",
+            "COMPLETED",
+            Some("not-a-timestamp".to_owned()),
+            "no usable creation time",
+        ),
+        (
+            "plugin.update",
+            "COMPLETED",
+            Some((attempted - TimeDelta::hours(1)).to_rfc3339()),
+            "predates the saved submission",
+        ),
     ] {
         let mut detail = f.server.mock(|when, then| {
             when.method(GET).path(&detail_path);
-            then.status(200).json_body(execution(action, status, false));
+            let mut run = execution(action, status, false);
+            if let Some(created_at) = &created_at {
+                run["createdAt"] = json!(created_at);
+            }
+            then.status(200).json_body(run);
         });
         let output = f.named(&resolve(ARGUMENT));
         assert_eq!(output.status.code(), Some(1));
-        assert!(text(&output.stderr).contains(error));
+        assert!(
+            text(&output.stderr).contains(error),
+            "{}",
+            text(&output.stderr)
+        );
         detail.assert();
         detail.delete();
         assert!(record(&f)["accepted_id"].is_null());
@@ -467,8 +492,9 @@ fn resolving_expired_recovery_requires_the_original_inputs_and_a_matching_termin
         when.method(GET)
             .path(&detail_path)
             .header("authorization", format!("Bearer {TOKEN}"));
-        then.status(200)
-            .json_body(execution("plugin.update", "COMPLETED", true));
+        let mut run = execution("plugin.update", "COMPLETED", true);
+        run["createdAt"] = json!(attempted - TimeDelta::seconds(30));
+        then.status(200).json_body(run);
     });
     let stdout = f.output("STDOUT", CAPTURE);
     let stderr = f.output("STDERR", "");
@@ -507,6 +533,66 @@ fn resolving_expired_recovery_requires_the_original_inputs_and_a_matching_termin
     let output = f.named(&[original.as_slice(), &["--no-wait"]].concat());
     assert_eq!(result(&output, 0)["data"]["executionId"], fresh_id);
     assert_ne!(record(&f)["key"], original_key);
+    fresh.assert();
+    runner.assert_calls(2);
+}
+
+#[test]
+fn confirming_no_run_resolves_an_expired_request_without_calling_the_execution_api() {
+    let f = Fixture::new();
+    let runner = f.runners("plugin.list");
+    let mut unavailable = f.server.mock(|when, then| {
+        when.method(POST).path(format!("{APPS}/executions"));
+        then.status(503).header("retry-after", "300");
+    });
+    let lost = f.named(LIST);
+    assert_eq!(lost.status.code(), Some(1));
+    assert!(text(&lost.stderr).contains("An earlier attempt might have run"));
+    let old_key = record(&f)["key"].clone();
+    f.scopes(&[READ]);
+    let mut confirmation = LIST.to_vec();
+    confirmation.push("--confirm-no-run");
+    assert_eq!(f.named(&confirmation).status.code(), Some(1));
+    expire_pending(&f);
+    assert_eq!(f.named(LIST).status.code(), Some(1));
+
+    let mut unexpected = f.server.mock(|_, then| {
+        then.status(500);
+    });
+    let wrong = f.named(&[
+        "hosting",
+        "theme",
+        "list",
+        "--app-id",
+        APP,
+        "--confirm-no-run",
+        "--output",
+        "json",
+    ]);
+    assert_eq!(wrong.status.code(), Some(1));
+    assert!(record(&f)["reported_at"].is_null());
+    let cleared = f.named(&confirmation);
+    assert_eq!(
+        result(&cleared, 0)["data"],
+        json!({"recoveryResolved": true})
+    );
+    let recorded = record(&f);
+    assert_eq!(recorded["key"], old_key);
+    assert!(recorded["accepted_id"].is_null());
+    assert_eq!(recorded["confirmed_no_run"], true);
+    assert!(recorded["reported_at"].is_string());
+    unexpected.assert_calls(0);
+    unexpected.delete();
+    runner.assert();
+    unavailable.assert();
+    unavailable.delete();
+
+    f.scopes(&[READ, EXECUTE]);
+    let fresh = f.submit("plugin.list", &["plugin", "list"], "PENDING", false);
+    let mut submit_args = LIST.to_vec();
+    submit_args.push("--no-wait");
+    assert_eq!(result(&f.named(&submit_args), 0)["data"]["executionId"], ID);
+    assert_ne!(record(&f)["key"], old_key);
     fresh.assert();
     runner.assert_calls(2);
 }
@@ -559,7 +645,7 @@ fn a_new_submit_prunes_old_reported_runs_and_empty_reservations() {
     };
     let mut journal = read();
     let original = record(&f);
-    let old = chrono::Utc::now() - chrono::TimeDelta::days(2);
+    let old = Utc::now() - TimeDelta::days(2);
     let current = journal["records"]
         .as_object_mut()
         .expect("active records")
@@ -582,7 +668,7 @@ fn a_new_submit_prunes_old_reported_runs_and_empty_reservations() {
         ("old-empty-reservation", 0, None, None),
         ("pending-acceptance", 1, None, None),
         ("unreported-acceptance", 1, Some(ID), None),
-        ("recent-report", 1, Some(ID), Some(chrono::Utc::now())),
+        ("recent-report", 1, Some(ID), Some(Utc::now())),
     ] {
         journal["records"][name] = next_record(attempts, accepted, reported);
     }
@@ -607,7 +693,7 @@ fn a_new_submit_prunes_old_reported_runs_and_empty_reservations() {
 
     // An invocation that predates a pruned report must fail even if the
     // record is gone. Simulate that ordering without waiting for the clock.
-    journal["pruned_reported_through"] = json!(chrono::Utc::now() + chrono::TimeDelta::hours(1));
+    journal["pruned_reported_through"] = json!(Utc::now() + TimeDelta::hours(1));
     fs::write(f.journal(), journal.to_string()).expect("simulate a newer retired run");
     let retry = f.named(&args);
     assert_eq!(retry.status.code(), Some(1));

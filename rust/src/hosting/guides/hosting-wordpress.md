@@ -160,7 +160,15 @@ If the retry window has closed, confirm the original run ID against your records
 gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --plugin akismet --resolve-recovery <run-id> --env prod
 ```
 
-The CLI checks that the run you identified has finished and matches the site and action. It then clears the block for that request. To start another run, issue the original command again.
+The CLI checks that the run you identified has finished and matches the site and action. It rejects runs created before the saved submission, allowing for a small clock difference.
+
+If GoDaddy support confirms that the earlier submission never started a run, use `--confirm-no-run` with the original command and inputs. Use the original environment and sign in with the same account.
+
+```sh
+gddy hosting plugin update --app-id MHWP-a1b2c3d4e5 --plugin akismet --confirm-no-run --env prod
+```
+
+Both options clear the block for that request. To start another run, issue the original command again.
 
 ## Related
 

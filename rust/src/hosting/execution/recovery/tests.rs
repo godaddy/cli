@@ -110,9 +110,21 @@ async fn explicitly_resolving_one_expired_record_preserves_it_for_overlapping_in
         .await
         .expect("expired key");
     assert_eq!(key, old.key);
+    let run = |key, created_at| Resolution::Run {
+        key,
+        id: "verified-run",
+        created_at,
+    };
     assert!(
         resolver
-            .resolve_expired(&request, other.key, "verified-run", || cutoff)
+            .resolve_expired(&request, run(other.key, started), || cutoff)
+            .await
+            .is_err()
+    );
+    let too_old = started - CREATION_CLOCK_SKEW - TimeDelta::milliseconds(1);
+    assert!(
+        resolver
+            .resolve_expired(&request, run(key, too_old), || cutoff)
             .await
             .is_err()
     );
@@ -123,11 +135,14 @@ async fn explicitly_resolving_one_expired_record_preserves_it_for_overlapping_in
         .expect("open the journal lock");
     lock.try_lock().expect("hold the journal lock");
     let sampled = std::cell::Cell::new(false);
-    let mut resolving =
-        std::pin::pin!(resolver.resolve_expired(&request, key, "verified-run", || {
+    let mut resolving = std::pin::pin!(resolver.resolve_expired(
+        &request,
+        run(key, started - CREATION_CLOCK_SKEW),
+        || {
             sampled.set(true);
             cutoff
-        }));
+        }
+    ));
     std::future::poll_fn(|cx| {
         assert!(resolving.as_mut().poll(cx).is_pending());
         std::task::Poll::Ready(())
@@ -178,6 +193,139 @@ async fn explicitly_resolving_one_expired_record_preserves_it_for_overlapping_in
         assert_eq!(record.key, old.key);
         assert_eq!(record.accepted_id.as_deref(), Some("verified-run"));
     }
+}
+
+#[tokio::test]
+async fn confirming_no_run_blocks_older_invocations_and_preserves_a_late_acceptance() {
+    let started = Utc::now() - TimeDelta::hours(25);
+    let (_temp, older) = store(started);
+    let env = env();
+    let request = request(&env);
+    let old = older
+        .claim(&request, started, None)
+        .await
+        .expect("first key");
+    let cutoff = started + WINDOW - DELIVERY_MARGIN;
+    let confirming = Store {
+        dir: older.dir.clone(),
+        started_at: cutoff,
+    };
+    let other_account = Request {
+        account: Account::Pat("different-account"),
+        ..request
+    };
+    assert!(
+        confirming
+            .resolve_expired(&other_account, Resolution::NoRun, || cutoff)
+            .await
+            .is_err()
+    );
+    assert!(
+        confirming
+            .resolve_expired(&request, Resolution::NoRun, || cutoff
+                - TimeDelta::seconds(1))
+            .await
+            .is_err()
+    );
+    confirming
+        .resolve_expired(&request, Resolution::NoRun, || cutoff)
+        .await
+        .expect("confirmed no run was created");
+
+    assert!(confirming.lookup(&request, cutoff).await.is_err());
+    let earlier_clock = started + TimeDelta::seconds(1);
+    assert!(
+        older
+            .claim(&request, earlier_clock, Some(old.key))
+            .await
+            .is_err()
+    );
+    assert!(
+        older
+            .submit_failure(&request, old.key, true, false)
+            .await
+            .is_err()
+    );
+    assert!(older.lookup(&request, cutoff).await.is_err());
+
+    let later_time = cutoff + TimeDelta::seconds(1);
+    let later = Store {
+        dir: older.dir.clone(),
+        started_at: later_time,
+    };
+    let fresh = later
+        .claim(&request, later_time, None)
+        .await
+        .expect("separate new submission");
+    assert_ne!(fresh.key, old.key);
+    let next_cutoff = later_time + WINDOW - DELIVERY_MARGIN;
+    assert!(
+        confirming
+            .resolve_expired(&request, Resolution::NoRun, || next_cutoff)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        later
+            .expired_key(&request, next_cutoff)
+            .await
+            .expect("a newer expired submission still needs verification"),
+        fresh.key
+    );
+    for expected in [None, Some(old.key)] {
+        assert!(older.claim(&request, later_time, expected).await.is_err());
+    }
+    older
+        .accepted(&request, old.key, "delayed-id")
+        .await
+        .expect("preserve a late 202 for the archived key");
+    let accepted = older
+        .claim(&request, later_time, Some(old.key))
+        .await
+        .expect("recover late acceptance");
+    assert_eq!(accepted.accepted_id.as_deref(), Some("delayed-id"));
+    let mut journal = load(&older.dir.join("recovery.json")).expect("read saved late acceptance");
+    journal.prune(next_cutoff + TimeDelta::hours(24));
+    assert!(
+        journal.reported.contains_key(&old.key),
+        "unreported run survives pruning"
+    );
+
+    let restart_time = Utc::now();
+    let restarted = Store {
+        dir: older.dir.clone(),
+        started_at: restart_time,
+    };
+    let unreported = restarted
+        .lookup(&request, restart_time)
+        .await
+        .expect("restart can read the journal")
+        .expect("late acceptance needs reporting");
+    assert_eq!(unreported.key, old.key);
+    assert_eq!(unreported.accepted_id.as_deref(), Some("delayed-id"));
+    let recovered = restarted
+        .claim(&request, restart_time, None)
+        .await
+        .expect("unkeyed retry recovers old acceptance");
+    assert_eq!(recovered.key, old.key);
+    restarted
+        .reported(&request, old.key)
+        .await
+        .expect("report the archived run ID");
+    let after_notice = Utc::now() + TimeDelta::seconds(1);
+    let following = Store {
+        dir: older.dir.clone(),
+        started_at: after_notice,
+    };
+    assert_eq!(
+        following
+            .lookup(&request, after_notice)
+            .await
+            .expect("read new record")
+            .expect("current record")
+            .key,
+        fresh.key
+    );
 }
 
 #[tokio::test]

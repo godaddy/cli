@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use cli_engine::{CommandContext, CommandResult, NextAction, NextActionParam};
 use hosting_client::types::Execution;
 use reqwest::StatusCode;
@@ -19,7 +19,7 @@ use super::{
     client::{ExecutionClient, Reply},
     errors::{ENABLE_PILOT_ACCESS, ExecutionError},
     output,
-    recovery::{self, Account, Request, Store, SubmitFailure},
+    recovery::{self, Account, Request, Resolution, Store, SubmitFailure},
     valid_id,
 };
 
@@ -138,7 +138,7 @@ impl Invocation<'_> {
 
     pub(super) async fn resolve_recovery(
         self,
-        id: &str,
+        id: Option<&str>,
         bytes: &[u8],
     ) -> cli_engine::Result<CommandResult> {
         let store = Store::open(Utc::now())?;
@@ -148,6 +148,12 @@ impl Invocation<'_> {
             app: self.app,
             body: bytes,
             account: Account::resolve(&read.credential, &read.env)?,
+        };
+        let Some(id) = id else {
+            store
+                .resolve_expired(&request, Resolution::NoRun, Utc::now)
+                .await?;
+            return Ok(CommandResult::new(json!({"recoveryResolved": true})));
         };
         let key = store.expired_key(&request, Utc::now()).await?;
         let reply = read
@@ -164,7 +170,22 @@ impl Invocation<'_> {
                     .into(),
             );
         }
-        store.resolve_expired(&request, key, id, Utc::now).await?;
+        let created_at = reply.data.created_at.as_ref()
+            .and_then(|timestamp| DateTime::parse_from_rfc3339(&timestamp.0).ok())
+            .map(|timestamp| timestamp.to_utc())
+            .ok_or_else(|| reply.invalid().cli("hosting")
+                .with_fix("This run has no usable creation time. Contact GoDaddy support to verify the original run."))?;
+        store
+            .resolve_expired(
+                &request,
+                Resolution::Run {
+                    key,
+                    id,
+                    created_at,
+                },
+                Utc::now,
+            )
+            .await?;
         Ok(CommandResult::new(json!({
             "executionId": id, "status": reply.data.status, "recoveryResolved": true,
         })))
