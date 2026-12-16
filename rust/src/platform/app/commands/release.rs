@@ -92,7 +92,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 \n\
                 Pass --dry-run --output json to preview the exact release \
                 content without signing in or creating a release. \
-                The preview validates local content; it does not check whether \
+                The preview validates local content; it doesn't check whether \
                 the application exists or whether you can release it.",
             )
             .with_system("applications")

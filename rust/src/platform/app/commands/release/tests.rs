@@ -49,7 +49,7 @@ async fn help_describes_the_complete_preview() {
         .join(" ");
     assert!(text.contains("--config"), "{text}");
     assert!(text.contains("--dry-run --output json"), "{text}");
-    assert!(text.contains("does not check whether"), "{text}");
+    assert!(text.contains("doesn't check whether"), "{text}");
     for field in [
         "planVersion",
         "manifestPath",
