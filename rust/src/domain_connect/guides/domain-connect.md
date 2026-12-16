@@ -258,7 +258,9 @@ Leave the optional settings out unless the user brings one up. Two are worth off
 
 ### Show a draft and check it
 
-Build the template with a dry run, show the user a summary, then write the file and check it. Pass `--non-interactive` to every command, because the prompts need a terminal. Ask the user only when a fix needs something they know and you don't, for example a provider ID that belongs to another account.
+Build the template with a dry run, review what it creates, then write the file and validate it. Without `--non-interactive`, `init` asks for the same details in the terminal.
+
+AI assistants: pass `--non-interactive`, because the prompts need a terminal. Show the user a short summary of the dry run instead of the JSON, and ask what to change before you write the file. When `validate` fails, tell the user what you changed to fix it. Ask them only when the fix needs something they know and you don't, for example a provider ID that belongs to another account.
 
 1. Build the template from flags with `--dry-run`:
 
@@ -275,21 +277,21 @@ Build the template with a dry run, show the user a summary, then write the file 
      --add-txt "data=acme-verification=%code%"
    ```
 
-2. Show the user a short summary (not JSON) of what the domain gets and which values are variables, like this one for the dry run:
+2. Review what the draft gives a customer's domain and which values are variables, which for this command is:
 
    - Mail for the domain goes to `mail.acme.com`.
    - The domain's sender rules gain `include:_spf.acme.com`.
    - A TXT record proves that the domain is theirs. Its code is the variable `%code%`, which your site supplies for each customer.
 
-3. Ask the user what to change, and repeat the dry run with the adjusted flags until they're happy.
+3. Change the flags you want to adjust, and repeat the dry run until the draft is right.
 4. Run the same command without `--dry-run` to write the file.
-5. Tell the user that a browser window may open for sign-in, then check the file with `validate`:
+5. Check the file with `validate`, which opens a browser window for sign-in if you haven't signed in yet:
 
    ```
    gddy domain-connect template validate acme.com.email.json
    ```
 
-6. If the outcome isn't `READY`, fix the issues in the file, tell the user what you changed, and run `validate` again.
+6. If the outcome isn't `READY`, fix the issues in the file and run `validate` again.
 
 ### Confirm before you submit
 
