@@ -25,7 +25,7 @@ struct CallArgs {
 
     /// HTTP method for a path (default GET). An operation ID already sets its own.
     #[arg(long, short = 'X', value_name = "METHOD")]
-    method: Option<String>,
+    method: Option<reqwest::Method>,
 
     /// Request body as raw JSON string.
     #[arg(long, short = 'd', value_name = "JSON")]
@@ -94,28 +94,18 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .auth_optional(),
         |ctx, args: CallArgs| async move {
             let endpoint = args.endpoint.as_str();
-            // Validate an explicit method unconditionally, including under
-            // `--dry-run` — otherwise a garbage/malformed method (e.g.
-            // "POST " with trailing whitespace) would return a successful
-            // dry-run preview even though a real run would reject it here.
-            if let Some(explicit) = args.method.as_deref() {
-                explicit.parse::<reqwest::Method>().map_err(|_| {
-                    crate::error::GddyError::validation("invalid HTTP method").into_cli_error()
-                })?;
-            }
-
             // Locate the (Domain, Endpoint) match, if any — a literal path
             // via the exact/template `locate_by_path`, or a bare operation id
             // via `resolve_operation`.
-            let (matched, mut path, method) = if endpoint.starts_with('/') {
-                let method = args.method.as_deref().unwrap_or("GET");
+            let (matched, mut path, parsed_method) = if endpoint.starts_with('/') {
+                let method = args.method.clone().unwrap_or(reqwest::Method::GET);
                 // Catalog paths never carry a query string — strip one off
                 // before matching so a literal path like `/v1/foo?limit=10`
                 // still resolves, while `path` (used for the request URL and
                 // for `existing_query_param_names`) keeps it.
                 let path_only = endpoint.split_once('?').map_or(endpoint, |(p, _)| p);
                 (
-                    locate_by_path(catalog(), path_only, method)?,
+                    locate_by_path(catalog(), path_only, method.as_str())?,
                     endpoint.to_owned(),
                     method,
                 )
@@ -126,12 +116,14 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 let (domain, ep) = resolve_operation(catalog(), endpoint, None)?;
                 // An operation ID fixes both the path and the method, so
                 // `--method` is optional; a conflicting one is a mistake.
-                if let Some(explicit) = args.method.as_deref()
-                    && !explicit.eq_ignore_ascii_case(&ep.method)
+                if let Some(explicit) = &args.method
+                    && !explicit.as_str().eq_ignore_ascii_case(&ep.method)
                 {
                     return Err(crate::error::GddyError::validation(format!(
-                        "{} uses {}, not {explicit}",
-                        ep.operation_id, ep.method
+                        "{} uses {}, not {}",
+                        ep.operation_id,
+                        ep.method,
+                        explicit.as_str()
                     ))
                     .with_fix(format!(
                         "Drop --method: gddy api call {} --param <name>=<value>",
@@ -139,12 +131,16 @@ pub(super) fn command() -> RuntimeCommandSpec {
                     ))
                     .into_cli_error());
                 }
-                (Some((domain, ep)), ep.path.clone(), ep.method.as_str())
-            };
-            let parsed_method: reqwest::Method = method.parse().map_err(|_| {
-                crate::error::GddyError::validation(format!("invalid HTTP method: {method}"))
+                let method = ep.method.parse::<reqwest::Method>().map_err(|_| {
+                    crate::error::GddyError::validation(format!(
+                        "{} declares an invalid HTTP method: {}",
+                        ep.operation_id, ep.method
+                    ))
                     .into_cli_error()
-            })?;
+                })?;
+                (Some((domain, ep)), ep.path.clone(), method)
+            };
+            let method = parsed_method.as_str();
             let ep_opt = matched.map(|(_, ep)| ep);
 
             // Process: partition `--param` by the matched endpoint's declared
@@ -219,7 +215,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 ExecutionRoutes::for_environment(&ctx.middleware.env, &parsed_method, matched);
 
             send_and_report(
-                parsed_method,
+                parsed_method.clone(),
                 method,
                 &url,
                 &token,
