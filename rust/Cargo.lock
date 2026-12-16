@@ -1572,11 +1572,13 @@ dependencies = [
  "generated-client-support",
  "globset",
  "graphql_client",
+ "hmac",
  "hosting-client",
  "httpmock",
  "idna",
  "iso_currency",
  "jsonschema",
+ "nix 0.31.3",
  "open",
  "oxc_allocator",
  "oxc_ast",
@@ -1607,6 +1609,7 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+ "windows-sys 0.61.2",
  "zip",
 ]
 
@@ -1815,6 +1818,7 @@ dependencies = [
  "generated-client-support",
  "httpmock",
  "openapiv3",
+ "percent-encoding",
  "prettyplease",
  "progenitor",
  "progenitor-client",
@@ -4922,6 +4926,7 @@ checksum = "bf3923a6f5c4c6382e0b653c4117f48d631ea17f38ed86e2a828e6f7412f5239"
 dependencies = [
  "getrandom 0.4.3",
  "js-sys",
+ "serde_core",
  "wasm-bindgen",
 ]
 

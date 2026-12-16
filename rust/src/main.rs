@@ -116,14 +116,19 @@ fn build_config() -> CliConfig {
                     next_action("tree", "Display the full command tree"),
                 ]
             }))
-            .with_pre_run(Arc::new(|_mw, path, args| {
+            .with_pre_run(Arc::new(|mw, path, args| {
                 if path == "auth:login" {
                     scopes::validate_login_args(args)?;
                 }
+                hosting::execution::protect_argument_metadata(mw, path, args);
                 update::maybe_spawn_background_refresh();
                 Ok(())
             }))
-            .with_on_shutdown(Arc::new(update::maybe_print_update_notice))
+            .with_on_shutdown(Arc::new(|| {
+                if !hosting::execution::output::acceptance_write_pending() {
+                    update::maybe_print_update_notice();
+                }
+            }))
             .with_modules(all_modules());
 
     #[cfg(feature = "dev-portal-spec")]
@@ -137,19 +142,13 @@ fn build_config() -> CliConfig {
 /// Streaming commands write their progress directly through Tokio's stdout.
 /// `Cli::execute` keeps a `StdoutLock` alive until the command has returned,
 /// which prevents that writer from acquiring stdout and leaves the command
-/// waiting for its own stream to drain. Passing `Stdout`/`Stderr` directly
-/// keeps the final envelope writes synchronized without blocking streaming
-/// progress events.
+/// waiting for its own stream to drain. The output adapter acquires stdio
+/// locks only while writing, so streaming progress can drain independently.
 async fn execute_without_stdout_lock(cli: &Cli) -> ExitCode {
-    let mut stdout = std::io::stdout();
-    let mut stderr = std::io::stderr();
-    match cli
-        .execute_from(std::env::args_os(), &mut stdout, &mut stderr)
-        .await
-    {
+    match hosting::execution::output::execute(cli).await {
         Ok(code) => code,
         Err(err) => {
-            drop(writeln!(stderr, "{err}"));
+            drop(writeln!(std::io::stderr(), "{err}"));
             ExitCode::from(1)
         }
     }

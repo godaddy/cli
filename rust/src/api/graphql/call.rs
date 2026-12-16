@@ -97,9 +97,12 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .into_cli_error()
             })?;
 
-            let client = crate::http::make_http_client();
+            let execution_routes = crate::api::execution::ExecutionRoutes::for_environment(
+                &ctx.middleware.env,
+                &method,
+                None,
+            );
             send_and_report(
-                &client,
                 method,
                 &g.parent.method,
                 &url,
@@ -110,6 +113,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 true,
                 &required,
                 id,
+                execution_routes,
+                &ctx.middleware.output_format,
             )
             .await
         },

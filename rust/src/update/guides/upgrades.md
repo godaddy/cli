@@ -95,4 +95,14 @@ A `set` that changes nothing used to report the action `set`, and a `delete` tha
 
 `gddy dns add --dry-run` used to print `{ "command": "dns:add", "action": "dry-run: would execute" }` without reading anything. It passed input that the real command rejects. It now runs the same checks as a real `add` and reads the zone. You must log in, and it fails for the same reasons. It returns the same `records` list as a real `add`, with `action` set to `would add`. Each `recordId` is `null`, because the API assigns the id when it writes the record.
 
-The API refuses some values because of what's already in the zone, for example a duplicate or a CNAME conflict. The preview lists each one in `records` with `action` set to `fail` and an `error` that says why. Only a preview has `fail` entries. A real run that fails stops with an error, as before. A preview can't check the API's own rules for a value, so it doesn't promise that a real run succeeds.
+The API refuses some values because of what's already in the zone, for example a duplicate or a CNAME conflict. The preview lists each one in `records` with `action` set to `fail` and an `error` that says why. Only a preview has `fail` entries. A real run that fails stops with an error, as before. A preview can't check rules the API applies for a value, so it doesn't promise that a real run succeeds.
+
+## 0.3 to 0.4
+
+This release changes the verbose JSON output of `gddy api call` to keep request arguments out of diagnostics.
+
+### Read request arguments from your script
+
+Previously, `--verbose all --output json` included `metadata.args` and `metadata.effective_args`. The CLI now omits both fields for literal paths and requests that use `--body`, `--file`, `--field`, `--param`, or `--header`. It also omits them when the operation or HTTP method fails validation. The same rule applies when you request either field by name with `--verbose`.
+
+Update scripts to use the inputs they pass to `gddy api call` in place of those metadata fields.

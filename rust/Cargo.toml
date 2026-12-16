@@ -61,10 +61,12 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "mul
 schemars = { version = "1.2", features = ["derive"] }
 self-replace = "1.5.0"
 semver = { version = "1.0.28", default-features = false, features = ["std"] }
+hmac = "0.12"
 sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tar = { version = "0.4.46", default-features = false }
+tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }
 tokio-tungstenite = { version = "0.30.0", features = ["connect", "handshake", "rustls-tls-native-roots"] }
@@ -72,14 +74,19 @@ toml = "0.9"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2"
-uuid = { version = "1", features = ["v4"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 zip = { version = "9.0.0", default-features = false, features = ["deflate-flate2"] }
 iso_currency = "0.5.3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_SystemServices", "Win32_System_Threading"] }
 
 [dev-dependencies]
 httpmock = "0.8"
 jsonschema = "0.35"
-tempfile = "3"
+
+[target.'cfg(unix)'.dev-dependencies]
+nix = { version = "0.31", features = ["term"] }
 
 [features]
 # Excludes `gddy spec` from default/release builds: it's only used to extract

@@ -10,6 +10,7 @@ use super::catalog::{
     Endpoint, catalog, graphql_operation_redirect_error, locate_by_path, resolve_graphql_operation,
     resolve_operation,
 };
+use super::execution::ExecutionRoutes;
 use super::http::{
     encode_path_segment, is_mutating_method, merge_required_scopes, parsed_extra_headers,
     send_and_report, split_kv,
@@ -99,8 +100,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             // "POST " with trailing whitespace) would return a successful
             // dry-run preview even though a real run would reject it here.
             let parsed_method: reqwest::Method = method.parse().map_err(|_| {
-                crate::error::GddyError::validation(format!("invalid HTTP method: {method}"))
-                    .into_cli_error()
+                crate::error::GddyError::validation("invalid HTTP method").into_cli_error()
             })?;
 
             // Locate the (Domain, Endpoint) match, if any — a literal path
@@ -188,15 +188,15 @@ pub(super) fn command() -> RuntimeCommandSpec {
             let url = format!("{base_url}{path}");
             let url = append_query(&url, &parts.query)?;
 
-            let client = crate::http::make_http_client();
-
             // GraphQL endpoints return HTTP 200 even on failure, carrying the error
             // in a top-level `errors` array. Detect the GraphQL commerce surfaces by
             // path and surface those errors instead of reporting a false success.
             let is_graphql = path.contains("graphql") || path.contains("subgraph");
 
+            let execution_routes =
+                ExecutionRoutes::for_environment(&ctx.middleware.env, &parsed_method, matched);
+
             send_and_report(
-                &client,
                 parsed_method,
                 method,
                 &url,
@@ -207,6 +207,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 is_graphql,
                 &required,
                 endpoint,
+                execution_routes,
+                &ctx.middleware.output_format,
             )
             .await
         },
@@ -237,10 +239,8 @@ fn partition_call_params(
     let mut parts = PartitionedParams::default();
     for raw in param {
         let (name, value) = split_kv(raw).ok_or_else(|| {
-            crate::error::GddyError::validation(format!(
-                "invalid --param '{raw}': expected name=value"
-            ))
-            .into_cli_error()
+            crate::error::GddyError::validation("invalid --param: expected name=value")
+                .into_cli_error()
         })?;
         let location = ep.and_then(|ep| {
             ep.parameters
