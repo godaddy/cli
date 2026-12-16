@@ -283,7 +283,7 @@ fn the_record_type_list_says_what_each_record_is_for() {
     assert_eq!(
         first,
         [
-            "Point a name at a server's IP address (A)",
+            "Point a name at a server's IPv4 address (A)",
             "Point a name at another host name (CNAME)",
             "Receive email (MX)",
             "Prove who owns the domain, or hold other text (TXT)",
