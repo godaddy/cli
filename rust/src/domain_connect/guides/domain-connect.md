@@ -258,7 +258,7 @@ Leave the optional settings out unless the user brings one up. Two are worth off
 
 ### Show a draft and check it
 
-Build the template with a dry run, show the user a summary, then write the file and check it.
+Build the template with a dry run, show the user a summary, then write the file and check it. Pass `--non-interactive` to every command, because the prompts need a terminal. Ask the user only when a fix needs something they know and you don't, for example a provider ID that belongs to another account.
 
 1. Build the template from flags with `--dry-run`:
 
@@ -275,26 +275,21 @@ Build the template with a dry run, show the user a summary, then write the file 
      --add-txt "data=acme-verification=%code%"
    ```
 
-2. Show the user the draft as a short summary, not as JSON.
+2. Show the user a short summary, not JSON, of what the domain gets and which values are variables, like this one for step 1:
+
+   - Mail for the domain goes to `mail.acme.com`.
+   - The domain's sender rules gain `include:_spf.acme.com`.
+   - A TXT record proves that the domain is theirs. Its code is the variable `%code%`, which your site supplies for each customer.
+
 3. Ask the user what to change, and run step 1 again with the adjusted flags until they're happy.
 4. Run the same command without `--dry-run` to write the file.
-5. Check the file with `validate`:
+5. Tell the user that a browser window may open for sign-in, then check the file with `validate`:
 
    ```
    gddy domain-connect template validate acme.com.email.json
    ```
 
-6. If the outcome isn't `READY`, fix the issues in the file and run `validate` again.
-
-In the summary, say what a customer's domain gets, which values are variables, and what each variable stands for. For the command in step 1, that's:
-
-- Mail for the domain goes to `mail.acme.com`.
-- The domain's sender rules gain `include:_spf.acme.com`.
-- A TXT record proves that the domain is theirs. Its code is the variable `%code%`, which your site supplies for each customer.
-
-`validate` needs the user to sign in. If they haven't yet, a browser window opens, so say so before you run it.
-
-Pass `--non-interactive` to every command, because the prompts need a terminal. Tell the user what you change to fix a rejected value or a failed `validate`. Ask them only when the fix needs something they know and you don't, for example a provider ID that belongs to another account.
+6. If the outcome isn't `READY`, fix the issues in the file, tell the user what you changed, and run `validate` again.
 
 ### Confirm before you submit
 
