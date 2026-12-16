@@ -23,7 +23,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use indexmap::IndexMap;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use dereference::{collect_unresolved_refs, load_and_dereference};
@@ -42,12 +42,41 @@ struct ManifestEntry {
     title: String,
     #[serde(rename = "endpointCount")]
     endpoint_count: usize,
+    #[serde(rename = "sourceRepo")]
+    source_repo: String,
+    #[serde(rename = "sourceSha")]
+    source_sha: String,
 }
 
 #[derive(Debug, Serialize)]
 struct CatalogManifest {
     generated: String,
     domains: BTreeMap<String, ManifestEntry>,
+}
+
+// ---------------------------------------------------------------------------
+// Existing manifest (for SHA-based skip)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Deserialize)]
+struct ExistingManifestEntry {
+    #[serde(default, rename = "sourceSha")]
+    source_sha: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ExistingManifest {
+    #[serde(default)]
+    domains: BTreeMap<String, ExistingManifestEntry>,
+}
+
+fn load_existing_manifest(output_dir: &Path) -> BTreeMap<String, ExistingManifestEntry> {
+    let path = output_dir.join("manifest.json");
+    std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<ExistingManifest>(&s).ok())
+        .map(|m| m.domains)
+        .unwrap_or_default()
 }
 
 // ---------------------------------------------------------------------------
@@ -162,14 +191,86 @@ fn main() -> Result<()> {
         bail!("no specification repositories discovered — refusing to overwrite catalog output");
     }
 
+    let existing = load_existing_manifest(&output_dir);
+    let is_partial = std::env::var("API_CATALOG_PARTIAL").is_ok_and(|v| v == "1");
+
+    // In partial mode, start from the existing manifest so untouched domains
+    // are preserved. Full runs start fresh and remove stale files at the end.
     let mut manifest = CatalogManifest {
         generated: chrono::Utc::now().to_rfc3339(),
-        domains: BTreeMap::new(),
+        domains: if is_partial {
+            existing
+                .iter()
+                .map(|(k, v)| {
+                    let out_path = output_dir.join(format!("{k}.json"));
+                    let (title, ep_count) = std::fs::read_to_string(&out_path)
+                        .ok()
+                        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                        .map(|val| {
+                            let t = val["title"].as_str().unwrap_or_default().to_owned();
+                            let c = val["endpoints"].as_array().map(|a| a.len()).unwrap_or(0);
+                            (t, c)
+                        })
+                        .unwrap_or_default();
+                    (
+                        k.clone(),
+                        ManifestEntry {
+                            file: format!("{k}.json"),
+                            title,
+                            endpoint_count: ep_count,
+                            source_repo: String::new(),
+                            source_sha: v.source_sha.clone().unwrap_or_default(),
+                        },
+                    )
+                })
+                .collect()
+        } else {
+            BTreeMap::new()
+        },
     };
     let mut active_files: HashSet<String> = HashSet::new();
     let mut total_endpoints = 0usize;
+    let mut skipped = 0usize;
 
     for source in sources.iter().filter(|source| source.catalog) {
+        let filename = format!("{}.json", source.domain);
+
+        if let Some(prev) = existing.get(&source.domain)
+            && let Some(prev_sha) = &prev.source_sha
+        {
+            let out_path = output_dir.join(&filename);
+            if *prev_sha == source.commit_sha
+                && source.commit_sha != "unknown"
+                && out_path.exists()
+                && let Some(cached) = std::fs::read_to_string(&out_path)
+                    .ok()
+                    .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            {
+                let ep_count = cached["endpoints"].as_array().map(|a| a.len()).unwrap_or(0);
+                let title = cached["title"].as_str().unwrap_or_default().to_owned();
+
+                eprintln!(
+                    "Skipping {} (unchanged at {})...",
+                    source.domain,
+                    &source.commit_sha[..7.min(source.commit_sha.len())]
+                );
+                manifest.domains.insert(
+                    source.domain.clone(),
+                    ManifestEntry {
+                        file: filename.clone(),
+                        title,
+                        endpoint_count: ep_count,
+                        source_repo: source.repo_name.clone(),
+                        source_sha: source.commit_sha.clone(),
+                    },
+                );
+                total_endpoints += ep_count;
+                skipped += 1;
+                active_files.insert(filename);
+                continue;
+            }
+        }
+
         eprintln!(
             "Processing {} ({}/{})...",
             source.domain, source.repo_name, source.spec_version
@@ -203,7 +304,6 @@ fn main() -> Result<()> {
             )
         };
 
-        let filename = format!("{}.json", source.domain);
         let out_path = output_dir.join(&filename);
         let mut catalog_value =
             serde_json::to_value(&catalog).context("failed to convert catalog to value")?;
@@ -244,13 +344,18 @@ fn main() -> Result<()> {
                 file: filename.clone(),
                 title: catalog.title,
                 endpoint_count: ep_count,
+                source_repo: source.repo_name.clone(),
+                source_sha: source.commit_sha.clone(),
             },
         );
         active_files.insert(filename);
     }
 
-    // Remove stale *.json files
-    remove_stale_json(&output_dir, &active_files)?;
+    // In partial mode, only the targeted domains are regenerated — do not
+    // remove files belonging to other domains.
+    if !is_partial {
+        remove_stale_json(&output_dir, &active_files)?;
+    }
 
     // Write manifest
     let manifest_path = output_dir.join("manifest.json");
@@ -267,10 +372,17 @@ fn main() -> Result<()> {
         );
     }
 
-    eprintln!(
-        "\nGenerated API catalog: {} domains, {total_endpoints} endpoints",
-        manifest.domains.len()
-    );
+    if skipped > 0 {
+        eprintln!(
+            "\nGenerated API catalog: {} domains ({skipped} unchanged), {total_endpoints} endpoints",
+            manifest.domains.len()
+        );
+    } else {
+        eprintln!(
+            "\nGenerated API catalog: {} domains, {total_endpoints} endpoints",
+            manifest.domains.len()
+        );
+    }
 
     Ok(())
 }
