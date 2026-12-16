@@ -897,9 +897,12 @@ async fn server_actions_post_to_starts_stops_and_restarts() {
         let server = MockServer::start_async().await;
         let mock = server
             .mock_async(|when, then| {
+                // Akamai answers 411 to a POST with no Content-Length, so require a body.
                 when.method(POST)
                     .path(format!("/v1/hosting/servers/{SERVER}/{path}"))
-                    .header("authorization", "Bearer test-token");
+                    .header("authorization", "Bearer test-token")
+                    .header_exists("content-length")
+                    .json_body(json!({}));
                 then.status(202).json_body(
                     json!({ "operationId": "7600456", "type": kind, "status": "PENDING" }),
                 );

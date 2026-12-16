@@ -17,9 +17,9 @@ AI assistants: go to the "Help a user create a template" section at the end of t
 
 ## Concepts
 
-Two values identify a template. The **provider ID** is a domain name you own, for example `acme.com`. The **service ID** is a short name for one service you offer, for example `email` or `managed-wordpress`. Together they name the file: `acme.com.email.json`.
+Two values identify a template. The **provider ID** is a domain name you own, for example `acme.com`. The **service ID** is a short name for one service you offer, for example `email` or `website-builder`. Together they name the file: `acme.com.email.json`.
 
-Every template also names a **signing key domain**, the domain that publishes the signing key. `init` sets it to `secureserver.net`.
+Every template also names a **signing key domain**, the domain that publishes the signing key. `init` sets it to `domain-attach.api.secureserver.net`.
 
 The first account to submit a template for a provider ID owns it. After that, only that account can add services under it or change an existing one, and a change needs a higher `version` in the file.
 
@@ -27,31 +27,31 @@ A record value can stay the same, for example `mail.acme.com`, or it can be a va
 
 ## Create and submit the template in one command
 
-`create` writes the template file, checks it and submits it:
+`create` writes, checks, then submits the template file. In a terminal, it asks for the provider and service details, then for the records. After you input the last record, it saves the file and checks the template. Then it asks whether to submit it. Answer no to keep the file and submit it later with `template submit`.
 
-```
-gddy domain-connect template create
-```
+- Run `create`, either in a terminal or in a script:
 
-In a terminal, `create` asks for the provider and service details, then for the records. After the last record, it saves the file and checks the template. Then it asks whether to submit it. Answer no to keep the file and submit it later with `template submit`.
+  ```
+  # In a terminal
+  gddy domain-connect template create
+
+  # In a script
+  gddy domain-connect template create \
+    --non-interactive \
+    --provider-id acme.com \
+    --provider-name "Acme Corp" \
+    --service-id email \
+    --service-name "Acme Email" \
+    --add-mx "value=mail.acme.com,priority=10" \
+    --add-txt "data=v=spf1 include:_spf.acme.com ~all" \
+    --confirm
+  ```
+
+In a script, pass everything as flags and add `--confirm`, because nothing can ask you first.
 
 `create` doesn't submit a template that isn't ready. It lists the issues and exits with an error. The file stays in place, so you can fix it and run `template submit`.
 
-In a script, pass everything as flags and add `--confirm`, because nothing can ask you first:
-
-```
-gddy domain-connect template create \
-  --non-interactive \
-  --provider-id acme.com \
-  --provider-name "Acme Corp" \
-  --service-id email \
-  --service-name "Acme Email" \
-  --add-mx "value=mail.acme.com,priority=10" \
-  --add-txt "data=v=spf1 include:_spf.acme.com ~all" \
-  --confirm
-```
-
-`create` takes the same flags as `init`. Go to the "Create the template" section later in this guide for the list. `create --dry-run` runs the checks without writing the file or submitting anything.
+`create` takes the same flags as `init`, and its prompts ask the same questions. Go to the "Create the template" section later in this guide for both. `create --dry-run` runs the checks without writing the file or submitting anything.
 
 The next three sections cover each step on its own.
 
@@ -59,26 +59,28 @@ AI assistants: `template create` publishes the template in a public pull request
 
 ## Create the template
 
-In a terminal, `init` asks for the provider and service details and then for the records:
+`init` writes the template file. In a terminal, it asks for the provider and service details and then for the records.
 
-```
-gddy domain-connect template init
-```
+- Run `init`, either in a terminal or in a script:
 
-In a script, pass everything as flags:
+  ```
+  # In a terminal
+  gddy domain-connect template init
 
-```
-gddy domain-connect template init \
-  --non-interactive \
-  --provider-id acme.com \
-  --provider-name "Acme Corp" \
-  --service-id email \
-  --service-name "Acme Email" \
-  --add-mx "value=mail.acme.com,priority=10" \
-  --add-txt "data=v=spf1 include:_spf.acme.com ~all"
-```
+  # In a script
+  gddy domain-connect template init \
+    --non-interactive \
+    --provider-id acme.com \
+    --provider-name "Acme Corp" \
+    --service-id email \
+    --service-name "Acme Email" \
+    --add-mx "value=mail.acme.com,priority=10" \
+    --add-txt "data=v=spf1 include:_spf.acme.com ~all"
+  ```
 
-The prompts ask for the first record straight away, then offer another after each one. The question for a record's value shows an example of a variable, for example `%ip%`. If you answer yes by mistake, pick `No more records` from the list of record types. The records you already added stay in the template.
+The prompts ask for the first record straight away, then offer another after each one. They list each record type by what it does, for example `Receive email (MX)`. If you answer yes by mistake, pick `No more records` from the list of record types. The records you already added stay in the template.
+
+For each record, the prompts ask which name it's for. Press Enter for the domain itself, or enter a subdomain, for example `www`. For most record types, they then ask whether the value is the same for every customer. Answer yes, and they ask for the value. Answer no, and `init` writes a variable in its place and tells you its name, for example `%ip%`. When another record already uses that name, the new variable gets a number, for example `%ip2%`. The prompts don't ask this question for an SPFM or CAA record. They ask for its value.
 
 To leave out a record you started, press Esc at any of its questions. The prompts go back to the offer, and the records you already added stay in the template. Esc at the offer cancels the command, and so does Esc during the first record. A cancelled command writes nothing.
 
@@ -87,6 +89,10 @@ The list of record types leaves out `REDIR301`, `REDIR302` and `APEXCNAME`. To a
 `init` needs the four provider and service flags. With `--non-interactive`, it stops with an error that names each one you leave out.
 
 `init` doesn't ask for optional settings, for example a logo or a group ID. Set them with flags, or edit the file before you submit it. Run `gddy domain-connect template init --help` for the full list of flags. For example, `--sync-pub-key-domain keys.acme.com` replaces the default signing key domain.
+
+The prompts don't ask for a record's TTL or priority. They set the TTL to 3600 seconds and the priority of an MX or SRV record to 10. Priority puts records of one type in order, so the prompts do ask for it when you add a second MX or SRV record.
+
+With `--advanced`, the prompts also ask for the optional settings. They ask for each setting that no flag gave, before the records. For each record, they also ask for its TTL and priority, and for its optional values. They ask for a record's value in one question, and you enter a variable yourself where the value differs for each customer. Each optional question ends with `(optional)`. Press Enter to leave a setting out, or to keep the default that the question shows, for example 3600 seconds for the TTL. With `--non-interactive`, `--advanced` changes nothing, because flags already set every setting there.
 
 There's one `--add-<type>` flag per record type, and you can repeat each. Its value is a list of `key=value` pairs separated by commas. `host` defaults to `@`, the root of the domain, and `ttl` defaults to 3600 seconds.
 
@@ -105,7 +111,7 @@ Every record also accepts `group` and `essential`. `essential` is `Always` (the 
 
 A group ID ties related records together, so it has no meaning in a template with one record. `init` leaves the group ID out of a one-record template and adds a warning to the output.
 
-In an A or AAAA record, `value` is an address or a variable. `value=192.0.2.1` stays an address, and `value=%ip%` is a variable. A plain name is short for a variable, so `value=ip` becomes `%ip%`. `init` rejects any other value, for example an incomplete address or a host name.
+In an A or AAAA record, `value` is an address or a variable. `value=192.0.2.1` stays an address, and `value=%ip%` is a variable. A plain name is short for a variable, so `value=ip` becomes `%ip%`. `init` rejects any other value, for example an incomplete address or a host name. The prompts accept a plain name only with `--advanced`. Without it, they ask for an address.
 
 In the other record types, a value can hold a variable anywhere, for example `value=mail.%region%.acme.com`.
 
@@ -115,11 +121,15 @@ In the other record types, a value can hold a variable anywhere, for example `va
 
 ## Check the template
 
-```
-gddy domain-connect template validate acme.com.email.json
-```
+`validate` checks a template file for errors. It doesn't change anything, so you can run it as often as you like.
 
-`validate` changes nothing, so run it as often as you like. The outcome is one of:
+- Run `validate` with the template file:
+
+  ```
+  gddy domain-connect template validate acme.com.email.json
+  ```
+
+The outcome is one of:
 
 | Outcome | Meaning |
 |---|---|
@@ -131,9 +141,13 @@ Fix the file and run `validate` again until the outcome is `READY`.
 
 ## Submit the template
 
-```
-gddy domain-connect template submit acme.com.email.json
-```
+`submit` publishes the template for review.
+
+- Run `submit` with the template file:
+
+  ```
+  gddy domain-connect template submit acme.com.email.json
+  ```
 
 `submit` runs the same checks, then publishes the template and opens a pull request on the public Domain Connect templates repository. If you already have one open for this service, `submit` updates it instead. The output gives the pull request link, which is where the review happens.
 
@@ -149,26 +163,28 @@ AI assistants: submitting publishes the template in a public pull request and cl
 
 ## Embed the template
 
-After it submits a template, `submit` or `create` prints the HTML that lets customers connect a domain from your own site. It has two parts. Add both to a page.
+After completion, the `submit` and `create` commands print HTML snippets that you can embed on your website to let your customers connect their domain to your services. The first snippet is a script that defines a web component. The second is the component itself, a button for starting the domain connection process. Add both to your page.
 
-The script defines the component:
+1. Add the script that defines the component:
 
-```
-<script src="https://img1.wsimg.com/DCCDomainsWeb/DomainsManagement/gd-domain-connect/0.1.8/gd-domain-connect.js"></script>
-```
+   ```
+   <script src="https://img1.wsimg.com/DCCDomainsWeb/DomainsManagement/gd-domain-connect/0.1.8/gd-domain-connect.js"></script>
+   ```
 
-The component shows a button that starts the connection. The command fills it in from your template. For example, a template for `acme.com` and `email` that has the variable `%ip%` gives:
+2. Add the component, which shows a button that starts the connection:
 
-```
-<gd-domain-connect
-  domain="your custom domain to connect"
-  provider-id="acme.com"
-  service-id="email"
-  params='{"ip":"%ip%"}'>
-</gd-domain-connect>
-```
+   ```
+   <gd-domain-connect
+     domain="your custom domain to connect"
+     provider-id="acme.com"
+     service-id="email"
+     params='{"ip":"%ip%"}'>
+   </gd-domain-connect>
+   ```
 
-Replace each placeholder before a customer opens the page. `domain` is the customer's domain name, for example `customer-domain.com`. `params` has one entry for each variable in the template, and each `%name%` value marks where the customer's value goes. A template with no variables has no `params`.
+3. Replace the `domain` placeholder, and the value of each variable in `params`, before a customer opens the page.
+
+`domain` is the customer's domain name, for example `customer-domain.com`. `params` has one entry for each variable in the template, and each `%name%` value marks where the customer's value goes. A template with no variables has no `params`.
 
 The component needs `domain`, `provider-id` and `service-id`. The other settings are optional:
 

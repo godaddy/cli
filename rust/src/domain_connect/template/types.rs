@@ -101,6 +101,8 @@ pub(super) enum RecordKind {
 }
 
 impl RecordKind {
+    /// Every record type. Tests check the other lists of types against it.
+    #[cfg(test)]
     pub(super) const ALL: [Self; 12] = [
         Self::A,
         Self::Aaaa,
@@ -131,23 +133,6 @@ impl RecordKind {
             Self::Redir302 => "REDIR302",
             Self::Apexcname => "APEXCNAME",
             Self::Caa => "CAA",
-        }
-    }
-
-    pub(super) const fn description(self) -> &'static str {
-        match self {
-            Self::A => "IPv4 address",
-            Self::Aaaa => "IPv6 address",
-            Self::Cname => "alias for another name",
-            Self::Mx => "mail server",
-            Self::Txt => "text",
-            Self::Srv => "service location",
-            Self::Ns => "name server",
-            Self::Spfm => "SPF rules merged into the domain's SPF record",
-            Self::Redir301 => "permanent redirect",
-            Self::Redir302 => "temporary redirect",
-            Self::Apexcname => "alias at the root of the domain",
-            Self::Caa => "certificate authority authorization",
         }
     }
 }

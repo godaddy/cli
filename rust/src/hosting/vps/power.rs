@@ -6,13 +6,18 @@ use cli_engine::{CommandContext, CommandResult, NextActionParam};
 use serde_json::Value;
 
 use crate::error::GddyError;
-use crate::hosting::client::ClientError;
-use crate::hosting::common::{client_err, client_err_with_fix, make_client};
+use crate::hosting::client::{ClientError, HostingClient};
+use crate::hosting::common::{client_err_with_fix, empty_auth_err, make_client, server_client_err};
 use crate::next_action::next_action;
 use crate::scopes::{HOSTING_SERVER_EXECUTE as SERVER_EXECUTE, HOSTING_SERVER_READ as SERVER_READ};
 
 const POLL_EVERY: Duration = Duration::from_secs(5);
 const GIVE_UP_AFTER: Duration = Duration::from_secs(15 * 60);
+
+/// Shown where an AI assistant driving `stop` or `restart` might look: the
+/// command help, the missing `--confirm` error and the `get` next steps.
+pub(super) const AGENT_POWER_CONFIRMATION_INSTRUCTIONS: &str = "AI assistants: Before using --confirm, tell the user which server will go offline \
+    and get their explicit yes. Do not infer it from a request to look at a server or to fix a problem.";
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Power {
@@ -43,12 +48,26 @@ impl Power {
 }
 
 /// Stop and restart send nothing without `--confirm`.
-pub(super) fn require_confirm(power: Power, confirm: bool) -> cli_engine::Result<()> {
+/// `show_agent_note` is `false` for `--output human`: a person at their own
+/// terminal doesn't need to be told to ask themselves.
+pub(super) fn require_confirm(
+    power: Power,
+    confirm: bool,
+    show_agent_note: bool,
+) -> cli_engine::Result<()> {
     match power.warning() {
-        Some(warning) if !confirm => Err(GddyError::validation(format!(
-            "{warning}\n\nRun the command again with --confirm to proceed."
-        ))
-        .into_cli_error()),
+        Some(warning) if !confirm => {
+            let note = if show_agent_note {
+                format!(" {AGENT_POWER_CONFIRMATION_INSTRUCTIONS}")
+            } else {
+                String::new()
+            };
+            Err(GddyError::validation(format!(
+                "{warning}\n\nRun the command again with --confirm to proceed.{note}"
+            ))
+            .with_fix("Confirm with the user, then run the command again with --confirm.")
+            .into_cli_error())
+        }
         _ => Ok(()),
     }
 }
@@ -60,12 +79,9 @@ pub(super) async fn run(
     confirm: bool,
     no_wait: bool,
 ) -> cli_engine::Result<CommandResult> {
-    require_confirm(power, confirm)?;
+    require_confirm(power, confirm, ctx.middleware.output_format != "human")?;
     let client = make_client(ctx, &[SERVER_EXECUTE, SERVER_READ]).await?;
-    let started = client
-        .server_action(&server_id, power.path())
-        .await
-        .map_err(client_err)?;
+    let started = send(&client, &server_id, power).await?;
     let operation_id = operation_id_of(power, &started)?;
     if no_wait {
         return Ok(outcome(&server_id, started));
@@ -85,6 +101,14 @@ pub(super) async fn run(
         return Err(failed(&server_id, &done));
     }
     Ok(outcome(&server_id, done))
+}
+
+/// Sends the power action. A 404 points at `hosting vps list`.
+async fn send(client: &HostingClient, server_id: &str, power: Power) -> cli_engine::Result<Value> {
+    client
+        .server_action(server_id, power.path())
+        .await
+        .map_err(|e| server_client_err(e, server_id))
 }
 
 pub(super) enum WaitError {
@@ -127,7 +151,7 @@ fn operation_id_of(power: Power, accepted: &Value) -> cli_engine::Result<String>
             "the {} request returned no operation ID",
             power.path()
         ))
-        .with_fix("Check the server with: gddy hosting vps get --server-id <server-id>")
+        .with_fix("Check the server's status with: gddy hosting vps get --server-id <server-id>")
         .into_cli_error()),
     }
 }
@@ -140,7 +164,13 @@ fn check_operation_fix(server_id: &str, operation_id: &str) -> String {
 }
 
 fn poll_failed(e: ClientError, server_id: &str, operation_id: &str) -> cli_engine::CliCoreError {
-    client_err_with_fix(e, check_operation_fix(server_id, operation_id))
+    let check = check_operation_fix(server_id, operation_id);
+    match empty_auth_err(&e) {
+        Some(err) => err
+            .with_fix(format!("Run: gddy auth login. Then {check}"))
+            .into_cli_error(),
+        None => client_err_with_fix(e, check),
+    }
 }
 
 fn timed_out(server_id: &str, operation_id: &str) -> cli_engine::CliCoreError {
@@ -160,7 +190,7 @@ fn failed(server_id: &str, operation: &Value) -> cli_engine::CliCoreError {
         operation["type"].as_str().unwrap_or_default(),
     ))
     .with_fix(format!(
-        "Check the server with: gddy hosting vps get --server-id {server_id}, then retry"
+        "Check the server's status with: gddy hosting vps get --server-id {server_id}, then retry"
     ))
     .into_cli_error()
 }
@@ -169,7 +199,7 @@ fn outcome(server_id: &str, operation: Value) -> CommandResult {
     let actions = if is_finished(&operation) {
         vec![
             next_action("hosting vps get --server-id <server-id>", "Show the server")
-                .with_param("server-id", NextActionParam::required()),
+                .with_param("server-id", NextActionParam::value(server_id)),
         ]
     } else {
         vec![
@@ -197,11 +227,24 @@ mod tests {
 
     #[test]
     fn stop_and_restart_need_confirm_but_start_does_not() {
-        assert!(require_confirm(Power::Start, false).is_ok());
+        assert!(require_confirm(Power::Start, false, true).is_ok());
         for power in [Power::Stop, Power::Restart] {
-            assert!(require_confirm(power, false).is_err());
-            assert!(require_confirm(power, true).is_ok());
+            assert!(require_confirm(power, false, true).is_err());
+            assert!(require_confirm(power, true, true).is_ok());
         }
+    }
+
+    #[test]
+    fn the_missing_confirm_error_tells_an_assistant_to_ask_first() {
+        let message = |show| {
+            let err = require_confirm(Power::Stop, false, show).expect_err("needs confirm");
+            cli_engine::build_error_envelope(&err, "hosting")
+                .error
+                .map(|e| e.message)
+                .unwrap_or_default()
+        };
+        assert!(message(true).contains("AI assistants:"));
+        assert!(!message(false).contains("AI assistants:"));
     }
 
     #[tokio::test]
@@ -268,6 +311,28 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_403_while_polling_asks_for_a_login_and_keeps_the_warning() {
+        let err = poll_failed(
+            ClientError::Http {
+                status: 403,
+                body: String::new(),
+                retry_after: None,
+            },
+            "VPS-phx3-a",
+            "9",
+        );
+        let envelope = cli_engine::build_error_envelope(&err, "hosting");
+        assert_eq!(
+            envelope.error.as_ref().map(|e| e.code.as_str()),
+            Some("AUTH_REQUIRED")
+        );
+        let fix = envelope.fix.unwrap_or_default();
+        assert!(fix.contains("gddy auth login"), "{fix}");
+        assert!(fix.contains("--operation-id 9"), "{fix}");
+        assert!(fix.contains("do not repeat"), "{fix}");
+    }
+
+    #[test]
     fn a_polling_error_names_the_operation_and_keeps_the_status() {
         let err = poll_failed(
             ClientError::Http {
@@ -318,14 +383,35 @@ mod tests {
         assert_eq!(action.params["operation-id"].value.as_deref(), Some("9"));
     }
 
+    #[tokio::test]
+    async fn a_missing_server_on_a_power_action_points_at_the_vps_list() {
+        let server = httpmock::MockServer::start_async().await;
+        server
+            .mock_async(|when, then| {
+                when.method(httpmock::Method::POST)
+                    .path("/v1/hosting/servers/VPS-phx3-a/stops");
+                then.status(404).body("{}");
+            })
+            .await;
+        let client = HostingClient::new(server.base_url(), "test-token");
+        let err = send(&client, "VPS-phx3-a", Power::Stop)
+            .await
+            .expect_err("a missing server fails");
+        let envelope = cli_engine::build_error_envelope(&err, "hosting");
+        assert_eq!(envelope.fix.as_deref(), Some("Run: gddy hosting vps list"));
+    }
+
     #[test]
-    fn a_finished_operation_suggests_get_with_a_server_id_placeholder() {
+    fn a_finished_operation_suggests_get_for_the_same_server() {
         let result = outcome(
             "VPS-phx3-a",
             json!({ "operationId": "9", "status": "COMPLETED" }),
         );
         let action = &result.metadata.next_actions[0];
         assert!(action.command.contains("vps get"));
-        assert_eq!(action.params["server-id"].value, None);
+        assert_eq!(
+            action.params["server-id"].value.as_deref(),
+            Some("VPS-phx3-a")
+        );
     }
 }

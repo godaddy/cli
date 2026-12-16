@@ -70,7 +70,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 `api operation list --domain <domain>` or `api search` to find it). After \
                 the endpoint is located, `--param name=value` (repeatable) \
                 supplies its path, query, header, and body values, routed based \
-                on declared parameters; `api operation get <operationId>` shows \
+                on declared parameters; `api operation get <operation-id>` shows \
                 which names are required. A value already present in a literal \
                 path (a filled-in placeholder, or an existing ?name=value) \
                 counts as already supplied. Supply the request body as raw JSON \

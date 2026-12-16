@@ -23,6 +23,10 @@ The following terms and concepts are relevant to hosting apps with `gddy hosting
 | Node.js app: upload your source, preview it, then publish | `NODEJS` | `gddy guide hosting-nodejs` |
 | Managed WordPress site: edit it in WordPress, no build or deploy | `MHWP` | `gddy guide hosting-wordpress` |
 
+## Virtual private servers
+
+A virtual private server is a separate resource from an app. It has no `--app-type`, and `hosting app list` doesn't list it. Start with `hosting vps list`, and go to `gddy guide hosting-vps` for the full walkthrough.
+
 ## Commands for any product
 
 | Command | Purpose |

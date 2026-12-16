@@ -2,14 +2,14 @@ use cli_engine::{CommandResult, CommandSpec, NextActionParam, RuntimeCommandSpec
 use serde_json::{Value, json};
 
 use crate::error::GddyError;
-use crate::hosting::common::{HostingServerSummary, client_err, make_client, next_page_token};
+use crate::hosting::common::{HostingServerSummary, make_client, next_page_token, vps_client_err};
 use crate::next_action::next_action;
 use crate::scopes::HOSTING_SERVER_READ as SERVER_READ;
 
 #[derive(Debug, Clone, clap::Args)]
 struct VpsListArgs {
     /// Maximum number of servers to return. Omit to return all.
-    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    #[arg(long, value_name = "N", value_parser = super::input::limit)]
     limit: Option<u32>,
 }
 
@@ -19,7 +19,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_long(
                 "List the provisioned virtual private servers in your account, across all data \
                  centers, in one call. Each row shows the server's ID, name and operating system. Use \
-                 `hosting vps get` for a server's status, image, plan and IP address. Results \
+                 `hosting vps get` for a server's status, plan and IP address. Results \
                  are autopaginated: all pages are fetched and combined. Use --limit to cap \
                  the total returned.",
             )
@@ -42,7 +42,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 let response = client
                     .list_servers(page_token.as_deref(), page_limit)
                     .await
-                    .map_err(client_err)?;
+                    .map_err(vps_client_err)?;
                 all_items.extend(page_items(&response)?);
 
                 if let Some(cap) = args.limit

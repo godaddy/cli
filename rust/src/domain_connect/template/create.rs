@@ -13,7 +13,7 @@ use super::common::{
     SYSTEM, Template as TemplateJson, result_json, submit, submit_columns, validate,
 };
 use super::init::{
-    GROUP_ID_LEFT_OUT, InitArgs, ask_for_records, from_flags, working_dir, write_file,
+    GROUP_ID_LEFT_OUT, InitArgs, ask_for_the_rest, from_flags, working_dir, write_file,
 };
 use super::submit::conclude;
 use super::types::Template;
@@ -225,7 +225,11 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  \n\
                  In a terminal, the command asks for any provider or service detail the \
                  flags leave out, then for the DNS records when no --add-<type> flag gives \
-                 one. It writes the template to <provider-id>.<service-id>.json in the \
+                 one. It asks the same questions as `template init`. With --advanced it \
+                 also asks for the optional settings, like a \
+                 description or a logo, and for each record's TTL and priority. It writes \
+                 the template to \
+                 <provider-id>.<service-id>.json in the \
                  current directory, checks it, and asks before it submits. Answer no to keep \
                  the file without submitting it.\n\
                  \n\
@@ -274,7 +278,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             // The user is signed in before this handler runs, so the client
             // is built before the questions and nothing typed is lost to it.
             let client = crate::domain::common::make_client(&ctx).await?;
-            ask_for_records(&ctx, &mut template)?;
+            ask_for_the_rest(&ctx, args.template.advanced, &mut template)?;
             let dir = working_dir()?;
             let prompter = ctx.prompter();
             let run = Run {
