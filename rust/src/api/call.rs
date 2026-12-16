@@ -71,7 +71,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 /v1/commerce/stores/{storeId}/orders) or an operation id (run \
                 `api operation list --domain <domain>` or `api search` to find \
                 it). An operation id already fixes the path and HTTP method, so \
-                omit `--method`; for a path, `--method` defaults to GET. After \
+                omit `--method` (`HEAD` is also accepted for a GET operation); for a path, `--method` defaults to GET. After \
                 the endpoint is located, `--param name=value` (repeatable) \
                 supplies its path, query, header, and body values, routed based \
                 on declared parameters; `api operation get <operation-id>` shows \
@@ -117,29 +117,40 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 }
                 let (domain, ep) = resolve_operation(catalog(), endpoint, None)?;
                 // An operation ID fixes both the path and the method, so
-                // `--method` is optional; a conflicting one is a mistake.
-                if let Some(explicit) = &args.method
-                    && !explicit.as_str().eq_ignore_ascii_case(&ep.method)
-                {
-                    return Err(crate::error::GddyError::validation(format!(
-                        "{} uses {}, not {}",
-                        ep.operation_id,
-                        ep.method,
-                        explicit.as_str()
-                    ))
-                    .with_fix(format!(
-                        "Drop --method: gddy api call {} --param <name>=<value>",
-                        ep.operation_id
-                    ))
-                    .into_cli_error());
-                }
-                let method = ep.method.parse::<reqwest::Method>().map_err(|_| {
+                // `--method` is optional; a conflicting one is a mistake. HEAD
+                // is the one exception: it is GET without a body, so it's
+                // accepted for a GET operation.
+                let declared = ep.method.parse::<reqwest::Method>().map_err(|_| {
                     crate::error::GddyError::validation(format!(
                         "{} declares an invalid HTTP method: {}",
                         ep.operation_id, ep.method
                     ))
                     .into_cli_error()
                 })?;
+                let method = match args.method.clone() {
+                    None => declared,
+                    Some(explicit) if explicit.as_str().eq_ignore_ascii_case(declared.as_str()) => {
+                        declared
+                    }
+                    Some(explicit)
+                        if explicit == reqwest::Method::HEAD && declared == reqwest::Method::GET =>
+                    {
+                        explicit
+                    }
+                    Some(explicit) => {
+                        return Err(crate::error::GddyError::validation(format!(
+                            "{} uses {}, not {}",
+                            ep.operation_id,
+                            ep.method,
+                            explicit.as_str()
+                        ))
+                        .with_fix(format!(
+                            "Drop --method: gddy api call {} --param <name>=<value>",
+                            ep.operation_id
+                        ))
+                        .into_cli_error());
+                    }
+                };
                 (Some((domain, ep)), ep.path.clone(), method)
             };
             let method = parsed_method.as_str();
@@ -489,6 +500,71 @@ mod tests {
             ])
             .await;
         assert_eq!(output.exit_code, 0, "{}", output.rendered);
+    }
+
+    /// HEAD is GET without a body, so it's accepted for a GET operation. It
+    /// passes the method check and falls through to the real request, which
+    /// needs auth, instead of being rejected as a conflicting method.
+    #[tokio::test]
+    async fn call_by_operation_id_accepts_head_for_a_get_operation() {
+        const AUTH_FAILURE_EXIT: i32 = 2;
+        let cli = Cli::new(
+            CliConfig::new("gddy", "GoDaddy developer CLI", "gddy")
+                .with_default_auth_provider("godaddy")
+                .with_module(crate::api::module()),
+        );
+        let output = cli
+            .run([
+                "gddy",
+                "api",
+                "call",
+                "getChannels",
+                "--method",
+                "HEAD",
+                "--param",
+                "storeId=11111111-1111-1111-1111-111111111111",
+                "--dry-run",
+                "--output",
+                "json",
+            ])
+            .await;
+        assert_eq!(
+            output.exit_code, AUTH_FAILURE_EXIT,
+            "expected the auth failure, not a method conflict: {}",
+            output.rendered
+        );
+        assert!(!output.rendered.contains("not HEAD"), "{}", output.rendered);
+    }
+
+    /// HEAD is only the GET exception: it's still rejected for an operation
+    /// that isn't a GET.
+    #[tokio::test]
+    async fn call_by_operation_id_rejects_head_for_a_non_get_operation() {
+        let cli = Cli::new(
+            CliConfig::new("gddy", "GoDaddy developer CLI", "gddy")
+                .with_module(crate::api::module()),
+        );
+        let output = cli
+            .run([
+                "gddy",
+                "api",
+                "call",
+                "updateNameservers",
+                "--method",
+                "HEAD",
+                "--param",
+                "domain-name=example.com",
+                "--dry-run",
+                "--output",
+                "json",
+            ])
+            .await;
+        assert_ne!(output.exit_code, 0, "{}", output.rendered);
+        assert!(
+            output.rendered.contains("uses PUT, not HEAD"),
+            "{}",
+            output.rendered
+        );
     }
 
     /// A `--method` that contradicts the operation is rejected rather than

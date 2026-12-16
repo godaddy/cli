@@ -126,7 +126,7 @@ Drop `--method` to send the operation's own method. To send a different method t
 gddy api call <path> --method GET
 ```
 
-A `--method` that matches the operation, in any letter case, still works.
+A `--method` that matches the operation, in any letter case, still works. So does `HEAD` for a `GET` operation.
 
 ### A malformed `--method` is a usage error
 
