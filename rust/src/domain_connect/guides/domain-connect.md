@@ -203,8 +203,6 @@ The component reports the outcome as events on the page: `connectsuccess`, `conn
 
 Start here when you know what your service does but not which DNS records it needs. This section takes you from a description of the service to a submitted template.
 
-AI assistants: this section is for you too, when you help a user create a template in a conversation. The user knows their service, but often not DNS record types or the names this guide uses. So do that part for them: ask about the service in plain words, work out the records, and show a draft they can correct. A draft is easier to react to than a list of questions.
-
 ### Start from the service
 
 Begin with what your service does for a customer's domain, not with the template's fields. Two things get most of what you need:
@@ -222,15 +220,6 @@ The template needs four details:
 | Provider name | Your company's name as customers know it. |
 | Service ID | A short label from what the service does, for example `email`. |
 | Service name | The provider name plus the service, for example "Acme Email". |
-
-AI assistants: ask for each detail in the user's terms, and propose a value wherever you can. Never invent the domain name or a record's value. If the user doesn't know a value, say what it's for and where to find it. A question that connects to what the user said works better than a field name:
-
-| Instead of asking | Do this |
-|---|---|
-| For a provider ID | Ask which domain the company owns, and say that the template goes under that name. |
-| Which record types they need | Name the record yourself: "You said customers point `www` at your servers. That's a CNAME record." Then ask whether every customer gets the same target. |
-| For a TTL | Use the default, and mention it in the summary. |
-| Whether they want another record | Suggest the one that's likely missing: "Email usually needs sender rules too." Then ask whether customers add an SPF include today. |
 
 ### Turn the service into records
 
@@ -254,13 +243,9 @@ These choices are easy to get wrong:
 
 Leave the optional settings out unless you need one. After you settle the records, two are worth adding. One is a logo (`--logo-url`). The other, when the template has variables, is a line that says what each one is (`--variable-description`).
 
-AI assistants: propose the records from what the user tells you, and explain each in one line: what it does for the customer. Explain the fixed or variable, SPFM or TXT, and root or subdomain choices when they come up.
-
 ### Show a draft and check it
 
 Build the template with a dry run, review what it creates, then write the file and validate it. Without `--non-interactive`, `init` asks for the same details in the terminal.
-
-AI assistants: pass `--non-interactive`, because the prompts need a terminal. Show the user a short summary of the dry run instead of the JSON, and ask what to change before you write the file. When `validate` fails, tell the user what you changed to fix it. Ask them only when the fix needs something they know and you don't, for example a provider ID that belongs to another account.
 
 1. Build the template from flags with `--dry-run`:
 
@@ -301,10 +286,6 @@ Submitting is public and can't be undone from the CLI, so check the template fir
 2. Confirm that you accept what happens next: a public pull request opens, and the provider ID belongs to the signed-in account from then on.
 3. Run `template submit`, or `template create` with `--confirm`.
 
-AI assistants: this is the one step that needs the user's explicit yes. Show them the provider ID, the service ID and every record, say what happens next, and wait for the answer. A request to create or check a template isn't a yes.
-
 ### Finish the job
 
 After a successful submit, follow the review on the pull request, and put the HTML from `embed` in the output on your site. Go to the "Submit the template" and "Embed the template" sections earlier in this guide for the details.
-
-AI assistants: tell the user what they have and what comes next. Give them the pull request link from `pullRequest` in the output, and say that the template works at GoDaddy now and that other registrars onboard it themselves after the review merges. Show the script and the component from `embed`, and say which placeholders to replace: `domain` is each customer's domain name, and each variable in `params` gets that customer's value. Then offer the next step that fits, for example adding the HTML to a page or changing the button's text.
