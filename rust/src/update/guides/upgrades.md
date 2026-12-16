@@ -99,7 +99,42 @@ The API refuses some values because of what's already in the zone, for example a
 
 ## 0.3 to 0.4
 
-This release changes the verbose JSON output of `gddy api call` to keep request arguments out of diagnostics.
+This release changes two things about `gddy api call`: the HTTP method it sends when you call an operation by its ID, and the request arguments it prints in verbose JSON output.
+
+### An operation ID sets the method
+
+An operation ID now brings its own HTTP method. `--method` used to default to `GET` for every call, so `gddy api call <operation-id>` sent a `GET` to the operation's path even when the operation is a `PUT`, `POST` or `DELETE`. It now sends the operation's own method. This affects scripts that call an operation by ID without `--method`, or with a `--method` that differs from the operation's. Calls by request path don't change.
+
+| Command | Before | After |
+|---|---|---|
+| `api call updateNameservers --param ...` | Sent a `GET` to the operation's path, which usually failed with `405 Method Not Allowed`. | Sends a `PUT`, so the call changes data. |
+| `api call updateNameservers --param ... --dry-run` | Sent the `GET` and printed its result. | Prints a preview and sends nothing. |
+
+A script that left `--method` off and got a read-only result from an operation that isn't a `GET` now changes data. Before you upgrade, find calls by ID in your scripts that don't pass `--method`. To keep reading, call the request path instead, which still defaults to `GET`. Run `gddy api operation get <operation-id>` to see the operation's path.
+
+### A different `--method` is an error
+
+Passing `--method` with an operation ID used to send that method to the operation's path. That's how a script could call a `POST` operation's path with `--method GET`. It now fails with a validation error and sends nothing:
+
+```
+updateNameservers uses PUT, not GET
+```
+
+Drop `--method` to send the operation's own method. To send a different method to the same path, call the path:
+
+```
+gddy api call <path> --method GET
+```
+
+A `--method` that matches the operation, in any letter case, still works.
+
+### A malformed `--method` is a usage error
+
+A `--method` value that isn't an HTTP method, for example one with a trailing space, now fails while `gddy` reads its arguments. It prints a plain-text usage message and exits with code 2. Before, it printed a JSON `VALIDATION_ERROR` and exited with code 3, even with `--output json`. A script that tests for that error code needs to test the exit code instead.
+
+### The suggested next step
+
+The first suggested next step in the output of `gddy api operation get` now calls the operation by its ID: `gddy api call <endpoint>`, with `endpoint` set to the operation ID. It used to suggest the request path followed by `--method`. A few operation IDs belong to two APIs, so `gddy api call` can't tell them apart. Those still suggest the path with `--method`. A script that reads `next_actions[0].command` needs to expect either form.
 
 ### Read request arguments from your script
 

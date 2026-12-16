@@ -79,8 +79,10 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 path (a filled-in placeholder, or an existing ?name=value) \
                 counts as already supplied. Supply the request body as raw JSON \
                 (`--body '{...}'`), as individual fields (`--field key=value`, \
-                repeatable), or from a JSON file (`--file body.json`). Use the \
-                global `--expr`/`--filter` flags (JMESPath) to extract or filter \
+                repeatable), or from a JSON file (`--file body.json`). \
+                `--field` and `--param` body values are added to a `--body` or \
+                `--file` body, which must be a JSON object. Use the global \
+                `--expr`/`--filter` flags (JMESPath) to extract or filter \
                 response data, and `--include` to see response headers alongside \
                 the body.",
             )
