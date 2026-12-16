@@ -81,6 +81,15 @@ cargo fmt
 # Type-check only (fast)
 cargo check
 
+# Audit dependencies against rust/deny.toml: advisories, licenses, bans, sources
+# (install with `mise install` or `cargo install cargo-deny --locked`)
+cargo deny check
+
+# Build the third-party notices that ship in the release archives. Fails when a
+# dependency uses a license that is not listed in about.toml
+# (install with `cargo install cargo-about --locked --features cli`)
+cargo about generate --locked --fail about.hbs -o /tmp/THIRD_PARTY_NOTICES.txt
+
 # Lint guide text (needs Vale 3.24.0; see https://github.com/errata-ai/vale/releases)
 (cd .. && vale sync && vale rust/src/*/guides/*.md)
 

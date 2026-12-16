@@ -1,2 +1,4 @@
 [tools]
 rust = "stable"
+# Dependency policy checks: `cd rust && cargo deny check`
+"cargo:cargo-deny" = "0.22.0"

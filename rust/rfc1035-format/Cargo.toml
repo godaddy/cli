@@ -2,7 +2,7 @@
 name = "rfc1035-format"
 version = "0.3.8"
 edition = "2024"
-license = "MIT"
+license = "Apache-2.0"
 publish = false
 description = "Parser and writer for the RFC 1035 master file (zone file) format, with support for registering non-standard record types."
 

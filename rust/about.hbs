@@ -1,0 +1,45 @@
+Third-party software notices for gddy
+
+gddy is distributed under the Apache License 2.0 (see LICENSE). It includes the
+open source software below, which is distributed under its own license terms.
+The source for gddy itself is at https://github.com/godaddy/cli.
+
+Licenses used:
+{{#each overview}}
+  {{{name}}} ({{count}} crates)
+{{/each}}
+
+================================================================================
+Source for Mozilla Public License 2.0 software
+================================================================================
+
+The crates below are covered by the Mozilla Public License 2.0 and are included
+in gddy, or were used to build it. gddy uses them exactly as published to
+crates.io: no changes have been made to their source. The exact source of each
+version is available from the links below, and the license text follows later
+in this file.
+{{#each licenses}}
+{{#if (eq id "MPL-2.0")}}
+{{#each used_by}}
+
+  {{crate.name}} {{crate.version}}
+    Crate page:  https://crates.io/crates/{{crate.name}}/{{crate.version}}
+    Source:      https://static.crates.io/crates/{{crate.name}}/{{crate.name}}-{{crate.version}}.crate
+    Repository:  {{crate.repository}}
+{{/each}}
+{{/if}}
+{{/each}}
+
+{{#each licenses}}
+================================================================================
+{{{name}}}
+================================================================================
+
+Used by:
+{{#each used_by}}
+  {{crate.name}} {{crate.version}}{{#if crate.repository}} ({{crate.repository}}){{/if}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}

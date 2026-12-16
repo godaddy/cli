@@ -3,7 +3,8 @@ name = "godaddy-cli"
 version = "0.3.8"
 edition = "2024"
 description = "GoDaddy developer CLI"
-license = "Proprietary"
+license = "Apache-2.0"
+publish = false
 
 [workspace]
 members = [

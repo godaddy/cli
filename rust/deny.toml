@@ -1,0 +1,68 @@
+# cargo-deny policy for the gddy workspace. Run locally from this directory:
+#
+#   cargo deny check
+#
+# CI runs this in .github/workflows/cicd.yml (pull requests and pushes to main)
+# and .github/workflows/dependency-audit.yml (weekly).
+
+[graph]
+all-features = true
+# The targets we publish archives for (see release.yml and about.toml). Crates
+# that only exist on other targets, such as webpki-root-certs on wasm32, never
+# ship in a gddy download.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+
+[advisories]
+version = 2
+ignore = [
+    # `chrono` is flagged unmaintained, which has no fixed version to upgrade to.
+    # It is a direct dependency of this workspace and of cli-engine. The old
+    # `cargo audit` step only warned about unmaintained crates, so ignoring it
+    # here keeps the check blocking for vulnerabilities without failing on this
+    # advisory. Remove the entry once chrono is replaced (jiff or time).
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no fix available; replace chrono before removing" },
+]
+
+[licenses]
+version = 2
+# The licenses in the "green" column of GoDaddy's open source usage table, plus
+# the three approved below. Anything else needs approval from the Open Source
+# Working Group (oswg@godaddy.com) before it is added here, and in about.toml.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unlicense",
+    "CC0-1.0",
+    # Not in the policy table; approved for use in gddy (DEVEX-1427, DEVEX-1428,
+    # DEVEX-1429). The release archives carry what these licenses ask for:
+    #   MPL-2.0              source links for every MPL-2.0 crate, in
+    #                        THIRD_PARTY_NOTICES.txt (see about.hbs)
+    #   Unicode-3.0          the Unicode copyright and permission notices, in
+    #                        THIRD_PARTY_NOTICES.txt
+    #   CDLA-Permissive-2.0  only webpki-root-certs, which none of the release
+    #                        targets include
+    "MPL-2.0",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

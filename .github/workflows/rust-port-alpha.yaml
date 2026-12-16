@@ -123,6 +123,14 @@ jobs:
             cargo build --release --target ${{ matrix.target }}
           fi
 
+      - name: Install cargo-about
+        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        with:
+          tool: cargo-about@0.9.3
+
+      - name: Generate third-party notices
+        run: cargo about generate --locked --fail about.hbs -o THIRD_PARTY_NOTICES.txt
+
       - name: Package gddy
         shell: bash
         run: |
@@ -131,14 +139,19 @@ jobs:
           mkdir -p staging
           if [[ "${{ matrix.os }}" == "windows-latest" ]]; then
             cp "target/${TARGET}/release/gddy.exe" "staging/gddy.exe"
+            # The license text has to accompany every distributed copy.
+            cp ../LICENSE staging/LICENSE
+            cp THIRD_PARTY_NOTICES.txt staging/THIRD_PARTY_NOTICES.txt
             # Zip from inside staging/ so gddy.exe sits at the archive root
             # (matching the tarballs and release.yaml), not under staging/.
-            (cd staging && 7z a "../${ARCHIVE}.zip" gddy.exe)
+            (cd staging && 7z a "../${ARCHIVE}.zip" gddy.exe LICENSE THIRD_PARTY_NOTICES.txt)
             echo "ASSET=rust/${ARCHIVE}.zip" >> "$GITHUB_ENV"
           else
             cp "target/${TARGET}/release/gddy" "staging/gddy"
             chmod 755 "staging/gddy"
-            tar -czf "${ARCHIVE}.tar.gz" -C staging gddy
+            cp ../LICENSE staging/LICENSE
+            cp THIRD_PARTY_NOTICES.txt staging/THIRD_PARTY_NOTICES.txt
+            tar -czf "${ARCHIVE}.tar.gz" -C staging gddy LICENSE THIRD_PARTY_NOTICES.txt
             echo "ASSET=rust/${ARCHIVE}.tar.gz" >> "$GITHUB_ENV"
           fi
 
@@ -147,6 +160,17 @@ jobs:
         with:
           name: ${{ matrix.target }}
           path: ${{ env.ASSET }}
+
+      # The same two files that are inside every archive, published on their
+      # own so the license and notices have a stable download URL.
+      - name: Upload license files
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: license-files
+          path: |
+            rust/staging/LICENSE
+            rust/staging/THIRD_PARTY_NOTICES.txt
 
   publish:
     name: Publish alpha
@@ -169,7 +193,7 @@ jobs:
       - name: Generate checksums
         run: |
           cd dist
-          sha256sum gddy-*.tar.gz gddy-*.zip > gddy-checksums-sha256.txt
+          sha256sum gddy-*.tar.gz gddy-*.zip LICENSE THIRD_PARTY_NOTICES.txt > gddy-checksums-sha256.txt
 
       - name: Publish rolling alpha prerelease
         env:
@@ -208,5 +232,7 @@ jobs:
             dist/gddy-aarch64-apple-darwin.tar.gz \
             dist/gddy-x86_64-pc-windows-msvc.zip \
             dist/gddy-checksums-sha256.txt \
+            dist/LICENSE \
+            dist/THIRD_PARTY_NOTICES.txt \
             action/install.sh \
             action/install.ps1
