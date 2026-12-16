@@ -188,8 +188,6 @@ mod tests {
         )
     }
 
-    /// `auth scope` is pure static/derived data: it must run with no auth
-    /// provider registered at all, just like `auth status`.
     /// The consent note for agents is written twice, in the help and in the
     /// guide, and must stay identical so an agent gets the same instruction
     /// whichever one it reads.
@@ -228,6 +226,8 @@ mod tests {
         assert!(!long_help(false).contains("AI assistants:"));
     }
 
+    /// `auth scope` is pure static/derived data: it must run with no auth
+    /// provider registered at all, just like `auth status`.
     #[tokio::test]
     async fn auth_scopes_runs_without_auth() {
         let output = cli()
