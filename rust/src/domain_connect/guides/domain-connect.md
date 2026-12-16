@@ -275,7 +275,7 @@ Build the template with a dry run, show the user a summary, then write the file 
      --add-txt "data=acme-verification=%code%"
    ```
 
-2. Show the user a short summary, not JSON, of what the domain gets and which values are variables, like this one for the dry run:
+2. Show the user a short summary (not JSON) of what the domain gets and which values are variables, like this one for the dry run:
 
    - Mail for the domain goes to `mail.acme.com`.
    - The domain's sender rules gain `include:_spf.acme.com`.
