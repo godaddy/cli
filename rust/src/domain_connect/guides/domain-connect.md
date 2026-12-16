@@ -275,13 +275,13 @@ Build the template with a dry run, show the user a summary, then write the file 
      --add-txt "data=acme-verification=%code%"
    ```
 
-2. Show the user a short summary, not JSON, of what the domain gets and which values are variables, like this one for step 1:
+2. Show the user a short summary, not JSON, of what the domain gets and which values are variables, like this one for the dry run:
 
    - Mail for the domain goes to `mail.acme.com`.
    - The domain's sender rules gain `include:_spf.acme.com`.
    - A TXT record proves that the domain is theirs. Its code is the variable `%code%`, which your site supplies for each customer.
 
-3. Ask the user what to change, and run step 1 again with the adjusted flags until they're happy.
+3. Ask the user what to change, and repeat the dry run with the adjusted flags until they're happy.
 4. Run the same command without `--dry-run` to write the file.
 5. Tell the user that a browser window may open for sign-in, then check the file with `validate`:
 
