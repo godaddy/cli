@@ -1,7 +1,9 @@
 extends: existence
-message: "Write the placeholder '%s' in kebab-case, for example <store-id>."
+message: "Write the placeholder '%s' in lowercase kebab-case, for example <store-id>."
 level: error
 scope: raw
 nonword: true
 tokens:
   - '<[a-z]+[A-Z][^<>\n]*>'
+  # All caps, unless it is part of a longer name such as GDDY_PAT_<ENV> or <ENV>_API_URL.
+  - '(^|[^_A-Za-z0-9])<[A-Z][A-Z0-9_]*>([^_A-Za-z0-9]|$)'
