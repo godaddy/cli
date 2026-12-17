@@ -54,6 +54,16 @@ async fn serve_status(server: &MockServer, status: u16) {
         .await;
 }
 
+async fn serve_business(server: &MockServer, business_type: &str) {
+    let body = serde_json::json!({ "id": "biz-1", "type": business_type });
+    server
+        .mock_async(move |when, then| {
+            when.method(GET).path("/v1/commerce/businesses/biz-1");
+            then.status(200).json_body(body);
+        })
+        .await;
+}
+
 fn data(result: &CommandResult) -> &Value {
     &result.data
 }
@@ -390,21 +400,17 @@ async fn clear_dry_run_keeps_the_saved_store() {
 }
 
 #[test]
-fn only_the_commands_that_call_the_api_need_the_store_scope() {
-    for (command, reads_api) in [
-        (get_command(), true),
-        (use_command(), true),
-        (current_command(), false),
-        (clear_command(), false),
+fn only_the_commands_that_call_the_api_need_scopes() {
+    let store = COMMERCE_STORE_READ.to_owned();
+    let business = COMMERCE_BUSINESS_READ.to_owned();
+    for (command, expected) in [
+        (get_command(), vec![store.clone(), business]),
+        (use_command(), vec![store]),
+        (current_command(), vec![]),
+        (clear_command(), vec![]),
     ] {
         let spec = command.spec;
-        let scopes = spec.metadata().scopes;
-        assert_eq!(
-            scopes == vec![COMMERCE_STORE_READ.to_owned()],
-            reads_api,
-            "{}: {scopes:?}",
-            spec.name
-        );
+        assert_eq!(spec.metadata().scopes, expected, "{}", spec.name);
     }
 }
 
@@ -799,7 +805,8 @@ async fn the_default_output_shows_every_field_the_command_emits() {
     let server = MockServer::start_async().await;
     server
         .mock_async(|when, then| {
-            when.method(GET);
+            when.method(GET)
+                .path(format!("/v1/commerce/stores/{STORE_ID}"));
             then.status(200).json_body(serde_json::json!({
                 "id": STORE_ID,
                 "businessId": "biz-1",
@@ -812,6 +819,7 @@ async fn the_default_output_shows_every_field_the_command_emits() {
             }));
         })
         .await;
+    serve_business(&server, "TEST_MERCHANT").await;
     let result = show(&client_for(&server), STORE_ID, "ote")
         .await
         .expect("shown");
@@ -901,4 +909,54 @@ async fn use_does_not_save_a_store_the_api_did_not_identify() {
             "{body} must not become the selection"
         );
     }
+}
+
+#[tokio::test]
+async fn a_store_of_a_test_business_shows_as_a_sandbox() {
+    let server = MockServer::start_async().await;
+    serve_store(&server).await;
+    serve_business(&server, "TEST_MERCHANT").await;
+    let result = show(&client_for(&server), STORE_ID, "ote")
+        .await
+        .expect("shown");
+    assert_eq!(data(&result)["sandbox"], true);
+}
+
+#[tokio::test]
+async fn a_store_of_a_merchant_business_is_not_a_sandbox() {
+    let server = MockServer::start_async().await;
+    serve_store(&server).await;
+    serve_business(&server, "MERCHANT").await;
+    let result = show(&client_for(&server), STORE_ID, "ote")
+        .await
+        .expect("shown");
+    assert_eq!(data(&result)["sandbox"], false);
+}
+
+/// The store was read, so a business that can't be read still shows the store,
+/// with `sandbox` unknown and a warning that says why.
+#[tokio::test]
+async fn an_unreadable_business_leaves_sandbox_unknown_with_a_warning() {
+    let server = MockServer::start_async().await;
+    serve_store(&server).await;
+    server
+        .mock_async(|when, then| {
+            when.method(GET).path("/v1/commerce/businesses/biz-1");
+            then.status(403);
+        })
+        .await;
+    let result = show(&client_for(&server), STORE_ID, "ote")
+        .await
+        .expect("the store is still shown");
+    assert_eq!(data(&result)["displayName"], "Corner Shop");
+    assert!(data(&result)["sandbox"].is_null());
+    assert!(
+        result
+            .metadata
+            .warnings
+            .iter()
+            .any(|w| w.contains("sandbox")),
+        "{:?}",
+        result.metadata.warnings
+    );
 }

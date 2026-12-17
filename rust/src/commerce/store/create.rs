@@ -3,7 +3,8 @@
 //! Creates a sandbox test store through Onboarding, then selects it the way
 //! `store use` does, so the other commerce commands need no store id. A
 //! developer gets one sandbox store: when the selected store is already an
-//! active sandbox store, it is returned instead of creating another.
+//! active sandbox store (its business is a `TEST_MERCHANT`), it is returned
+//! instead of creating another.
 
 use cli_engine::{
     CommandContext, CommandResult, CommandSpec, NextAction, Result, RuntimeCommandSpec, Tier,
@@ -14,12 +15,12 @@ use serde_json::{Value, json};
 use super::context::{self, StoreEntry};
 use crate::{
     commerce::{
-        client::{fetch_store, make_client},
+        client::{fetch_store, is_sandbox_store, make_client},
         onboarding,
     },
     next_action::{next_action, required_value},
     output_schema::output_schema,
-    scopes::{COMMERCE_ONBOARDING_APPLICATION_WRITE, COMMERCE_STORE_READ},
+    scopes::{COMMERCE_BUSINESS_READ, COMMERCE_ONBOARDING_APPLICATION_WRITE, COMMERCE_STORE_READ},
 };
 
 const SYSTEM: &str = "commerce";
@@ -59,20 +60,21 @@ fn parse_country(raw: &str) -> std::result::Result<String, String> {
     }
 }
 
-/// True for a store that takes only test payments and is not archived.
-pub(super) fn is_active_sandbox(store: &V1Store) -> bool {
-    store.mock_processor == Some(true) && store.status == Some(V1StoreStatus::Active)
-}
-
 /// The selected store for `env`, if it is an active sandbox store.
 async fn selected_sandbox(ctx: &CommandContext, env: &str) -> Result<Option<(String, V1Store)>> {
     let Some(selected) = context::saved_store(env)? else {
         return Ok(None);
     };
-    let client = make_client(ctx, &[COMMERCE_STORE_READ]).await?;
-    match fetch_store(&client, &selected.store_id, env).await {
-        Ok(store) if is_active_sandbox(&store) => Ok(Some((selected.store_id, store))),
-        // A selected store that is live, archived or gone does not stop a create.
+    let client = make_client(ctx, &[COMMERCE_STORE_READ, COMMERCE_BUSINESS_READ]).await?;
+    // A selected store that is live, disabled or gone does not stop a create.
+    let Ok(store) = fetch_store(&client, &selected.store_id, env).await else {
+        return Ok(None);
+    };
+    if store.status != Some(V1StoreStatus::Active) {
+        return Ok(None);
+    }
+    match is_sandbox_store(&client, &store, env).await {
+        Ok(Some(true)) => Ok(Some((selected.store_id, store))),
         _ => Ok(None),
     }
 }
@@ -120,7 +122,11 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_tier(Tier::Mutate)
             .handles_dry_run(true)
             .with_output_schema::<CreateResult>()
-            .with_scopes(&[COMMERCE_ONBOARDING_APPLICATION_WRITE, COMMERCE_STORE_READ]),
+            .with_scopes(&[
+                COMMERCE_ONBOARDING_APPLICATION_WRITE,
+                COMMERCE_STORE_READ,
+                COMMERCE_BUSINESS_READ,
+            ]),
         |ctx, args: CreateArgs| async move {
             let env = ctx.middleware.env.clone();
             if let Some((store_id, store)) = selected_sandbox(&ctx, &env).await? {
@@ -189,14 +195,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn is_a_mutate_tier_command_scoped_to_onboarding_write_and_store_read() {
+    fn is_a_mutate_tier_command_with_the_onboarding_store_and_business_scopes() {
         let spec = command().spec;
         assert_eq!(spec.tier, Some(Tier::Mutate));
         assert_eq!(
             spec.metadata().scopes,
             vec![
                 COMMERCE_ONBOARDING_APPLICATION_WRITE.to_string(),
-                COMMERCE_STORE_READ.to_string()
+                COMMERCE_STORE_READ.to_string(),
+                COMMERCE_BUSINESS_READ.to_string()
             ]
         );
     }
@@ -207,31 +214,6 @@ mod tests {
         for bad in ["", "USA", "U1", "1"] {
             assert!(parse_country(bad).is_err(), "{bad:?} should be rejected");
         }
-    }
-
-    #[test]
-    fn only_an_active_mock_processor_store_counts_as_a_sandbox() {
-        let store = |mock: Option<bool>, status: Option<V1StoreStatus>| V1Store {
-            mock_processor: mock,
-            status,
-            ..V1Store::default()
-        };
-        assert!(is_active_sandbox(&store(
-            Some(true),
-            Some(V1StoreStatus::Active)
-        )));
-        assert!(!is_active_sandbox(&store(
-            Some(true),
-            Some(V1StoreStatus::Disabled)
-        )));
-        assert!(!is_active_sandbox(&store(
-            Some(false),
-            Some(V1StoreStatus::Active)
-        )));
-        assert!(!is_active_sandbox(&store(
-            None,
-            Some(V1StoreStatus::Active)
-        )));
     }
 
     #[test]

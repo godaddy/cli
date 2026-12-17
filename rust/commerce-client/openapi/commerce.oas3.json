@@ -545,6 +545,1022 @@
         "title": "Bundled Features",
         "type": "object"
       },
+      "V1BusinessBundledFeatures": {
+        "$id": "https://godaddy.com/schemas/commerce/store-bundled-features.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "deprecated": true,
+        "description": "This is the base object for the list of features a business/store has subscribed to.",
+        "properties": {
+          "createdAt": {
+            "description": "This is a response only field. The time (in ISO-8601 format) at which the bundle was created. E.g. 2014-09-11T23:14:44Z.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "featureConfig": {
+            "$ref": "#/components/schemas/V1BusinessDictionary",
+            "description": "Optional configs for each feature in the list."
+          },
+          "featureList": {
+            "description": "List of features the bundle contains.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 80,
+            "nullable": true,
+            "type": "array"
+          },
+          "id": {
+            "$ref": "#/components/schemas/V1Businessuuid",
+            "description": "The id of the bundle. "
+          },
+          "name": {
+            "description": "Name of bundle.",
+            "type": "string"
+          },
+          "type": {
+            "description": "The type of the bundle.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "This is a response only field. The time (in ISO-8601 format) at which the bundle was updated. E.g. 2014-09-11T23:14:44Z.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "title": "Bundled Features",
+        "type": "object"
+      },
+      "V1BusinessBusiness": {
+        "$defs": {
+          "Address": {
+            "properties": {
+              "city": {
+                "description": "The city of the address.",
+                "type": "string"
+              },
+              "countryCode": {
+                "description": "The country code of the address",
+                "type": "string"
+              },
+              "createdAt": {
+                "description": "The time (in ISO-8601 format) at which the address was created. E.g. 2014-09-11T23:14:44Z.",
+                "readonly": true,
+                "type": "string"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "line1": {
+                "description": "The first line of the address.",
+                "type": "string"
+              },
+              "line2": {
+                "description": "The second line of the address.",
+                "type": "string"
+              },
+              "postalCode": {
+                "description": "The postal code of the address.",
+                "type": "string"
+              },
+              "postalCodeExtension": {
+                "description": "The postal code extension of the address.",
+                "type": "string"
+              },
+              "primary": {
+                "description": "Indicates if this is the primary address.",
+                "type": "boolean"
+              },
+              "status": {
+                "const": "ADDED",
+                "description": "The status of the address.",
+                "type": "string"
+              },
+              "territory": {
+                "description": "The territory of the address.",
+                "type": "string"
+              },
+              "territoryType": {
+                "description": "TerritoryType enum and territory go hand in hand. This enum specifies what kind of territory is in the territory field. E.g. in the US, this will typically be STATE.",
+                "enum": [
+                  "STATE",
+                  "PROVINCE",
+                  "OTHER"
+                ],
+                "type": "string"
+              },
+              "type": {
+                "description": "The type of the address.",
+                "enum": [
+                  "HOME",
+                  "WORK",
+                  "BUSINESS",
+                  "TRANSACTION",
+                  "OTHER"
+                ],
+                "type": "string"
+              },
+              "updatedAt": {
+                "description": "The time (in ISO-8601 format) at which the address was updated. E.g. 2014-09-11T23:14:44Z.",
+                "readonly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "Phone": {
+            "description": "Contact Phone",
+            "properties": {
+              "areaCode": {
+                "description": "The area code of the phone number.",
+                "type": "string"
+              },
+              "createdAt": {
+                "readonly": true,
+                "type": "string"
+              },
+              "extensionNumber": {
+                "description": "The extension number of the phone number.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The id of the phone number.",
+                "type": "integer"
+              },
+              "ituCountryCode": {
+                "description": "The country code of the phone number.",
+                "type": "string"
+              },
+              "localPhoneNumber": {
+                "description": "The local phone number.",
+                "type": "string"
+              },
+              "primaryDayTime": {
+                "description": "Indicates if this is the primary day time phone number.",
+                "type": "boolean"
+              },
+              "primaryEvening": {
+                "description": "Indicates if this is the primary evening phone number.",
+                "type": "boolean"
+              },
+              "status": {
+                "description": "The status of the phone number.",
+                "enum": [
+                  "ADDED",
+                  "CONFIRMED"
+                ],
+                "type": "string"
+              },
+              "type": {
+                "description": "The type of the phone number.",
+                "enum": [
+                  "HOME",
+                  "WORK",
+                  "BUSINESS",
+                  "MOBILE",
+                  "FAX",
+                  "PAGER",
+                  "RECEIPT",
+                  "OTHER"
+                ],
+                "type": "string"
+              },
+              "updatedAt": {
+                "readonly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "$id": "https://godaddy.com/schemas/commerce/business.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "Business resource represents a merchant business",
+        "properties": {
+          "acquirer": {
+            "$ref": "#/components/schemas/V1BusinessProcessor",
+            "description": "The acquirer that this business belongs to."
+          },
+          "activeSince": {
+            "description": "This is a response only field. It is set internally and returned in response.  The time (in ISO-8601 format) at which the first terminal at the business was activated. E.g. 2014-09-11T23:14:44Z.",
+            "type": "string"
+          },
+          "address": {
+            "properties": {
+              "city": {
+                "description": "The city of the address.",
+                "type": "string"
+              },
+              "countryCode": {
+                "description": "The country code of the address",
+                "type": "string"
+              },
+              "createdAt": {
+                "description": "The time (in ISO-8601 format) at which the address was created. E.g. 2014-09-11T23:14:44Z.",
+                "readonly": true,
+                "type": "string"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "line1": {
+                "description": "The first line of the address.",
+                "type": "string"
+              },
+              "line2": {
+                "description": "The second line of the address.",
+                "type": "string"
+              },
+              "postalCode": {
+                "description": "The postal code of the address.",
+                "type": "string"
+              },
+              "postalCodeExtension": {
+                "description": "The postal code extension of the address.",
+                "type": "string"
+              },
+              "primary": {
+                "description": "Indicates if this is the primary address.",
+                "type": "boolean"
+              },
+              "status": {
+                "const": "ADDED",
+                "description": "The status of the address.",
+                "type": "string"
+              },
+              "territory": {
+                "description": "The territory of the address.",
+                "type": "string"
+              },
+              "territoryType": {
+                "description": "TerritoryType enum and territory go hand in hand. This enum specifies what kind of territory is in the territory field. E.g. in the US, this will typically be STATE.",
+                "enum": [
+                  "STATE",
+                  "PROVINCE",
+                  "OTHER"
+                ],
+                "type": "string"
+              },
+              "type": {
+                "description": "The type of the address.",
+                "enum": [
+                  "HOME",
+                  "WORK",
+                  "BUSINESS",
+                  "TRANSACTION",
+                  "OTHER"
+                ],
+                "type": "string"
+              },
+              "updatedAt": {
+                "description": "The time (in ISO-8601 format) at which the address was updated. E.g. 2014-09-11T23:14:44Z.",
+                "readonly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "attributes": {
+            "$ref": "#/components/schemas/V1BusinessDictionary",
+            "description": "A name/value pair list that could be persisted and later retrieved."
+          },
+          "businessUrl": {
+            "description": "The url of the business' website.",
+            "type": "string"
+          },
+          "closedAt": {
+            "description": "Details on when the business was closed.",
+            "type": "string"
+          },
+          "closingDetails": {
+            "description": "Details on why the business was closed.",
+            "type": "string"
+          },
+          "closingReason": {
+            "description": "The reason why the business was closed.",
+            "enum": [
+              "TERMINATED",
+              "CHURNED",
+              "DUPLICATE"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "Creation time of the business.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "description": {
+            "description": "A short description of the business.",
+            "type": "string"
+          },
+          "doingBusinessAs": {
+            "description": "The name the business likes to be known as.",
+            "type": "string"
+          },
+          "domicileCountry": {
+            "description": "The domicile country of business. (in ISO 3166 2-letter code)",
+            "type": "string"
+          },
+          "emailAddress": {
+            "description": "The main business email address.",
+            "type": "string"
+          },
+          "externalMerchantId": {
+            "description": "This is the unique identifier assigned by the acquirer to the business. It is a business level MID.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The id of the business.  This id could be generated by the client and passed in.  If not passed in, it is generated internally during create business.",
+            "type": "string"
+          },
+          "industryType": {
+            "deprecated": true,
+            "description": "The industry type that this business belongs to. (Retail, Restaurant, Lodging, MOTO etc.)",
+            "type": "string"
+          },
+          "legalName": {
+            "description": "The legal name of the business.",
+            "type": "string"
+          },
+          "logoUrl": {
+            "description": "The business' main logo url.",
+            "type": "string"
+          },
+          "mcc": {
+            "description": "The merchant category code of the business in ISO 18245:2023 format (Refer https://www.citibank.com/tts/solutions/commercial-cards/assets/docs/govt/Merchant-Category-Codes.pdf)",
+            "type": "string"
+          },
+          "mockProcessor": {
+            "type": "boolean"
+          },
+          "organizationId": {
+            "description": "The unique identifier of the organization that this business is associated with.",
+            "type": "string"
+          },
+          "ownerId": {
+            "$ref": "#/components/schemas/V1Businessuuid",
+            "description": "The id of the business owner."
+          },
+          "phone": {
+            "description": "Contact Phone",
+            "properties": {
+              "areaCode": {
+                "description": "The area code of the phone number.",
+                "type": "string"
+              },
+              "createdAt": {
+                "readonly": true,
+                "type": "string"
+              },
+              "extensionNumber": {
+                "description": "The extension number of the phone number.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The id of the phone number.",
+                "type": "integer"
+              },
+              "ituCountryCode": {
+                "description": "The country code of the phone number.",
+                "type": "string"
+              },
+              "localPhoneNumber": {
+                "description": "The local phone number.",
+                "type": "string"
+              },
+              "primaryDayTime": {
+                "description": "Indicates if this is the primary day time phone number.",
+                "type": "boolean"
+              },
+              "primaryEvening": {
+                "description": "Indicates if this is the primary evening phone number.",
+                "type": "boolean"
+              },
+              "status": {
+                "description": "The status of the phone number.",
+                "enum": [
+                  "ADDED",
+                  "CONFIRMED"
+                ],
+                "type": "string"
+              },
+              "type": {
+                "description": "The type of the phone number.",
+                "enum": [
+                  "HOME",
+                  "WORK",
+                  "BUSINESS",
+                  "MOBILE",
+                  "FAX",
+                  "PAGER",
+                  "RECEIPT",
+                  "OTHER"
+                ],
+                "type": "string"
+              },
+              "updatedAt": {
+                "readonly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "processor": {
+            "$ref": "#/components/schemas/V1BusinessProcessor",
+            "description": "The payment processor to facilitate payments for this business."
+          },
+          "processorData": {
+            "$ref": "#/components/schemas/V1BusinessDictionary",
+            "description": "The processor related data to be used by the business."
+          },
+          "scrubbed": {
+            "description": "Indicates if business information is scrubbed to protect privacy of the merchant.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "sic": {
+            "description": "The standard industry code of the business. (https://siccode.com/sic-code-lookup-directory)",
+            "type": "string"
+          },
+          "status": {
+            "description": "It is set to ADDED as soon as the business is added into the system. Moved to ACTIVATED once the first terminal is activated. It may move to LOCKED if for whatever reason, operations need to be stopped. It is moved to CLOSED if the business is closed for good.",
+            "enum": [
+              "ADDED",
+              "ACTIVATED",
+              "LOCKED",
+              "CLOSED"
+            ],
+            "type": "string"
+          },
+          "stores": {
+            "description": "The list of stores within this business.",
+            "items": {
+              "$ref": "#/components/schemas/V1BusinessStore"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "subscribedBundles": {
+            "description": "The list of bundles this business has subscribed to.",
+            "items": {
+              "$ref": "#/components/schemas/V1BusinessBundledFeatures"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "timezone": {
+            "description": "The timezone that the headquarters belong to.",
+            "type": "string"
+          },
+          "type": {
+            "description": "The type of business. Use TEST_MERCHANT to create a business for testing purpose, and MERCHANT otherwise.",
+            "enum": [
+              "MERCHANT",
+              "TEST_MERCHANT"
+            ],
+            "type": "string"
+          },
+          "underwritingLevel": {
+            "description": "The application level of the business for underwriting.",
+            "enum": [
+              "BASIC",
+              "FULL"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "Last updated time of the business.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "title": "Business",
+        "type": "object"
+      },
+      "V1BusinessDictionary": {
+        "$id": "https://godaddy.com/schemas/commerce/business/dictionary.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Key value pairs of strings",
+        "maxProperties": 40,
+        "minProperties": 0,
+        "title": "Dictionary",
+        "type": "object"
+      },
+      "V1BusinessGovernmentId": {
+        "$id": "https://godaddy.com/schemas/commerce/store-government-id.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "GovernmentId details",
+        "properties": {
+          "createdAt": {
+            "description": "The time (in ISO-8601 format) at which the application was created. E.g. 2014-09-11T23:14:44Z.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "governmentId": {
+            "description": "The government id. E.g. '123456789'",
+            "type": "string"
+          },
+          "type": {
+            "description": "The type of government id. E.g. 'drivers-license'",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "The time (in ISO-8601 format) at which the application was updated. E.g. 2014-09-11T23:14:44Z.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "title": "GovernmentId",
+        "type": "object"
+      },
+      "V1BusinessProcessor": {
+        "$id": "https://godaddy.com/schemas/commerce/business-processor.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "Processor to be used by business",
+        "enum": [
+          "CHASE_PAYMENTECH",
+          "REDE",
+          "EVO",
+          "FIRST_DATA",
+          "GLOBAL_PAYMENTS",
+          "HEARTLAND_PAYMENT_SYSTEM",
+          "ELAVON",
+          "MERCURY",
+          "MONERIS",
+          "PAYPAL",
+          "ELAVON_MX",
+          "STRIPE",
+          "TSYS",
+          "VANTIV",
+          "WORLDPAY",
+          "EPX",
+          "WEPAY",
+          "MASHREQ",
+          "AXIS",
+          "KARTUKU",
+          "NEXI",
+          "DANA",
+          "MYNT",
+          "POYNT",
+          "NUVEI",
+          "NPAY",
+          "BRIDGEPAY",
+          "CONVERGE",
+          "MOCK",
+          "NA_BANCARD",
+          "CREDITCALL",
+          "ELAVON_EU",
+          "FUSEBOX",
+          "EVERTEC",
+          "GHL",
+          "RS2",
+          "JCN",
+          "PRISMA",
+          "VANTIV_EXPRESS",
+          "EZETAP",
+          "ADYEN",
+          "USBANK",
+          "LETGO",
+          "CHECK_COMMERCE"
+        ],
+        "title": "Processor",
+        "type": "string"
+      },
+      "V1BusinessStore": {
+        "$defs": {
+          "Address": {
+            "properties": {
+              "city": {
+                "description": "The city of the address.",
+                "type": "string"
+              },
+              "countryCode": {
+                "description": "The country code of the address",
+                "type": "string"
+              },
+              "createdAt": {
+                "description": "The time (in ISO-8601 format) at which the address was created. E.g. 2014-09-11T23:14:44Z.",
+                "readonly": true,
+                "type": "string"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "line1": {
+                "description": "The first line of the address.",
+                "type": "string"
+              },
+              "line2": {
+                "description": "The second line of the address.",
+                "type": "string"
+              },
+              "postalCode": {
+                "description": "The postal code of the address.",
+                "type": "string"
+              },
+              "postalCodeExtension": {
+                "description": "The postal code extension of the address.",
+                "type": "string"
+              },
+              "primary": {
+                "description": "Indicates if this is the primary address.",
+                "type": "boolean"
+              },
+              "status": {
+                "const": "ADDED",
+                "description": "The status of the address.",
+                "type": "string"
+              },
+              "territory": {
+                "description": "The territory of the address.",
+                "type": "string"
+              },
+              "territoryType": {
+                "description": "TerritoryType enum and territory go hand in hand. This enum specifies what kind of territory is in the territory field. E.g. in the US, this will typically be STATE.",
+                "enum": [
+                  "STATE",
+                  "PROVINCE",
+                  "OTHER"
+                ],
+                "type": "string"
+              },
+              "type": {
+                "description": "The type of the address.",
+                "enum": [
+                  "HOME",
+                  "WORK",
+                  "BUSINESS",
+                  "TRANSACTION",
+                  "OTHER"
+                ],
+                "type": "string"
+              },
+              "updatedAt": {
+                "description": "The time (in ISO-8601 format) at which the address was updated. E.g. 2014-09-11T23:14:44Z.",
+                "readonly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "Phone": {
+            "description": "Contact Phone",
+            "properties": {
+              "areaCode": {
+                "description": "The area code of the phone number.",
+                "type": "string"
+              },
+              "createdAt": {
+                "readonly": true,
+                "type": "string"
+              },
+              "extensionNumber": {
+                "description": "The extension number of the phone number.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The id of the phone number.",
+                "type": "integer"
+              },
+              "ituCountryCode": {
+                "description": "The country code of the phone number.",
+                "type": "string"
+              },
+              "localPhoneNumber": {
+                "description": "The local phone number.",
+                "type": "string"
+              },
+              "primaryDayTime": {
+                "description": "Indicates if this is the primary day time phone number.",
+                "type": "boolean"
+              },
+              "primaryEvening": {
+                "description": "Indicates if this is the primary evening phone number.",
+                "type": "boolean"
+              },
+              "status": {
+                "description": "The status of the phone number.",
+                "enum": [
+                  "ADDED",
+                  "CONFIRMED"
+                ],
+                "type": "string"
+              },
+              "type": {
+                "description": "The type of the phone number.",
+                "enum": [
+                  "HOME",
+                  "WORK",
+                  "BUSINESS",
+                  "MOBILE",
+                  "FAX",
+                  "PAGER",
+                  "RECEIPT",
+                  "OTHER"
+                ],
+                "type": "string"
+              },
+              "updatedAt": {
+                "readonly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "$id": "https://godaddy.com/schemas/commerce/store.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "Store represent a physical location where a merchant conducts business",
+        "properties": {
+          "acquirer": {
+            "$ref": "#/components/schemas/V1BusinessProcessor",
+            "description": "The acquirer for this merchant."
+          },
+          "address": {
+            "properties": {
+              "city": {
+                "description": "The city of the address.",
+                "type": "string"
+              },
+              "countryCode": {
+                "description": "The country code of the address",
+                "type": "string"
+              },
+              "createdAt": {
+                "description": "The time (in ISO-8601 format) at which the address was created. E.g. 2014-09-11T23:14:44Z.",
+                "readonly": true,
+                "type": "string"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "line1": {
+                "description": "The first line of the address.",
+                "type": "string"
+              },
+              "line2": {
+                "description": "The second line of the address.",
+                "type": "string"
+              },
+              "postalCode": {
+                "description": "The postal code of the address.",
+                "type": "string"
+              },
+              "postalCodeExtension": {
+                "description": "The postal code extension of the address.",
+                "type": "string"
+              },
+              "primary": {
+                "description": "Indicates if this is the primary address.",
+                "type": "boolean"
+              },
+              "status": {
+                "const": "ADDED",
+                "description": "The status of the address.",
+                "type": "string"
+              },
+              "territory": {
+                "description": "The territory of the address.",
+                "type": "string"
+              },
+              "territoryType": {
+                "description": "TerritoryType enum and territory go hand in hand. This enum specifies what kind of territory is in the territory field. E.g. in the US, this will typically be STATE.",
+                "enum": [
+                  "STATE",
+                  "PROVINCE",
+                  "OTHER"
+                ],
+                "type": "string"
+              },
+              "type": {
+                "description": "The type of the address.",
+                "enum": [
+                  "HOME",
+                  "WORK",
+                  "BUSINESS",
+                  "TRANSACTION",
+                  "OTHER"
+                ],
+                "type": "string"
+              },
+              "updatedAt": {
+                "description": "The time (in ISO-8601 format) at which the address was updated. E.g. 2014-09-11T23:14:44Z.",
+                "readonly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "attributes": {
+            "$ref": "#/components/schemas/V1BusinessDictionary",
+            "description": "A name/value pair list that could be persisted and later retrieved."
+          },
+          "channelId": {
+            "deprecated": true,
+            "description": "The id of the channel that this store is associated with. A channel could be a web site, a physical store, or any avenue where the merchant is doing commerce.",
+            "type": "string"
+          },
+          "channelType": {
+            "deprecated": true,
+            "description": "The channel type can be a website, a physical store, or any avenue where the merchant is doing commerce. Example: gopay.client.int.godaddy.com, mwp.godaddy-payments",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "The createdAt of the store.  This createdAt is generated internally during create store.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/V1Businesscurrency-code",
+            "description": "The primary transaction currency for this merchant."
+          },
+          "defaultChannelId": {
+            "$ref": "#/components/schemas/V1Businessuuid",
+            "description": "The default channel of the store, where uncategorized transactions are mapped to"
+          },
+          "defaultRetailChannelId": {
+            "$ref": "#/components/schemas/V1Businessuuid",
+            "description": "The default retail channel of the store, where uncategorized transactions from terminals in retail store are mapped to"
+          },
+          "displayName": {
+            "description": "The store name (used in various displays). It is recommended to pick a different name for each store in the business.",
+            "type": "string"
+          },
+          "emailAddress": {
+            "description": "The email address of the store.",
+            "type": "string"
+          },
+          "externalStoreId": {
+            "description": "MID (merchantId) assigned to the store by the acquirer.",
+            "type": "string"
+          },
+          "fixedLocation": {
+            "deprecated": true,
+            "description": "Fixed location vs a mobile store (e.g. food truck).",
+            "type": "boolean"
+          },
+          "gatewayStoreId": {
+            "description": "ID assigned to the store by the gateway (some gateways assign their own IDs). This field will typically not be available when the business is initially created in the Poynt system. Once that information is passed to the gateway, they will provide their ID.",
+            "type": "string"
+          },
+          "governmentIds": {
+            "items": {
+              "$ref": "#/components/schemas/V1BusinessGovernmentId"
+            },
+            "maxItems": 10,
+            "nullable": true,
+            "type": "array"
+          },
+          "id": {
+            "$ref": "#/components/schemas/V1Businessuuid",
+            "description": "The id of the store.  This id is generated internally during create business."
+          },
+          "latitude": {
+            "deprecated": true,
+            "description": "Latitude of the terminal.",
+            "type": "number"
+          },
+          "longitude": {
+            "deprecated": true,
+            "description": "Longitude of the terminal.",
+            "type": "number"
+          },
+          "mockProcessor": {
+            "deprecated": true,
+            "description": "It indicates if the store is using a mock processor.",
+            "type": "boolean"
+          },
+          "ownerId": {
+            "$ref": "#/components/schemas/V1Businessuuid",
+            "description": "The id of the store owner."
+          },
+          "phone": {
+            "description": "Contact Phone",
+            "properties": {
+              "areaCode": {
+                "description": "The area code of the phone number.",
+                "type": "string"
+              },
+              "createdAt": {
+                "readonly": true,
+                "type": "string"
+              },
+              "extensionNumber": {
+                "description": "The extension number of the phone number.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The id of the phone number.",
+                "type": "integer"
+              },
+              "ituCountryCode": {
+                "description": "The country code of the phone number.",
+                "type": "string"
+              },
+              "localPhoneNumber": {
+                "description": "The local phone number.",
+                "type": "string"
+              },
+              "primaryDayTime": {
+                "description": "Indicates if this is the primary day time phone number.",
+                "type": "boolean"
+              },
+              "primaryEvening": {
+                "description": "Indicates if this is the primary evening phone number.",
+                "type": "boolean"
+              },
+              "status": {
+                "description": "The status of the phone number.",
+                "enum": [
+                  "ADDED",
+                  "CONFIRMED"
+                ],
+                "type": "string"
+              },
+              "type": {
+                "description": "The type of the phone number.",
+                "enum": [
+                  "HOME",
+                  "WORK",
+                  "BUSINESS",
+                  "MOBILE",
+                  "FAX",
+                  "PAGER",
+                  "RECEIPT",
+                  "OTHER"
+                ],
+                "type": "string"
+              },
+              "updatedAt": {
+                "readonly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "processor": {
+            "$ref": "#/components/schemas/V1BusinessProcessor",
+            "description": "The processor for this merchant.  If this field is left blank it is assumed that the processor is the acquirer itself or CreditCall that happens to be our primary gateway."
+          },
+          "processorAdapterId": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "processorData": {
+            "$ref": "#/components/schemas/V1BusinessDictionary",
+            "description": "The processor data for the store."
+          },
+          "status": {
+            "description": "The status of the store.",
+            "enum": [
+              "ACTIVE",
+              "DISABLED",
+              "REMOVED"
+            ],
+            "type": "string"
+          },
+          "subscribedBundles": {
+            "description": "The list of bundles this store has subscribed to.",
+            "items": {
+              "$ref": "#/components/schemas/V1BusinessBundledFeatures"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "timezone": {
+            "description": "The timezone of the store.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "The updatedAt of the store.  This updatedAt is set internally during store updates.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ventureId": {
+            "deprecated": true,
+            "description": "The GoDaddy venture Id representing a business initiative of the merchant.",
+            "type": "string"
+          }
+        },
+        "title": "Store",
+        "type": "object"
+      },
+      "V1Businesscurrency-code": {
+        "$id": "https://godaddy.com/schemas/common/currency-code.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "A three-character ISO-4217 currency code.",
+        "title": "Currency Code",
+        "type": "string"
+      },
+      "V1Businessuuid": {
+        "$id": "https://godaddy.com/schemas/common/uuid.v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "A universally unique identifier (UUID) in [RFC-4122 format](https://tools.ietf.org/html/rfc4122).",
+        "type": "string"
+      },
       "V1Dictionary": {
         "$id": "https://godaddy.com/schemas/commerce/store/dictionary.v1",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1471,6 +2487,92 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/v1/commerce/businesses/{businessId}": {
+      "get": {
+        "description": "This endpoint can be used to retrieve the information of a specific business using the Business ID.",
+        "operationId": "getBusinessByIdV1",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BusinessBusiness"
+                }
+              }
+            },
+            "description": "Business Found",
+            "headers": {
+              "Poynt-Request-Id": {
+                "description": "Poynt Request Id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Oauth2": [
+              "commerce.business:read"
+            ]
+          }
+        ],
+        "summary": "Get Business by ID",
+        "tags": [
+          "General Endpoints"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "businessId",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/V1Businessuuid"
+          }
+        },
+        {
+          "description": "Request ID",
+          "in": "header",
+          "name": "Poynt-Request-Id",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "List of fields to include in the response",
+          "example": "address,attributes",
+          "explode": false,
+          "in": "query",
+          "name": "includeField",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "style": "form"
+        },
+        {
+          "description": "Store Device ID",
+          "in": "query",
+          "name": "storeDeviceId",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Ignore deactivated devices during filter",
+          "in": "query",
+          "name": "ignoreDeactivatedDevices",
+          "required": false,
+          "schema": {
+            "default": true,
+            "type": "boolean"
+          }
+        }
+      ]
+    },
     "/v1/commerce/stores/{storeId}": {
       "get": {
         "description": "Retrieve the information of the Store by the Business and Store IDs.",

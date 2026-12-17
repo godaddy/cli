@@ -34,6 +34,28 @@ const V1_STORE_OPERATION_ID: &str = "getStoreByIdV1";
 /// `Dictionary` and others with different shapes.
 const V1_SCHEMA_PREFIX: &str = "V1";
 
+/// The one Businesses operation the client keeps: reading a business by id,
+/// which carries the business `type` (`TEST_MERCHANT` for a sandbox store).
+/// v2 declares it too, but its route is not served everywhere yet, while v1 is.
+const V1_BUSINESS_PATH: &str = "/businesses/{businessId}";
+
+/// The generated builder for the v1 business read reads `get_business_by_id_v1`.
+const V1_BUSINESS_OPERATION_ID: &str = "getBusinessByIdV1";
+
+/// Name prefix for the v1 business schemas. It still starts with
+/// [`V1_SCHEMA_PREFIX`], so they are relaxed with the other v1 schemas, and it
+/// keeps them apart from the v1 store schemas of the same name (`Address`).
+const V1_BUSINESS_SCHEMA_PREFIX: &str = "V1Business";
+
+/// One v1 read merged into the v2 document.
+struct V1Read {
+    /// The path in the v1 spec, without the `/v1/commerce` prefix.
+    path: &'static str,
+    operation_id: &'static str,
+    /// Renames each v1 schema, so it cannot clash with a v2 schema.
+    rename: fn(&str, &str) -> String,
+}
+
 pub(crate) fn commerce_client_oas3_path() -> PathBuf {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     manifest_dir.join("../../commerce-client/openapi/commerce.oas3.json")
@@ -44,6 +66,7 @@ pub(crate) fn commerce_client_oas3_path() -> PathBuf {
 /// iteration without re-deriving the transform).
 pub(crate) fn refresh(
     stores_spec_path: &Path,
+    businesses_spec_path: &Path,
     common_types: Option<&Path>,
     out_path: &Path,
 ) -> Result<()> {
@@ -60,6 +83,8 @@ pub(crate) fn refresh(
         .with_context(|| format!("failed to dereference {}", stores_spec_path.display()))?;
     merge_v1_get_store(&mut stores, stores_spec_path, common_types)
         .context("failed to merge the v1 getStoreById operation")?;
+    merge_v1_get_business(&mut stores, businesses_spec_path, common_types)
+        .context("failed to merge the v1 getBusinessById operation")?;
     ensure_refs_resolved(&stores)?;
 
     let json = serde_json::to_string_pretty(&stores).context("failed to serialize spec")?;
@@ -97,25 +122,66 @@ fn merge_v1_get_store(
     chosen_spec: &Path,
     common_types: Option<&Path>,
 ) -> Result<()> {
+    merge_v1_read(
+        doc,
+        chosen_spec,
+        common_types,
+        &V1Read {
+            path: V1_STORE_PATH,
+            operation_id: V1_STORE_OPERATION_ID,
+            rename: rename_v1,
+        },
+    )
+}
+
+/// Adds the v1 `getBusinessById` operation from the Businesses spec to `doc`,
+/// served from the same host, with its schemas renamed with a
+/// [`V1_BUSINESS_SCHEMA_PREFIX`] prefix. On any failure `doc` is left unchanged.
+fn merge_v1_get_business(
+    doc: &mut Value,
+    chosen_spec: &Path,
+    common_types: Option<&Path>,
+) -> Result<()> {
+    merge_v1_read(
+        doc,
+        chosen_spec,
+        common_types,
+        &V1Read {
+            path: V1_BUSINESS_PATH,
+            operation_id: V1_BUSINESS_OPERATION_ID,
+            rename: rename_v1_business,
+        },
+    )
+}
+
+/// Adds the v1 GET at `read.path`, from the v1 spec beside `chosen_spec`, to
+/// `doc`. Only that read is kept, and its schemas are renamed with
+/// `read.rename`. On any failure `doc` is left unchanged.
+fn merge_v1_read(
+    doc: &mut Value,
+    chosen_spec: &Path,
+    common_types: Option<&Path>,
+    read: &V1Read,
+) -> Result<()> {
     let v1_path = v1_spec_path(chosen_spec)?;
     anyhow::ensure!(
         v1_path.exists(),
-        "the v1 stores spec {} does not exist",
+        "the v1 spec {} does not exist",
         v1_path.display()
     );
     let mut v1 = load_and_lift_v1(&v1_path, common_types)
-        .with_context(|| format!("failed to read the v1 stores spec {}", v1_path.display()))?;
+        .with_context(|| format!("failed to read the v1 spec {}", v1_path.display()))?;
 
     let mut path_item = v1
         .get_mut("paths")
         .and_then(Value::as_object_mut)
-        .and_then(|paths| paths.remove(V1_STORE_PATH))
-        .with_context(|| format!("the v1 stores spec has no {V1_STORE_PATH}"))?;
+        .and_then(|paths| paths.remove(read.path))
+        .with_context(|| format!("the v1 spec has no {}", read.path))?;
     let mut operation = path_item
         .as_object_mut()
         .and_then(|item| item.remove("get"))
-        .with_context(|| format!("the v1 stores spec has no GET {V1_STORE_PATH}"))?;
-    operation["operationId"] = Value::String(V1_STORE_OPERATION_ID.to_owned());
+        .with_context(|| format!("the v1 spec has no GET {}", read.path))?;
+    operation["operationId"] = Value::String(read.operation_id.to_owned());
     spec_normalize::keep_only_json_content(&mut operation);
 
     // The path item's own parameters (store id, request id, field selection)
@@ -135,21 +201,21 @@ fn merge_v1_get_store(
         .cloned()
         .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
     let mut v1_only = serde_json::json!({
-        "paths": { V1_STORE_PATH: kept },
+        "paths": { read.path: kept },
         "components": { "schemas": schemas },
     });
     spec_normalize::prune_unreferenced_schemas(&mut v1_only);
-    let mut kept = v1_only["paths"][V1_STORE_PATH].take();
+    let mut kept = v1_only["paths"][read.path].take();
     let mut schemas = v1_only["components"]["schemas"].take();
-    spec_normalize::rewrite_refs(&mut kept, rename_v1);
-    spec_normalize::rewrite_refs(&mut schemas, rename_v1);
+    spec_normalize::rewrite_refs(&mut kept, read.rename);
+    spec_normalize::rewrite_refs(&mut schemas, read.rename);
     // Only schemas are merged, so a reference into any other component section
     // (a shared response, parameter or header) would dangle. v1's reads inline
     // theirs today; if that changes, say so instead of writing a broken document.
     ensure_only_schema_refs(&kept)?;
     ensure_only_schema_refs(&schemas)?;
 
-    let v1_path_key = format!("{V1_BASE_PATH}{V1_STORE_PATH}");
+    let v1_path_key = format!("{V1_BASE_PATH}{}", read.path);
     let mut merged = doc.clone();
     let paths = merged
         .pointer_mut("/paths")
@@ -166,7 +232,7 @@ fn merge_v1_get_store(
         .and_then(Value::as_object_mut)
         .context("the stores document has no components.schemas")?;
     for (name, body) in schemas.as_object().into_iter().flatten() {
-        let renamed = format!("{V1_SCHEMA_PREFIX}{name}");
+        let renamed = (read.rename)("schemas", name);
         anyhow::ensure!(
             !target.contains_key(&renamed),
             "components.schemas.{renamed} is already in the document"
@@ -184,7 +250,7 @@ fn merge_v1_get_store(
     let missing = unresolved_local_schema_refs(&merged);
     anyhow::ensure!(
         missing.is_empty(),
-        "the merged stores document references schemas it does not define: {missing:?}"
+        "the merged document references schemas it does not define: {missing:?}"
     );
     *doc = merged;
     Ok(())
@@ -284,6 +350,10 @@ fn relax_v1_schemas(doc: &mut Value) {
 
 fn rename_v1(_section: &str, name: &str) -> String {
     format!("{V1_SCHEMA_PREFIX}{name}")
+}
+
+fn rename_v1_business(_section: &str, name: &str) -> String {
+    format!("{V1_BUSINESS_SCHEMA_PREFIX}{name}")
 }
 
 /// The v1 spec lists `businessId` as required on a store but never declares the
