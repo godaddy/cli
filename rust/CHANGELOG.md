@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.1](https://github.com/godaddy/cli/compare/v0.4.0...v0.4.1) (2026-12-17)
+
+
+### Features
+
+* **commerce:** add commerce store create --sandbox ([#494](https://github.com/godaddy/cli/issues/494)) ([cb87110](https://github.com/godaddy/cli/commit/cb871108da09f4925250da76e8dad90fb8f06153))
+
+
+### Bug Fixes
+
+* **shopping:** show catalog highlights in search results ([#523](https://github.com/godaddy/cli/issues/523)) ([4b593ce](https://github.com/godaddy/cli/commit/4b593ce8ee3b4c5c06c4a870dfcda1200df12549))
+
+
+### Documentation
+
+* **hosting:** write the WordPress and GraphQL guide steps as one sentence each ([#517](https://github.com/godaddy/cli/issues/517)) ([a198877](https://github.com/godaddy/cli/commit/a198877659a1e51b0fb7544543bbdd9786c23972))
+
 ## [0.4.0](https://github.com/godaddy/cli/compare/v0.3.8...v0.4.0) (2026-12-16)
 
 
