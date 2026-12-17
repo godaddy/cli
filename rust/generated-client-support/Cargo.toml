@@ -2,7 +2,8 @@
 name = "generated-client-support"
 version = "0.4.0"
 edition = "2024"
-license = "Proprietary"
+license = "Apache-2.0"
+publish = false
 description = "Shared hand-written support code for progenitor-generated API clients (domains-client, shopping-client, email-client, ...): transport observation and authenticated-client construction."
 
 [dependencies]
