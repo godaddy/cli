@@ -38,7 +38,7 @@ function close_item() {
   item_line = 0
   example_follows = 0
 }
-BEGIN { in_code = 0; item_line = 0; pending = 0 }
+BEGIN { in_code = 0; item_line = 0; pending = 0; pending_nested = 0 }
 {
   line = $0
   if (NR == 1 && line == "---") { in_front = 1; next }
@@ -53,35 +53,43 @@ BEGIN { in_code = 0; item_line = 0; pending = 0 }
   if (in_code || line ~ /^[[:space:]]*$/ || line ~ /^[[:space:]]*AI assistants:/) next
 
   if (line ~ /^[[:space:]]*[0-9]+[.)][[:space:]]+/) {
+    # A numbered line under a step is an example of that step, not a step of its own.
+    if (item_line && indent > item_indent) { example_follows = 1; next }
     close_item()
     num = line
     sub(/^[[:space:]]*/, "", num)
     n = num + 0
     text = line
     sub(/^[[:space:]]*[0-9]+[.)][[:space:]]+/, "", text)
-    if (n == 1) pending = 0
-    else if (pending) report(pending, "text between steps, put explanations in the lead-in or after the last step")
+    # A list may repeat "1." for every step, so a "1." only starts a new list when the text before
+    # it was not indented under the previous step.
+    if (pending && (n != 1 || pending_nested)) report(pending, "text between steps, put explanations in the lead-in or after the last step")
     pending = 0
+    pending_nested = 0
     item_line = NR
     item_indent = indent
     item_text = text
     plain = text
     gsub(/`[^`]*`/, "X", plain)
     if (plain ~ /[.!?][[:space:]]+[^[:space:]]/) report(NR, "step has more than one sentence, write one sentence per step")
-    if (plain ~ /^[Oo]ptional(ly)?[ ,:]/ || plain ~ /\([Oo]ptional\)/) {
+    if (plain ~ /^[Oo]ptional(ly)?[ ,:]/ || plain ~ /\(_?[Oo]ptional_?\)/) {
       if (plain !~ /^\(_Optional_\)/) report(NR, "write an optional step with (_Optional_) at the start")
     }
     next
   }
-  if (line ~ /^#+[[:space:]]/) { close_item(); pending = 0; next }
+  if (line ~ /^#+[[:space:]]/) { close_item(); pending = 0; pending_nested = 0; next }
   if (line ~ /^[[:space:]]*([-*+])[[:space:]]/ || line ~ /^[[:space:]]*\|/) {
     if (item_line && indent > item_indent) example_follows = 1
     else close_item()
     next
   }
   # Prose. Text under a step or after the list is held until another step shows it was between steps.
-  if (item_line && indent > item_indent) { if (!pending) pending = NR; next }
+  if (item_line && indent > item_indent) {
+    if (!pending) { pending = NR; pending_nested = 1 }
+    next
+  }
   close_item()
+  pending_nested = 0
   if (!pending && n >= 1) pending = NR
 }
 END { close_item(); exit found ? 1 : 0 }

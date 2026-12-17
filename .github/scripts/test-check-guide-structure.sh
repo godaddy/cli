@@ -30,9 +30,9 @@ fi
 out="$(./.github/scripts/check-guide-structure.sh "$dir/flagged-steps.md" || true)"
 for expected in \
   "step has more than one sentence:1" \
-  "end the step with a colon:2" \
-  "(_Optional_) at the start:2" \
-  "text between steps:2"; do
+  "end the step with a colon:3" \
+  "(_Optional_) at the start:3" \
+  "text between steps:3"; do
   text="${expected%:*}"
   want="${expected##*:}"
   count="$(grep -c -F "$text" <<<"$out" || true)"

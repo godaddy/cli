@@ -23,7 +23,12 @@ Run the steps in order.
    - A name.
    - An ID.
 
-4. Check that the thing exists.
+4. Review the numbered output, which shows:
+
+   1. A name.
+   2. An ID.
+
+5. Check that the thing exists.
 
 AI assistants: this note is skipped, so it is allowed between steps.
 
@@ -49,3 +54,14 @@ Run the steps in order.
 2. Check the result in version 1.2 of the output.
 
 This paragraph comes after the last step, so it is a detail and not text between steps.
+
+## Repeat the marker
+
+Run the steps in order.
+
+1. Run the first command.
+1. Run the second command.
+
+Text after the list.
+
+1. Run the next command.

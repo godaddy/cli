@@ -28,6 +28,10 @@ The command follows the step.
 
    - A name.
 
+4. Review the output, which shows
+   1. A name.
+   2. An ID.
+
 ## Mark the optional step
 
 Run the steps in order.
@@ -35,6 +39,7 @@ Run the steps in order.
 1. Optionally, add a label.
 2. Run the command (optional).
 3. (_Optional_) Add a label.
+4. Add a label (_Optional_).
 
 ## Put text between steps
 
@@ -53,3 +58,13 @@ Run the steps in order.
 Text at the left margin after the list.
 
 3. Run the third command.
+
+## Put text between repeated markers
+
+Run the steps in order.
+
+1. Run the first command.
+
+   This paragraph explains the first command.
+
+1. Run the second command.

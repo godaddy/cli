@@ -6,4 +6,4 @@ nonword: true
 tokens:
   - '<[a-z]+[A-Z][^<>\n]*>'
   # All caps, unless it is part of a longer name such as GDDY_PAT_<ENV> or <ENV>_API_URL.
-  - '(^|[^_A-Za-z0-9])<[A-Z][A-Z0-9_]*>([^_A-Za-z0-9]|$)'
+  - '(^|[^_A-Za-z0-9-])<[A-Z][A-Z0-9_-]*>([^_A-Za-z0-9-]|$)'
