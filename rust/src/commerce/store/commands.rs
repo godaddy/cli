@@ -189,7 +189,7 @@ fn get_command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<GetArgs, _, _, _>(
         CommandSpec::from_args::<GetArgs>("get", "Show a store's details")
             .with_long(
-                "Shows a store's name, status and contact details, and whether it is a sandbox \
+                "Shows a store's name, status and contact details, and whether it's a sandbox \
                 test store. With no store \
                 id it shows the store you chose with `gddy commerce store use`.\n\
                  \n\
