@@ -30,7 +30,6 @@ output_schema!(CreateResult {
     "name": "string";
     "sandbox": "bool";
     "status": "string", optional;
-    "applicationId": "string", optional;
     "environment": "string";
     "action": "string";
 });
@@ -146,6 +145,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
             }
 
             if ctx.dry_run() {
+                // The real run needs a sign-in that may create stores.
+                onboarding::make_client(&ctx).await?;
                 context::check_can_save()?;
                 let mut data = result(None, &args.name, None, &env);
                 data["action"] = json!("would create");
@@ -153,17 +154,15 @@ pub(super) fn command() -> RuntimeCommandSpec {
             }
 
             let onboarding_client = onboarding::make_client(&ctx).await?;
-            let created =
+            let store_id =
                 onboarding::create_sandbox_store(&onboarding_client, &args.name, &args.country)
                     .await?;
             let store_client = make_client(&ctx, &[COMMERCE_STORE_READ]).await?;
-            let store = fetch_store(&store_client, &created.store_id, &env)
-                .await
-                .ok();
+            let store = fetch_store(&store_client, &store_id, &env).await.ok();
             context::save_store(
                 &env,
                 StoreEntry {
-                    store_id: created.store_id.clone(),
+                    store_id: store_id.clone(),
                     business_id: store.as_ref().and_then(|s| s.business_id.clone()),
                     display_name: Some(
                         store
@@ -174,16 +173,15 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 },
             )?;
             let mut data = result(
-                Some(&created.store_id),
+                Some(&store_id),
                 &args.name,
                 store
                     .as_ref()
                     .and_then(|s| s.status.map(|status| status.to_string())),
                 &env,
             );
-            data["applicationId"] = json!(created.application_id);
             data["action"] = json!("created");
-            Ok(CommandResult::new(data).with_next_actions(create_next_actions(&created.store_id)))
+            Ok(CommandResult::new(data).with_next_actions(create_next_actions(&store_id)))
         },
     )
 }

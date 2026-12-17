@@ -166,7 +166,7 @@ pub(crate) async fn is_sandbox_store(
             let status = response.status().as_u16();
             let error = GddyError::from_status(
                 status,
-                format!("the store's business {business_id} could not be read"),
+                format!("couldn't check whether the store is a sandbox store (HTTP {status})"),
                 SYSTEM,
             );
             Err(if status == 403 {
@@ -180,7 +180,7 @@ pub(crate) async fn is_sandbox_store(
             .with_system(SYSTEM)
             .into_cli_error()),
         Err(error) => Err(
-            GddyError::unexpected(format!("the business request failed: {error}"))
+            GddyError::unexpected(format!("the sandbox check failed: {error}"))
                 .with_system(SYSTEM)
                 .into_cli_error(),
         ),

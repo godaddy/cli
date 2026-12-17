@@ -24,13 +24,6 @@ const SYSTEM: &str = "commerce";
 /// Path under the payments signup host that the Onboarding API is served from.
 const API_PREFIX: &str = "/api/v1/commerce";
 
-/// What Onboarding reports about a sandbox store it created.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct CreatedStore {
-    pub(crate) store_id: String,
-    pub(crate) application_id: Option<String>,
-}
-
 /// An Onboarding client for the active environment, authenticated with a token
 /// that carries the onboarding write scope.
 pub(crate) async fn make_client(ctx: &CommandContext) -> Result<Client> {
@@ -47,7 +40,7 @@ pub(crate) async fn make_client(ctx: &CommandContext) -> Result<Client> {
     )
     .map_err(|error| {
         GddyError::config(format!(
-            "failed to construct the Onboarding client: {error}"
+            "failed to set up the request to create a store: {error}"
         ))
         .with_system(SYSTEM)
         .into_cli_error()
@@ -86,7 +79,7 @@ pub(crate) async fn create_sandbox_store(
     client: &Client,
     name: &str,
     country_code: &str,
-) -> Result<CreatedStore> {
+) -> Result<String> {
     let response = client
         .create_application()
         .mock(true)
@@ -110,19 +103,16 @@ pub(crate) async fn create_sandbox_store(
 
 /// The store Onboarding created, or an error naming the application when it
 /// answered without one.
-fn created_store(application: Application) -> Result<CreatedStore> {
+fn created_store(application: Application) -> Result<String> {
     let store_id = application
         .metadata
         .as_ref()
         .and_then(|metadata| metadata.store_id.clone())
         .filter(|id| !id.trim().is_empty());
     match store_id {
-        Some(store_id) => Ok(CreatedStore {
-            store_id,
-            application_id: application.id,
-        }),
+        Some(store_id) => Ok(store_id),
         None => Err(GddyError::unexpected(format!(
-            "Onboarding answered without a store id (application {})",
+            "the store was not created: the answer had no store id (request {})",
             application.id.as_deref().unwrap_or("unknown"),
         ))
         .with_system(SYSTEM)
@@ -135,7 +125,7 @@ fn created_store(application: Application) -> Result<CreatedStore> {
 fn http_error(status: u16) -> CliCoreError {
     if (200..300).contains(&status) {
         return GddyError::unexpected(format!(
-            "Onboarding answered HTTP {status} in a form this CLI could not read; the store may \
+            "the answer to the create request (HTTP {status}) could not be read; the store may \
              have been created"
         ))
         .with_system(SYSTEM)
@@ -143,7 +133,7 @@ fn http_error(status: u16) -> CliCoreError {
     }
     let error = GddyError::from_status(
         status,
-        format!("Onboarding refused to create the store (HTTP {status})"),
+        format!("the store could not be created (HTTP {status})"),
         SYSTEM,
     );
     match status {
@@ -198,13 +188,7 @@ mod tests {
             .expect("create succeeds");
 
         mock.assert_async().await;
-        assert_eq!(
-            store,
-            CreatedStore {
-                store_id: "store-1".to_owned(),
-                application_id: Some("urn:app:abc".to_owned()),
-            }
-        );
+        assert_eq!(store, "store-1");
     }
 
     /// The service answers a completed create with 200, not the documented 201.
@@ -225,7 +209,7 @@ mod tests {
         let store = create_sandbox_store(&client_for(&server), "Test store", "US")
             .await
             .expect("200 is a success");
-        assert_eq!(store.store_id, "store-1");
+        assert_eq!(store, "store-1");
     }
 
     #[tokio::test]
