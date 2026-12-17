@@ -188,6 +188,7 @@ fn render_catalog_search(response: &Value) -> String {
 fn render_catalog_search_product(product: &Value) -> String {
     let mut output = String::new();
     render_catalog_product_summary(&mut output, product);
+    render_highlights(&mut output, product);
     output.push_str("\nPurchase Options:\n");
     let variants = product
         .get("variants")
@@ -210,6 +211,7 @@ fn render_catalog_search_product(product: &Value) -> String {
             optional_text(variant, "price", "Unavailable"),
             optional_text(variant, "list_price", "Unavailable"),
         ));
+        render_highlights_with_indent(&mut output, variant, "  ");
     }
     output
 }
