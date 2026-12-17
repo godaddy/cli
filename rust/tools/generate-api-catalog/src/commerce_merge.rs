@@ -216,7 +216,7 @@ fn unresolved_local_schema_refs(doc: &Value) -> Vec<String> {
 /// Walks schemas, not data: the keys of a `properties` map are property names
 /// (one may be called `default`), and an `enum`, `const` or example holds values,
 /// so none of those are touched.
-fn strip_property_defaults(doc: &mut Value) {
+pub(crate) fn strip_property_defaults(doc: &mut Value) {
     fn strip(schema: &mut Value) {
         match schema {
             Value::Object(map) => {

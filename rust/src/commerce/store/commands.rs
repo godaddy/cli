@@ -27,6 +27,7 @@ output_schema!(StoreResult {
     "businessId": "string", optional;
     "displayName": "string", optional;
     "status": "string", optional;
+    "sandbox": "bool";
     "emailAddress": "string", optional;
     "currency": "string", optional;
     "createdAt": "string", optional;
@@ -60,12 +61,14 @@ output_schema!(ClearResult {
 pub(crate) fn group() -> RuntimeGroupSpec {
     RuntimeGroupSpec::new(GroupSpec::new(
         "store",
-        "Choose and inspect the store the commerce commands work on",
+        "Create, choose and inspect the store the commerce commands work on",
     ))
+    .with_command(super::create::command())
     .with_command(get_command())
     .with_command(use_command())
     .with_command(current_command())
     .with_command(clear_command())
+    .with_command(super::archive::command())
 }
 
 #[derive(Debug, Clone, clap::Args)]
@@ -92,6 +95,7 @@ fn store_columns() -> Vec<TableColumn> {
         TableColumn::new("storeId", "Store ID"),
         TableColumn::new("displayName", "Name"),
         TableColumn::new("status", "Status"),
+        TableColumn::new("sandbox", "Sandbox"),
         TableColumn::new("businessId", "Business ID"),
         TableColumn::new("emailAddress", "Email"),
         TableColumn::new("currency", "Currency"),
@@ -108,6 +112,7 @@ fn store_summary(store_id: &str, store: &V1Store) -> Value {
         "businessId": store.business_id,
         "displayName": store.display_name,
         "status": store.status.map(|status| status.to_string()),
+        "sandbox": store.mock_processor == Some(true),
         "emailAddress": store.email_address,
         "currency": store.currency.as_deref(),
         "createdAt": store.created_at,
@@ -186,7 +191,7 @@ fn get_command() -> RuntimeCommandSpec {
             .with_system(SYSTEM)
             .with_tier(Tier::Read)
             .with_default_fields(
-                "storeId,displayName,status,businessId,emailAddress,currency,createdAt,updatedAt",
+                "storeId,displayName,status,sandbox,businessId,emailAddress,currency,createdAt,updatedAt",
             )
             .with_output_schema::<StoreResult>()
             .with_view(store_columns())

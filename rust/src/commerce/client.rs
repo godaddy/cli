@@ -2,7 +2,10 @@
 //! coded CLI errors.
 
 use cli_engine::{CliCoreError, CommandContext, Result};
-use commerce_client::{Client, Error, client_with_builder, types::V1Store};
+use commerce_client::{
+    Client, Error, client_with_builder,
+    types::{Patch, PatchOp, PatchRequest, PatchValue, V1Store},
+};
 use uuid::Uuid;
 
 use crate::{
@@ -130,6 +133,47 @@ fn forbidden_fix(env: &str) -> String {
         permissions this command needs. A token saved with `gddy pat add` is \
         removed with: gddy pat remove --env {env}"
     )
+}
+
+/// Archives `store_id` by setting its status to `DISABLED`. Nothing is deleted:
+/// the store and its business stay, and the store no longer counts as active.
+pub(crate) async fn archive_store(client: &Client, store_id: &str, env: &str) -> Result<()> {
+    let patch = Patch {
+        op: PatchOp::Replace,
+        path: Some("/status".to_owned()),
+        value: Some(PatchValue::String("DISABLED".to_owned())),
+        from: None,
+    };
+    match client
+        .update_store()
+        .store_id(store_id.to_owned())
+        .body(PatchRequest(vec![patch]))
+        .send()
+        .await
+    {
+        Ok(_) => Ok(()),
+        // The store was read just before, so a 404 here is the unrouted v2 path.
+        Err(Error::UnexpectedResponse(response)) if response.status().as_u16() == 404 => {
+            Err(GddyError::from_status(
+                404,
+                format!("archiving stores isn't available in the {env} environment yet"),
+                SYSTEM,
+            )
+            .with_fix("The store was not changed. Try again later.")
+            .into_cli_error())
+        }
+        Err(Error::UnexpectedResponse(response)) => {
+            Err(http_error(response.status().as_u16(), store_id, env))
+        }
+        Err(Error::CommunicationError(error)) => Err(GddyError::network(error.to_string())
+            .with_system(SYSTEM)
+            .into_cli_error()),
+        Err(error) => Err(
+            GddyError::unexpected(format!("the archive request failed: {error}"))
+                .with_system(SYSTEM)
+                .into_cli_error(),
+        ),
+    }
 }
 
 /// Maps a failed store read to a coded error. A 404 and a 403 name the store and

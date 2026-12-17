@@ -1,100 +1,156 @@
-//! Client for the Commerce Onboarding API (`onboarding-applications`), the
-//! service that provisions a business and its default store.
+//! Creating a sandbox store through the Commerce Onboarding API
+//! (`onboarding-applications`), the service that provisions a business and its
+//! default store.
 //!
-//! Only the sandbox path is wrapped: `mock=true` makes Onboarding create a
-//! `TEST_MERCHANT` business on the GoDaddy Payments mock processor, and
-//! `products: []` requests no live payments product. The applicant's GoDaddy
-//! customer ID and email are not sent: Onboarding takes them from the caller's
-//! token, so the new store belongs to whoever is signed in.
+//! Only the sandbox path is used: `mock=true` makes Onboarding create a
+//! `TEST_MERCHANT` business on the GoDaddy Payments mock processor, and no
+//! products are requested. The applicant's GoDaddy customer id and email are not
+//! sent: Onboarding takes them from the caller's token, so the new store belongs
+//! to whoever is signed in.
 
-use reqwest::Client;
-use serde_json::{Value, json};
+use cli_engine::{CliCoreError, CommandContext, Result};
+use onboarding_client::{
+    Client, Error, client_with_builder,
+    types::{
+        Address, Application, ApplicationIntent, Company, CountryCode, Individual, IndividualType,
+    },
+};
+use uuid::Uuid;
 
-use crate::http::make_http_client;
+use crate::{environments, error::GddyError, http, scopes::COMMERCE_ONBOARDING_APPLICATION_WRITE};
 
-const APPLICATIONS_PATH: &str = "/api/v1/commerce/onboarding-applications";
+const SYSTEM: &str = "commerce";
 
-#[derive(Debug, thiserror::Error)]
-pub enum ClientError {
-    #[error("HTTP error {status}: {body}")]
-    Http { status: u16, body: String },
-    #[error("network error: {0}")]
-    Network(#[from] reqwest::Error),
+/// Path under the payments signup host that the Onboarding API is served from.
+const API_PREFIX: &str = "/api/v1/commerce";
+
+/// What Onboarding reports about a sandbox store it created.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CreatedStore {
+    pub(crate) store_id: String,
+    pub(crate) application_id: Option<String>,
 }
 
-impl From<ClientError> for crate::error::GddyError {
-    fn from(value: ClientError) -> Self {
-        match value {
-            ClientError::Http { status, body } => Self::from_http(status, body, "commerce"),
-            ClientError::Network(e) => {
-                Self::network(format!("network error: {e}")).with_system("commerce")
-            }
-        }
+/// An Onboarding client for the active environment, authenticated with a token
+/// that carries the onboarding write scope.
+pub(crate) async fn make_client(ctx: &CommandContext) -> Result<Client> {
+    http::ensure_generated_client_transport_observer_registered();
+    let required = vec![COMMERCE_ONBOARDING_APPLICATION_WRITE.to_owned()];
+    let token = ctx.credential_with_scopes(&required).await?.token;
+    let host = environments::resolve(&ctx.middleware.env)?.payments_signup_url;
+    let base_url = format!("{}{API_PREFIX}", host.trim_end_matches('/'));
+    client_with_builder(
+        http::api_client_builder(),
+        &base_url,
+        &format!("Bearer {token}"),
+        &Uuid::new_v4().to_string(),
+    )
+    .map_err(|error| {
+        GddyError::config(format!(
+            "failed to construct the Onboarding client: {error}"
+        ))
+        .with_system(SYSTEM)
+        .into_cli_error()
+    })
+}
+
+/// The `CREATE_BUSINESS` application for a sandbox store named `name` in the
+/// market `country_code`.
+fn sandbox_application(name: &str, country_code: &str) -> Application {
+    Application {
+        intent: Some(ApplicationIntent::CreateBusiness),
+        individuals: vec![Individual {
+            type_: Some(IndividualType::Applicant),
+            ..Individual::default()
+        }],
+        company: Some(Company {
+            dba: Some(name.to_owned()),
+            address: Some(Address {
+                country_code: Some(CountryCode(country_code.to_owned())),
+                ..Address::default()
+            }),
+            ..Company::default()
+        }),
+        ..Application::default()
     }
 }
 
-pub struct OnboardingClient {
-    client: Client,
-    base_url: String,
-    token: String,
+/// Creates a sandbox (`mock=true`) business with one store for the caller and
+/// returns the new store's id.
+///
+/// # Errors
+///
+/// An auth error with a sign-in fix on 401/403, a network error if Onboarding
+/// cannot be reached, and an unexpected error if it answers without a store id.
+pub(crate) async fn create_sandbox_store(
+    client: &Client,
+    name: &str,
+    country_code: &str,
+) -> Result<CreatedStore> {
+    let response = client
+        .create_application()
+        .mock(true)
+        .onboard(true)
+        .body(sandbox_application(name, country_code))
+        .send()
+        .await;
+    match response {
+        Ok(application) => created_store(application.into_inner()),
+        Err(Error::UnexpectedResponse(response)) => Err(http_error(response.status().as_u16())),
+        Err(Error::CommunicationError(error)) => Err(GddyError::network(error.to_string())
+            .with_system(SYSTEM)
+            .into_cli_error()),
+        Err(error) => Err(GddyError::unexpected(format!(
+            "the store could not be created: {error}"
+        ))
+        .with_system(SYSTEM)
+        .into_cli_error()),
+    }
 }
 
-impl OnboardingClient {
-    pub fn new(base_url: impl Into<String>, token: impl Into<String>) -> Self {
-        Self {
-            client: make_http_client(),
-            base_url: base_url.into(),
-            token: token.into(),
-        }
+/// The store Onboarding created, or an error naming the application when it
+/// answered without one.
+fn created_store(application: Application) -> Result<CreatedStore> {
+    let store_id = application
+        .metadata
+        .as_ref()
+        .and_then(|metadata| metadata.store_id.clone())
+        .filter(|id| !id.trim().is_empty());
+    match store_id {
+        Some(store_id) => Ok(CreatedStore {
+            store_id,
+            application_id: application.id,
+        }),
+        None => Err(GddyError::unexpected(format!(
+            "Onboarding answered without a store id (application {})",
+            application.id.as_deref().unwrap_or("unknown"),
+        ))
+        .with_system(SYSTEM)
+        .into_cli_error()),
     }
+}
 
-    /// Creates a sandbox (`mock=true`) business with one store for the caller,
-    /// and returns the onboarding application Onboarding responds with.
-    pub async fn create_test_business(
-        &self,
-        name: &str,
-        country_code: &str,
-    ) -> Result<Value, ClientError> {
-        let body = json!({
-            "intent": "CREATE_BUSINESS",
-            "individuals": [{ "type": "APPLICANT" }],
-            "company": { "dba": name, "address": { "countryCode": country_code } },
-            "products": [],
-        });
-        let request = self
-            .client
-            .post(format!("{}{APPLICATIONS_PATH}", self.base_url))
-            .query(&[("mock", "true"), ("onboard", "true")])
-            .bearer_auth(&self.token)
-            .json(&body)
-            .build()?;
-        cli_engine::transport::debug_log_reqwest_request(&request);
-        let resp = self.client.execute(request).await?;
-
-        let status = resp.status();
-        let headers = resp.headers().clone();
-        let bytes = resp.bytes().await?;
-        cli_engine::transport::debug_log_reqwest_response(
-            status,
-            &headers,
-            b"<redacted: onboarding application, carries the applicant's contact details>",
-        );
-
-        let status = status.as_u16();
-        if !(200..300).contains(&status) {
-            return Err(ClientError::Http {
-                status,
-                body: String::from_utf8_lossy(&bytes).into_owned(),
-            });
-        }
-        serde_json::from_slice(&bytes).map_err(|e| ClientError::Http {
-            status,
-            body: format!(
-                "invalid JSON response: {e} (body: {})",
-                String::from_utf8_lossy(&bytes)
-            ),
-        })
+/// Maps a failed create to a coded error. The response body is never put in the
+/// error: an onboarding application carries the applicant's contact details.
+fn http_error(status: u16) -> CliCoreError {
+    if (200..300).contains(&status) {
+        return GddyError::unexpected(format!(
+            "Onboarding answered HTTP {status} in a form this CLI could not read; the store may \
+             have been created"
+        ))
+        .with_system(SYSTEM)
+        .into_cli_error();
     }
+    let error = GddyError::from_status(
+        status,
+        format!("Onboarding refused to create the store (HTTP {status})"),
+        SYSTEM,
+    );
+    match status {
+        401 | 403 => error.with_fix("Sign in again, then retry: gddy auth login"),
+        _ => error,
+    }
+    .into_cli_error()
 }
 
 #[cfg(test)]
@@ -104,8 +160,18 @@ mod tests {
 
     use super::*;
 
+    fn client_for(server: &MockServer) -> Client {
+        client_with_builder(
+            reqwest::Client::builder(),
+            &format!("{}{API_PREFIX}", server.base_url()),
+            "Bearer tok",
+            "req-1",
+        )
+        .expect("build client")
+    }
+
     #[tokio::test]
-    async fn create_test_business_posts_a_mock_create_business_application() {
+    async fn posts_a_mock_create_business_application() {
         let server = MockServer::start_async().await;
         let mock = server
             .mock_async(|when, then| {
@@ -113,51 +179,94 @@ mod tests {
                     .path("/api/v1/commerce/onboarding-applications")
                     .query_param("mock", "true")
                     .query_param("onboard", "true")
-                    .header("authorization", "Bearer test-token")
+                    .header("authorization", "Bearer tok")
                     .json_body(json!({
                         "intent": "CREATE_BUSINESS",
                         "individuals": [{ "type": "APPLICANT" }],
                         "company": { "dba": "Test store", "address": { "countryCode": "US" } },
-                        "products": [],
                     }));
-                then.status(200).json_body(json!({
+                then.status(201).json_body(json!({
                     "id": "urn:app:abc",
-                    "status": "COMPLETED",
+                    "intent": "CREATE_BUSINESS",
                     "metadata": { "storeId": "store-1", "businessId": "biz-1" },
                 }));
             })
             .await;
 
-        let application = OnboardingClient::new(server.base_url(), "test-token")
-            .create_test_business("Test store", "US")
+        let store = create_sandbox_store(&client_for(&server), "Test store", "US")
             .await
             .expect("create succeeds");
 
         mock.assert_async().await;
-        assert_eq!(application["metadata"]["storeId"], "store-1");
+        assert_eq!(
+            store,
+            CreatedStore {
+                store_id: "store-1".to_owned(),
+                application_id: Some("urn:app:abc".to_owned()),
+            }
+        );
     }
 
+    /// The service answers a completed create with 200, not the documented 201.
     #[tokio::test]
-    async fn create_test_business_surfaces_the_error_body() {
+    async fn a_200_answer_is_a_created_store() {
         let server = MockServer::start_async().await;
         server
             .mock_async(|when, then| {
-                when.method(POST)
-                    .path("/api/v1/commerce/onboarding-applications");
-                then.status(400)
-                    .json_body(json!({ "message": "Incorrect customer id format" }));
+                when.method(POST);
+                then.status(200).json_body(json!({
+                    "id": "urn:app:abc",
+                    "status": "COMPLETED",
+                    "metadata": { "storeId": "store-1" },
+                }));
             })
             .await;
 
-        let err = OnboardingClient::new(server.base_url(), "test-token")
-            .create_test_business("Test store", "US")
+        let store = create_sandbox_store(&client_for(&server), "Test store", "US")
             .await
-            .expect_err("400 is an error");
+            .expect("200 is a success");
+        assert_eq!(store.store_id, "store-1");
+    }
 
-        let ClientError::Http { status, body } = err else {
-            unreachable!("expected an HTTP error");
-        };
-        assert_eq!(status, 400);
-        assert!(body.contains("Incorrect customer id format"), "{body}");
+    #[tokio::test]
+    async fn an_answer_without_a_store_id_names_the_application() {
+        let server = MockServer::start_async().await;
+        server
+            .mock_async(|when, then| {
+                when.method(POST);
+                then.status(201)
+                    .json_body(json!({ "id": "urn:app:abc", "metadata": {} }));
+            })
+            .await;
+
+        let error = create_sandbox_store(&client_for(&server), "Test store", "US")
+            .await
+            .expect_err("no store id");
+        assert!(error.to_string().contains("urn:app:abc"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_forbidden_answer_suggests_signing_in_again_without_the_body() {
+        let server = MockServer::start_async().await;
+        server
+            .mock_async(|when, then| {
+                when.method(POST);
+                then.status(403)
+                    .json_body(json!({ "message": "applicant jane@example.test" }));
+            })
+            .await;
+
+        let error = create_sandbox_store(&client_for(&server), "Test store", "US")
+            .await
+            .expect_err("403 is an error");
+        let envelope = cli_engine::build_error_envelope(&error, SYSTEM);
+        assert!(
+            envelope
+                .fix
+                .as_deref()
+                .is_some_and(|fix| fix.contains("gddy auth login")),
+            "{envelope:?}"
+        );
+        assert!(!format!("{envelope:?}").contains("jane@example.test"));
     }
 }

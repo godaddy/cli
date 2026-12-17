@@ -6,6 +6,7 @@
 
 mod catalog;
 mod client;
+mod onboarding;
 pub(crate) mod store;
 
 use cli_engine::{GroupSpec, Module, RuntimeGroupSpec, Stage};
@@ -17,7 +18,9 @@ pub(crate) fn module() -> Module {
                 "Work with your GoDaddy Commerce store.\n\
                 \n\
                 Start with `gddy commerce store use <store-id>`. Your store id is \
-                on the \"Your stores\" page of the GoDaddy developer portal.",
+                on the \"Your stores\" page of the GoDaddy developer portal. No store \
+                yet? Create a sandbox test store with \
+                `gddy commerce store create --sandbox`.",
             ),
         )
         .with_group(store::group())

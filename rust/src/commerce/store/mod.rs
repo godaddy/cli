@@ -8,12 +8,15 @@
 //! has been selected.
 //!
 //! There is no way to list stores: the Businesses API that enumerated them was
-//! withdrawn upstream. A store id is created when GoDaddy Payments is set up, and
-//! today the only place to see it is the developer portal's "Your stores" page,
-//! which [`find_your_store_id_hint`] points to for the active environment.
+//! withdrawn upstream. A store id is created when GoDaddy Payments is set up, or
+//! by `store create --sandbox`, which selects the store it creates. Otherwise the
+//! only place to see it is the developer portal's "Your stores" page, which
+//! [`find_your_store_id_hint`] points to for the active environment.
 
+mod archive;
 mod commands;
 pub(crate) mod context;
+mod create;
 
 use cli_engine::Result;
 

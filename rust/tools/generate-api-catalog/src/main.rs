@@ -10,6 +10,7 @@ mod graphql;
 mod graphql_sdl;
 mod hosting_spec;
 mod manifest;
+mod onboarding_spec;
 mod openapi;
 mod ref_paths;
 mod shopping_spec;
@@ -143,6 +144,15 @@ fn main() -> Result<()> {
             &app_registry_spec::app_registry_client_schema_path(),
         )
         .context("failed to refresh platform-app-client codegen schema")?;
+    }
+
+    if let Some(onboarding_source) = sources.iter().find(|s| s.domain == "onboarding") {
+        onboarding_spec::refresh(
+            &onboarding_source.spec_file,
+            common_types,
+            &onboarding_spec::onboarding_client_oas3_path(),
+        )
+        .context("failed to refresh onboarding-client codegen spec")?;
     }
 
     // `stores` is likewise a normal remote source reused here as
