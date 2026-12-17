@@ -15,9 +15,9 @@ use super::{
     resolve_store_id,
 };
 use crate::{
-    commerce::client::{fetch_store, is_sandbox_store, make_client},
+    commerce::client::{fetch_store, make_client},
     output_schema::output_schema,
-    scopes::{COMMERCE_BUSINESS_READ, COMMERCE_STORE_READ},
+    scopes::COMMERCE_STORE_READ,
 };
 
 const SYSTEM: &str = "commerce";
@@ -27,7 +27,6 @@ output_schema!(StoreResult {
     "businessId": "string", optional;
     "displayName": "string", optional;
     "status": "string", optional;
-    "sandbox": "bool", optional;
     "emailAddress": "string", optional;
     "currency": "string", optional;
     "createdAt": "string", optional;
@@ -94,7 +93,6 @@ fn store_columns() -> Vec<TableColumn> {
         TableColumn::new("storeId", "Store ID"),
         TableColumn::new("displayName", "Name"),
         TableColumn::new("status", "Status"),
-        TableColumn::new("sandbox", "Sandbox"),
         TableColumn::new("businessId", "Business ID"),
         TableColumn::new("emailAddress", "Email"),
         TableColumn::new("currency", "Currency"),
@@ -105,13 +103,12 @@ fn store_columns() -> Vec<TableColumn> {
 
 /// The fields of `store` worth showing. `store_id` is the id that was asked for,
 /// not the one in the response, which the API may leave out.
-fn store_summary(store_id: &str, store: &V1Store, sandbox: Option<bool>) -> Value {
+fn store_summary(store_id: &str, store: &V1Store) -> Value {
     json!({
         "storeId": store_id,
         "businessId": store.business_id,
         "displayName": store.display_name,
         "status": store.status.map(|status| status.to_string()),
-        "sandbox": sandbox,
         "emailAddress": store.email_address,
         "currency": store.currency.as_deref(),
         "createdAt": store.created_at,
@@ -132,18 +129,9 @@ fn use_target(env: &str, store_id: &str) -> Result<String> {
 }
 
 /// Reads the store and shows it.
-/// Reads the store and its business, and shows the store. A business that can't
-/// be read leaves `sandbox` unknown with a warning, since the store itself was read.
 async fn show(client: &Client, store_id: &str, env: &str) -> Result<CommandResult> {
     let store = fetch_store(client, store_id, env).await?;
-    match is_sandbox_store(client, &store, env).await {
-        Ok(sandbox) => Ok(CommandResult::new(store_summary(store_id, &store, sandbox))),
-        Err(error) => Ok(
-            CommandResult::new(store_summary(store_id, &store, None)).with_warning(format!(
-                "couldn't tell whether this is a sandbox store: {error}"
-            )),
-        ),
-    }
+    Ok(CommandResult::new(store_summary(store_id, &store)))
 }
 
 /// Reads the store, and only if that succeeds saves it as the selection for
@@ -189,8 +177,7 @@ fn get_command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<GetArgs, _, _, _>(
         CommandSpec::from_args::<GetArgs>("get", "Show a store's details")
             .with_long(
-                "Shows a store's name, status and contact details, and whether it's a sandbox \
-                test store. With no store \
+                "Shows a store's name, status and contact details. With no store \
                 id it shows the store you chose with `gddy commerce store use`.\n\
                  \n\
                  Examples:\n  \
@@ -200,14 +187,14 @@ fn get_command() -> RuntimeCommandSpec {
             .with_system(SYSTEM)
             .with_tier(Tier::Read)
             .with_default_fields(
-                "storeId,displayName,status,sandbox,businessId,emailAddress,currency,createdAt,updatedAt",
+                "storeId,displayName,status,businessId,emailAddress,currency,createdAt,updatedAt",
             )
             .with_output_schema::<StoreResult>()
             .with_view(store_columns())
-            .with_scopes(&[COMMERCE_STORE_READ, COMMERCE_BUSINESS_READ]),
+            .with_scopes(&[COMMERCE_STORE_READ]),
         |ctx, args: GetArgs| async move {
             let store_id = get_target(&ctx.middleware.env, args.store_id.as_deref())?;
-            let client = make_client(&ctx, &[COMMERCE_STORE_READ, COMMERCE_BUSINESS_READ]).await?;
+            let client = make_client(&ctx, &[COMMERCE_STORE_READ]).await?;
             show(&client, &store_id, &ctx.middleware.env).await
         },
     )
