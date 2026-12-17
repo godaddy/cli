@@ -93,7 +93,7 @@ fn catalog_response() -> Value {
 }
 
 #[test]
-fn catalog_search_groups_variants_without_optional_details() {
+fn catalog_search_groups_variants_with_product_and_variant_highlights() {
     let response = catalog_search_response(&catalog_response());
     let output = render_catalog_search(&response);
 
@@ -104,6 +104,8 @@ fn catalog_search_groups_variants_without_optional_details() {
     assert!(output.contains("ID: product-1:1yr"));
     assert!(output.contains("Your price: USD 71.88"));
     assert!(output.contains("List price: USD 119.88"));
+    assert!(output.contains("\nHighlights: Mailbox: 50 GB · Apps: Office web apps\n"));
+    assert!(output.contains("\n  Highlights: Includes Office web apps\n"));
     assert!(!output.contains("Term:"));
     assert!(!output.contains("Availability:"));
 }
