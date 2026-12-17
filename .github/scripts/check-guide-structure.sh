@@ -10,6 +10,9 @@
 #     heading and the list does not count as a lead-in.
 #   - Prose uses soft line breaks: one paragraph is one line. Hard breaks belong in shell examples.
 #   - "Related" is the last section, and the guide has at most one "Concepts" section.
+#   - A numbered step is one sentence. It ends in a colon when a command or example follows it. An
+#     optional step starts with (_Optional_). No explanation sits between steps. Lines that start
+#     with "AI assistants:" are skipped, as they are in Vale.
 #
 # Usage: check-guide-structure.sh [guide.md ...]   (default: every guide under rust/src)
 # Prints one line per finding as "file:line: message" and exits 1 if there are any.
@@ -23,6 +26,74 @@ if [ "$#" -gt 0 ]; then
 else
   mapfile -t files < <(find rust/src -path '*/guides/*.md' | sort)
 fi
+
+# Second pass: the rules for numbered steps.
+steps_program='
+function report(line, msg) { printf "%s:%d: %s\n", file, line, msg; found = 1 }
+# Closes the step that is open: a step that has a command or example under it ends in a colon.
+function close_item() {
+  if (item_line && example_follows && item_text !~ /:[[:space:]]*$/) {
+    report(item_line, "step is followed by a command or example, end the step with a colon")
+  }
+  item_line = 0
+  example_follows = 0
+}
+BEGIN { in_code = 0; item_line = 0; pending = 0; pending_nested = 0 }
+{
+  line = $0
+  if (NR == 1 && line == "---") { in_front = 1; next }
+  if (in_front) { if (line == "---") in_front = 0; next }
+  match(line, /^[[:space:]]*/)
+  indent = RLENGTH
+  if (line ~ /^[[:space:]]*(```|~~~)/) {
+    if (!in_code && item_line && indent > item_indent) example_follows = 1
+    in_code = !in_code
+    next
+  }
+  if (in_code || line ~ /^[[:space:]]*$/ || line ~ /^[[:space:]]*AI assistants:/) next
+
+  if (line ~ /^[[:space:]]*[0-9]+[.)][[:space:]]+/) {
+    # A numbered line under a step is an example of that step, not a step of its own.
+    if (item_line && indent > item_indent) { example_follows = 1; next }
+    close_item()
+    num = line
+    sub(/^[[:space:]]*/, "", num)
+    n = num + 0
+    text = line
+    sub(/^[[:space:]]*[0-9]+[.)][[:space:]]+/, "", text)
+    # A list may repeat "1." for every step, so a "1." only starts a new list when the text before
+    # it was not indented under the previous step.
+    if (pending && (n != 1 || pending_nested)) report(pending, "text between steps, put explanations in the lead-in or after the last step")
+    pending = 0
+    pending_nested = 0
+    item_line = NR
+    item_indent = indent
+    item_text = text
+    plain = text
+    gsub(/`[^`]*`/, "X", plain)
+    if (plain ~ /[.!?][[:space:]]+[^[:space:]]/) report(NR, "step has more than one sentence, write one sentence per step")
+    if (plain ~ /^[Oo]ptional(ly)?[ ,:]/ || plain ~ /\(_?[Oo]ptional_?\)/) {
+      if (plain !~ /^\(_Optional_\)/) report(NR, "write an optional step with (_Optional_) at the start")
+    }
+    next
+  }
+  if (line ~ /^#+[[:space:]]/) { close_item(); pending = 0; pending_nested = 0; next }
+  if (line ~ /^[[:space:]]*([-*+])[[:space:]]/ || line ~ /^[[:space:]]*\|/) {
+    if (item_line && indent > item_indent) example_follows = 1
+    else close_item()
+    next
+  }
+  # Prose. Text under a step or after the list is held until another step shows it was between steps.
+  if (item_line && indent > item_indent) {
+    if (!pending) { pending = NR; pending_nested = 1 }
+    next
+  }
+  close_item()
+  pending_nested = 0
+  if (!pending && n >= 1) pending = NR
+}
+END { close_item(); exit found ? 1 : 0 }
+'
 
 status=0
 for file in "${files[@]}"; do
@@ -126,6 +197,16 @@ for file in "${files[@]}"; do
     }
   ')" || rc=$?
   # awk exits 1 when it found something. Any other code is a broken script, so stop.
+  if [ "$rc" -gt 1 ]; then
+    echo "check-guide-structure.sh: awk failed on $file" >&2
+    exit 2
+  fi
+  if [ -n "$out" ]; then
+    echo "$out"
+    status=1
+  fi
+  rc=0
+  out="$(tr -d '\r' <"$file" | awk -v file="$file" "$steps_program")" || rc=$?
   if [ "$rc" -gt 1 ]; then
     echo "check-guide-structure.sh: awk failed on $file" >&2
     exit 2

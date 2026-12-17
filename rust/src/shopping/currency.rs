@@ -11,7 +11,7 @@ use crate::prefs::Prefs;
 #[derive(Debug, Clone, Default, clap::Args)]
 pub(crate) struct CurrencyArgs {
     /// Currency to show prices in, as an ISO 4217 code (for example, USD or GBP). Set a default
-    /// with `gddy config set currency <CODE>`.
+    /// with `gddy config set currency <currency-code>`.
     #[arg(long, env = "GDDY_CURRENCY", value_name = "CODE", value_parser = currency_code)]
     currency: Option<String>,
 }
