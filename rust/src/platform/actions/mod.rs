@@ -94,7 +94,7 @@ pub fn group() -> RuntimeGroupSpec {
                      application can declare. Shows up to 50 actions by default; \
                      use --limit/--offset to page through the rest after the \
                      catalog grows past that.\n\
-                     Run `gddy platform action describe <ACTION>` to see the full \
+                     Run `gddy platform action describe <action>` to see the full \
                      input/output schema for a specific action.",
                 )
                 .with_system("actions")
