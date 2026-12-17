@@ -2,7 +2,10 @@
 //! coded CLI errors.
 
 use cli_engine::{CliCoreError, CommandContext, Result};
-use commerce_client::{Client, Error, client_with_builder, types::V1Store};
+use commerce_client::{
+    Client, Error, client_with_builder,
+    types::{V1BusinessBusinessType, V1Store},
+};
 use uuid::Uuid;
 
 use crate::{
@@ -130,6 +133,58 @@ fn forbidden_fix(env: &str) -> String {
         permissions this command needs. A token saved with `gddy pat add` is \
         removed with: gddy pat remove --env {env}"
     )
+}
+
+/// Whether `store` belongs to a test business (`TEST_MERCHANT`), which is what
+/// makes it a sandbox store. `None` when the store names no business.
+///
+/// # Errors
+///
+/// The same coded errors as [`fetch_store`], for the business read.
+pub(crate) async fn is_sandbox_store(
+    client: &Client,
+    store: &V1Store,
+    env: &str,
+) -> Result<Option<bool>> {
+    let Some(business_id) = store
+        .business_id
+        .as_deref()
+        .filter(|id| !id.trim().is_empty())
+    else {
+        return Ok(None);
+    };
+    match client
+        .get_business_by_id_v1()
+        .business_id(business_id.to_owned())
+        .send()
+        .await
+    {
+        Ok(response) => Ok(Some(
+            response.into_inner().type_ == Some(V1BusinessBusinessType::TestMerchant),
+        )),
+        Err(Error::UnexpectedResponse(response)) => {
+            let status = response.status().as_u16();
+            let error = GddyError::from_status(
+                status,
+                format!("couldn't check whether the store is a sandbox store (HTTP {status})"),
+                SYSTEM,
+            );
+            Err(if status == 403 {
+                error.with_fix(forbidden_fix(env))
+            } else {
+                error
+            }
+            .into_cli_error())
+        }
+        Err(Error::CommunicationError(error)) => Err(GddyError::network(error.to_string())
+            .with_system(SYSTEM)
+            .into_cli_error()),
+        Err(error) => Err(
+            GddyError::unexpected(format!("the sandbox check failed: {error}"))
+                .with_system(SYSTEM)
+                .into_cli_error(),
+        ),
+    }
 }
 
 /// Maps a failed store read to a coded error. A 404 and a 403 name the store and

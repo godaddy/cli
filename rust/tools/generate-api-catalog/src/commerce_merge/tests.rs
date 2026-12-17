@@ -595,3 +595,67 @@ fn relax_drops_required_and_makes_only_array_properties_nullable() {
     assert_eq!(schema["properties"]["tags"]["nullable"], true);
     assert!(schema["properties"]["name"].get("nullable").is_none());
 }
+
+/// A v1 Businesses spec: the public read the client keeps, a private write it
+/// must not, and an `Address` schema that the v1 Stores spec also defines.
+const V1_BUSINESS_FIXTURE: &str = r##"
+openapi: 3.0.3
+info: { title: Businesses v1, version: "1.0" }
+paths:
+  /businesses/{businessId}:
+    parameters:
+      - { name: businessId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getBusinessById
+      responses:
+        "200":
+          description: Business Found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Business" }
+    patch:
+      operationId: patchBusiness
+      x-visibility: { extent: private }
+      responses: { "200": { description: ok } }
+components:
+  schemas:
+    Business:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [MERCHANT, TEST_MERCHANT] }
+        address: { $ref: "#/components/schemas/Address" }
+    Address:
+      type: object
+      properties:
+        city: { type: string }
+"##;
+
+#[test]
+fn the_v1_business_read_is_merged_beside_the_v1_store_read() {
+    let stores_dir = tempfile::tempdir().expect("tempdir");
+    let businesses_dir = tempfile::tempdir().expect("tempdir");
+    let stores = repo_with_v1(stores_dir.path(), V1_FIXTURE);
+    let businesses = repo_with_v1(businesses_dir.path(), V1_BUSINESS_FIXTURE);
+    let mut doc = v2_doc();
+    merge_v1_get_store(&mut doc, &stores, None).expect("merges the store read");
+    merge_v1_get_business(&mut doc, &businesses, None).expect("merges the business read");
+
+    let item = &doc["paths"]["/v1/commerce/businesses/{businessId}"];
+    assert_eq!(item["get"]["operationId"], "getBusinessByIdV1");
+    assert!(item.get("patch").is_none(), "the private write is dropped");
+    assert_eq!(
+        item["get"]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+        "#/components/schemas/V1BusinessBusiness"
+    );
+    let schemas = doc["components"]["schemas"].as_object().expect("schemas");
+    assert!(schemas.contains_key("V1BusinessAddress"));
+    assert_eq!(
+        schemas["V1BusinessBusiness"]["properties"]["type"]["enum"],
+        json!(["MERCHANT", "TEST_MERCHANT"])
+    );
+    assert!(
+        schemas["V1BusinessBusiness"].get("required").is_none(),
+        "response-only v1 schemas are relaxed"
+    );
+}

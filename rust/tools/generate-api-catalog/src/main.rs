@@ -10,6 +10,7 @@ mod graphql;
 mod graphql_sdl;
 mod hosting_spec;
 mod manifest;
+mod onboarding_spec;
 mod openapi;
 mod ref_paths;
 mod shopping_spec;
@@ -145,11 +146,26 @@ fn main() -> Result<()> {
         .context("failed to refresh platform-app-client codegen schema")?;
     }
 
+    if let Some(onboarding_source) = sources.iter().find(|s| s.domain == "onboarding") {
+        onboarding_spec::refresh(
+            &onboarding_source.spec_file,
+            common_types,
+            &onboarding_spec::onboarding_client_oas3_path(),
+        )
+        .context("failed to refresh onboarding-client codegen spec")?;
+    }
+
     // `stores` is likewise a normal remote source reused here as
-    // progenitor's codegen input for the `commerce-client` crate.
+    // progenitor's codegen input for the `commerce-client` crate, together with
+    // the one business read it takes from `businesses`.
     if let Some(stores_source) = sources.iter().find(|s| s.domain == "stores") {
+        let businesses_source = sources.iter().find(|s| s.domain == "businesses").context(
+            "the commerce-client codegen spec also needs the 'businesses' source; \
+                 include its repository in API_CATALOG_REPOS",
+        )?;
         commerce_merge::refresh(
             &stores_source.spec_file,
+            &businesses_source.spec_file,
             common_types,
             &commerce_merge::commerce_client_oas3_path(),
         )

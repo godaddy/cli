@@ -71,6 +71,18 @@ pub struct GddyEnvConfig {
     )]
     pub developer_url: String,
 
+    /// Base URL for the Commerce Onboarding API that creates stores. Defaults
+    /// to `signup.payments.godaddy.com` for prod and
+    /// `signup.payments.{env}-godaddy.com` for other environments; overridable
+    /// via `GDDY_PAYMENTS_SIGNUP_URL` or local config.
+    #[env_config(
+        from_toml = parse_url_from_toml,
+        env = "PAYMENTS_SIGNUP_URL",
+        from_env = parse_url,
+        default_fn = default_payments_signup_url
+    )]
+    pub payments_signup_url: String,
+
     /// Base URL for the DevX Core API gateway used by onboarding. Custom
     /// environments set this in `environments.toml`; built-in environments
     /// receive their defaults from `BaseEnvConfig`. Shell overrides are
@@ -126,6 +138,13 @@ fn default_developer_url(sources: &SourceChain<'_>) -> String {
     derive_developer_url(sources.env_name().unwrap_or_default())
 }
 
+fn default_payments_signup_url(sources: &SourceChain<'_>) -> String {
+    derive_godaddy_subdomain_url(
+        "https://signup.payments.godaddy.com",
+        sources.env_name().unwrap_or_default(),
+    )
+}
+
 fn default_devx_core_url(_sources: &SourceChain<'_>) -> String {
     // A custom environment must configure this value explicitly. The empty
     // default keeps the field optional for unrelated CLI commands; callers
@@ -144,7 +163,8 @@ fn derive_developer_url(env_name: &str) -> String {
 /// Applies GoDaddy's internal-environment hostname convention to a canonical
 /// `https://{subdomain}.godaddy.com` URL: prod keeps the bare domain, every
 /// other environment gets `{env}-godaddy.com` via [`substitute_env_host`].
-/// Shared by `account_url` and `developer_url`, which only differ by subdomain.
+/// Shared by `account_url`, `developer_url` and `payments_signup_url`, which
+/// only differ by subdomain.
 fn derive_godaddy_subdomain_url(bare_prod_url: &str, env_name: &str) -> String {
     if env_name == "prod" {
         return bare_prod_url.to_owned();
@@ -418,6 +438,40 @@ mod tests {
                 .with("developer_url", "https://developer.override.test")
         });
         assert_eq!(resolved.developer_url, "https://developer.override.test");
+    }
+
+    #[test]
+    fn payments_signup_url_defaults_to_bare_domain_for_prod() {
+        let resolved = test_environment("prod", |t| {
+            t.with("client_id", "cid")
+                .with("api_url", "https://api.godaddy.com")
+        });
+        assert_eq!(
+            resolved.payments_signup_url,
+            "https://signup.payments.godaddy.com"
+        );
+    }
+
+    #[test]
+    fn payments_signup_url_defaults_to_prefixed_domain_for_non_prod() {
+        let resolved = test_environment("dev", |t| {
+            t.with("client_id", "cid")
+                .with("api_url", "https://api.dev-godaddy.com")
+        });
+        assert_eq!(
+            resolved.payments_signup_url,
+            "https://signup.payments.dev-godaddy.com"
+        );
+    }
+
+    #[test]
+    fn payments_signup_url_override_is_respected() {
+        let resolved = test_environment("dev", |t| {
+            t.with("client_id", "cid")
+                .with("api_url", "https://api.example.test")
+                .with("payments_signup_url", "https://signup.override.test")
+        });
+        assert_eq!(resolved.payments_signup_url, "https://signup.override.test");
     }
 
     fn test_environment_with_app_id(

@@ -17,6 +17,7 @@ members = [
     "platform-app-client",
     "rfc1035-format",
     "commerce-client",
+    "onboarding-client",
 ]
 
 [[bin]]
@@ -38,6 +39,7 @@ domains-client = { path = "domains-client" }
 email-client = { path = "email-client" }
 generated-client-support = { path = "generated-client-support" }
 hosting-client = { path = "hosting-client" }
+onboarding-client = { path = "onboarding-client" }
 platform-app-client = { path = "platform-app-client" }
 rfc1035-format = { path = "rfc1035-format" }
 shopping-client = { path = "shopping-client" }

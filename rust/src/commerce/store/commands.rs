@@ -60,8 +60,9 @@ output_schema!(ClearResult {
 pub(crate) fn group() -> RuntimeGroupSpec {
     RuntimeGroupSpec::new(GroupSpec::new(
         "store",
-        "Choose and inspect the store the commerce commands work on",
+        "Create, choose and inspect the store the commerce commands work on",
     ))
+    .with_command(super::create::command())
     .with_command(get_command())
     .with_command(use_command())
     .with_command(current_command())
