@@ -1,5 +1,7 @@
 //! Typed client generated from the vendored Hosting OpenAPI contract.
 
+pub mod execution_transport;
+
 mod generated {
     #![allow(clippy::all)]
     #![allow(dead_code)]
@@ -21,7 +23,11 @@ impl progenitor_client::ClientHooks<()> for Client {
         request: &mut reqwest::Request,
         _info: &progenitor_client::OperationInfo,
     ) -> Result<(), progenitor_client::Error<E>> {
-        generated_client_support::notify_request(request);
+        if let Some(route) = execution_transport::route(request.method(), request.url().path()) {
+            execution_transport::prepare(request, route.template());
+        } else {
+            generated_client_support::notify_request(request);
+        }
         Ok(())
     }
 
@@ -30,9 +36,24 @@ impl progenitor_client::ClientHooks<()> for Client {
         request: reqwest::Request,
         _info: &progenitor_client::OperationInfo,
     ) -> reqwest::Result<reqwest::Response> {
-        // Hosting responses carry free-form log lines and minted credentials, so
-        // traces get status and headers only, never the body.
-        generated_client_support::execute_and_observe_metadata_only(self.client(), request).await
+        let execution_route =
+            execution_transport::route(request.method(), request.url().path()).is_some();
+        let sent = request
+            .headers()
+            .get(execution_transport::REQUEST_ID)
+            .cloned();
+        // Free-form output and secret data stay in the response returned to
+        // the generated operation. The observer receives metadata only.
+        generated_client_support::execute_and_observe_metadata_only_with_headers(
+            self.client(),
+            request,
+            |status, headers| {
+                execution_route.then(|| {
+                    execution_transport::execution_response_headers(status, headers, sent.as_ref())
+                })
+            },
+        )
+        .await
     }
 }
 

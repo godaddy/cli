@@ -1,5 +1,70 @@
 # Changelog
 
+## [0.4.0](https://github.com/godaddy/cli/compare/v0.3.8...v0.4.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** `gddy api call <operation-id>` now sends the operation's own HTTP method instead of GET, so a call that left `--method` off and used to read can now change data. A `--method` that differs from the operation's is rejected. To send a different method, call the request path with `--method`. A malformed `--method` now exits with code 2 and a plain-text usage message instead of a JSON validation error. See `gddy guide upgrades`, section "0.3 to 0.4".
+* **hosting:** gddy api call omits metadata.args and metadata.effective_args for literal paths and calls with request data. Update scripts to use the inputs they pass to the command.
+
+### Features
+
+* **auth:** add scope shortcuts and --only-scopes support ([#465](https://github.com/godaddy/cli/issues/465)) ([99a4c26](https://github.com/godaddy/cli/commit/99a4c26735572df3bb81caf06aedfff885408326))
+* **domain-connect:** ask template questions in plain words and add --advanced ([#510](https://github.com/godaddy/cli/issues/510)) ([360195e](https://github.com/godaddy/cli/commit/360195e0fd174fc46bfc0e551ad856f994f07181))
+* **hosting:** add managed WordPress commands ([#505](https://github.com/godaddy/cli/issues/505)) ([b8e4686](https://github.com/godaddy/cli/commit/b8e4686d74a2069f547e0fbf14259ad4faa9bbe7))
+* **platform:** preview prepared app releases with dry-run ([#514](https://github.com/godaddy/cli/issues/514)) ([3925e5b](https://github.com/godaddy/cli/commit/3925e5b34ba85733fccb3fe4aa0eb2afda6fab68))
+
+
+### Bug Fixes
+
+* **api:** call an operation by ID without --method ([#502](https://github.com/godaddy/cli/issues/502)) ([5f7666d](https://github.com/godaddy/cli/commit/5f7666dcae1b9d523e062f7b16d780e325db1686))
+
+
+### Documentation
+
+* **api:** close the code span in the api call table row ([#516](https://github.com/godaddy/cli/issues/516)) ([9291aa2](https://github.com/godaddy/cli/commit/9291aa29b06cea3e94b3ae62a810384e2ba0c28b))
+* **auth:** replace 'such as' in the scope help ([#512](https://github.com/godaddy/cli/issues/512)) ([b1606a8](https://github.com/godaddy/cli/commit/b1606a829b004359164bc8766ef115e7e687ac61))
+* **domain-connect:** write the draft and check section as a procedure ([#513](https://github.com/godaddy/cli/issues/513)) ([a997f31](https://github.com/godaddy/cli/commit/a997f31d7d3385fbc66dd4c84ade50dad5e48830))
+* **hosting:** write the hosting guide tasks as procedures ([#487](https://github.com/godaddy/cli/issues/487)) ([7f8e56f](https://github.com/godaddy/cli/commit/7f8e56f129d00dfaa09b37260e54489c7f9dbad7))
+* remove command lists that repeat the Commands section in help ([#496](https://github.com/godaddy/cli/issues/496)) ([02e47f9](https://github.com/godaddy/cli/commit/02e47f99190c91fb2609eb28dc19693c16b079d7))
+* use one placeholder style in the CLI guides ([#499](https://github.com/godaddy/cli/issues/499)) ([5bcc179](https://github.com/godaddy/cli/commit/5bcc179eda9137c5550034006121f863ff6d04a8))
+
+
+### Miscellaneous
+
+* **specs:** refresh API catalog ([#508](https://github.com/godaddy/cli/issues/508)) ([371042c](https://github.com/godaddy/cli/commit/371042c888aa987b65d2064b814dfa194c834253))
+
+
+### Tests
+
+* **domain-connect:** expect the IPv4 label in the record type list ([#511](https://github.com/godaddy/cli/issues/511)) ([6eb7c7f](https://github.com/godaddy/cli/commit/6eb7c7f136c83da476f93c6e3487105966c309a8))
+
+## [0.3.8](https://github.com/godaddy/cli/compare/v0.3.7...v0.3.8) (2026-12-15)
+
+
+### Features
+
+* **hosting:** show osSpec and controlPanel in vps get ([#506](https://github.com/godaddy/cli/issues/506)) ([0b3cfac](https://github.com/godaddy/cli/commit/0b3cfac03cb0d4413d39cd683af8ea9807a90a93))
+
+## [0.3.7](https://github.com/godaddy/cli/compare/v0.3.6...v0.3.7) (2026-12-15)
+
+
+### Features
+
+* **commerce:** add the store get, use, current and clear commands ([#423](https://github.com/godaddy/cli/issues/423)) ([ffd29f0](https://github.com/godaddy/cli/commit/ffd29f0c20691d80b6e11608d5d27ab22ba7b2a8))
+* **hosting:** release vps commands and make vps errors clearer ([#504](https://github.com/godaddy/cli/issues/504)) ([1b2fce0](https://github.com/godaddy/cli/commit/1b2fce0d7f347ae84103956fb381535a1ea35929))
+
+
+### Documentation
+
+* **shopping:** write the shopping guide tasks as procedures ([#491](https://github.com/godaddy/cli/issues/491)) ([c73f962](https://github.com/godaddy/cli/commit/c73f9621f2662569f46380e6c92faaddd4e1dadc))
+
+
+### Miscellaneous
+
+* **commerce:** add the catalog GraphQL client ([#424](https://github.com/godaddy/cli/issues/424)) ([5186182](https://github.com/godaddy/cli/commit/51861823d60a80a8a02bbcd52218ab53ae22c628))
+
 ## [0.3.6](https://github.com/godaddy/cli/compare/v0.3.5...v0.3.6) (2026-12-10)
 
 

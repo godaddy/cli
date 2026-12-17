@@ -16,19 +16,13 @@ pub fn module() -> Module {
             GroupSpec::new("email", "Create, list, and inspect GoDaddy Email mailboxes")
                 .with_alias("emails")
                 .with_long(
-                    "Manage GoDaddy Business Emails.\n\
-             \n\
-             • check-eligibility: see which accounts an address can be created\n\
-             \x20  under, and what consent is outstanding\n\
-             • create: provision a mailbox\n\
-             • list / get: your existing mailboxes and their details\n\
-             \n\
-             All email commands are covered by the default login. A PAT needs\n\
-             `email.mailbox:read` (check-eligibility/list/get) or `email.mailbox:create`\n\
-             (create).\n\
-             \n\
-             Go to `gddy guide email` for what an account ID is and how the\n\
-             check-eligibility → create flow works.",
+                    "Manage GoDaddy Business Email accounts.\n\
+                    \n\
+                    All email commands are covered by the default login. A PAT \
+                    needs `email.mailbox:read` or `email.mailbox:create` scopes.\n\
+                    \n\
+                    Go to `gddy guide email` for what an account ID is and how \
+                    the check-eligibility → create flow works.",
                 ),
         )
         .with_command(list::command())

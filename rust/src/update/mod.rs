@@ -72,15 +72,12 @@ pub fn module() -> Module {
     Module::new("Admin", |_ctx| {
         RuntimeGroupSpec::new(
             GroupSpec::new("update", "Check for and install gddy updates").with_long(
-                "Checks GitHub Releases for a newer gddy build and can install it in \
-                 place.\n\
+                "Check for and install newer versions of gddy.\n\
                  \n\
-                 • check: report whether a newer version is available (no changes made)\n\
-                 • apply: download, verify, and install the latest release\n\
-                 \n\
-                 gddy never updates itself silently. Run `gddy update apply` when \
-                 you're ready. An update that crosses a breaking release points you to \
-                 `gddy guide upgrades`, which lists what to change.",
+                 gddy never updates itself silently. Run `gddy update apply` \
+                 when you're ready. An update that crosses a breaking release \
+                 points you to `gddy guide upgrades` which describes what you \
+                 will need to change for any scripts using gddy.",
             ),
         )
         .with_command(check_command())

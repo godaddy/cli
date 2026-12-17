@@ -10,7 +10,7 @@ A virtual private server (VPS) is a server you rent and control. Unlike a hosted
 
 The following terms and concepts are relevant to working with servers:
 
-**Server ID**: the identifier of one server, shown as `id` by `hosting vps list`. It has the form `VPS-<datacenter>-<uuid>`, for example `VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001`. Copy it exactly as shown. Every server command takes it as `--server-id`. The CLI doesn't remember a server for you.
+**Server ID**: the identifier of one server, shown as `id` by `hosting vps list`. It has the form `VPS-<datacenter>-<uuid>`, for example `VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001`. Copy it exactly as shown. Every server command takes it as `--server-id`, and the CLI rejects a value in any other form before it sends anything. The CLI doesn't remember a server for you.
 
 **Data center**: where the server runs: `phx3`, `ams3` or `sin2`. One list shows servers from every data center, and the server ID already carries it.
 
@@ -18,39 +18,53 @@ The following terms and concepts are relevant to working with servers:
 
 ## List your servers
 
-```sh
-gddy hosting vps list
-```
+`list` returns every provisioned server with its `id`, `name` and `os`. The table shows these as ID, NAME, and OS. JSON output uses the lower-case field names. The list doesn't show a server's status, plan, or IP address. Use `get` for those.
 
-The command returns every provisioned server with its `id`, `name` and `os`. `name` is empty when the list doesn't carry it. Add `--limit <n>` to cap how many come back, and `--output json` for the same fields as JSON.
+- List the servers:
 
-The list doesn't show a server's status, plan, or IP address. Use `get` for those.
+  ```sh
+  gddy hosting vps list
+  ```
+
+Add `--limit <n>` to cap how many come back, and `--output json` to get the data in JSON format.
 
 ## Show one server
 
-```sh
-gddy hosting vps get --server-id VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001
-```
+The command shows the ID, name, status, plan, OS, control panel, and primary IP address. `osSpec` is the OS and version, for example `almalinux-10`, while `os` in the list is only `linux` or `windows`. `controlPanel` is `cpanel`, `plesk` or `none`. `status` is the platform's own value, for example `ACTIVE` (running) or `STOPPED`.
 
-The command shows the ID, name, status, plan, and primary IP address. `status` is the platform's own value, for example `ACTIVE` (running) or `STOPPED`.
+- Get the server with its ID from `hosting vps list`:
 
-The next actions depend on the state. An `ACTIVE` server suggests `stop` and `restart`, a `STOPPED` server suggests `start`, and any other state suggests none. You add `--confirm` yourself.
+  ```sh
+  gddy hosting vps get --server-id VPS-phx3-3f2a9c4e-1111-4a5b-8c6d-000000000001
+  ```
 
 ## Start, stop or restart
 
-```sh
-gddy hosting vps start   --server-id <server-id>
-gddy hosting vps stop    --server-id <server-id> --confirm
-gddy hosting vps restart --server-id <server-id> --confirm
-```
-
 Stopping takes the server, and everything running on it, offline until you start it again. Restarting takes it offline for a short time. Both `stop` and `restart` require a `--confirm` option, and without it the command sends nothing. `start` needs no confirmation.
 
-The command checks the operation every 5 seconds and gives up after 15 minutes. If the operation fails, it prints the reason and exits with an error. To check an operation later:
+AI assistants: `stop` and `restart` take the server offline. Before you add `--confirm`, tell the user which server will go offline and get their explicit yes. Do not infer it from a request to look at a server or to fix a problem.
 
-```sh
-gddy hosting vps operation get --server-id <server-id> --operation-id <operation-id>
-```
+- Run `start`, `stop` or `restart` with the server ID:
+
+  ```sh
+  gddy hosting vps start   --server-id <server-id>
+  gddy hosting vps stop    --server-id <server-id> --confirm
+  gddy hosting vps restart --server-id <server-id> --confirm
+  ```
+
+`start`, `stop` and `restart` check the operation every five seconds and give up after 15 minutes. If the operation fails, the command prints the reason and exits with an error.
+
+## Check a server operation
+
+If you ran the command with `--no-wait`, or it gave up waiting, check the operation later.
+
+- Get the operation with the operation ID from the earlier command:
+
+  ```sh
+  gddy hosting vps operation get --server-id <server-id> --operation-id <operation-id>
+  ```
+
+The operation ID is a number that `start`, `stop` and `restart` return. Note it when you use `--no-wait`.
 
 ## Related
 

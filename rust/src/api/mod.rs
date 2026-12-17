@@ -4,8 +4,10 @@ use cli_engine::{GroupSpec, Module, RuntimeGroupSpec};
 
 mod call;
 mod call_body;
+mod call_params;
 mod catalog;
 mod domain;
+mod execution;
 mod graphql;
 pub(crate) mod http;
 mod operation;
@@ -16,6 +18,8 @@ mod schema_cmd;
 mod schema_tree;
 mod search;
 mod summary;
+
+pub(crate) use execution::should_redact_call_arguments;
 
 pub fn module() -> Module {
     Module::new("API", |_ctx| {

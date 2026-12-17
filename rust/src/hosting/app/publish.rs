@@ -79,10 +79,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_hosting_help_names_publish_and_unpublish() {
+    async fn the_hosting_help_points_to_the_hosting_guide() {
         let help = run_hosting(&cli(), &["--help"]).await;
-        assert!(help.contains("publish/unpublish"), "{help}");
-        assert!(help.contains("First-time setup (Node.js)"), "{help}");
-        assert!(help.contains("gddy guide hosting-wordpress"), "{help}");
+        assert!(help.contains("gddy guide hosting"), "{help}");
     }
 }

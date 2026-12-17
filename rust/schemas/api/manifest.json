@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-07T20:22:15.483339045+00:00",
+  "generated": "2026-12-15T19:14:07.267141247+00:00",
   "domains": {
     "app-registry": {
       "file": "app-registry.json",
@@ -74,7 +74,7 @@
     "orders": {
       "file": "orders.json",
       "title": "Order Service",
-      "endpointCount": 15
+      "endpointCount": 16
     },
     "payment-requests": {
       "file": "payment-requests.json",
