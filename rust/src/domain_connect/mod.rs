@@ -24,7 +24,7 @@ pub fn module() -> Module {
                  \n\
                  Run `gddy guide domain-connect` for the full walkthrough.\n\
                  \n\
-                 AI assistants: read \"Help a user create a template\" in that guide before \
+                 AI assistants: read \"Plan the template for your service\" in that guide before \
                  you ask the user anything.",
             ),
         )
@@ -80,7 +80,7 @@ mod tests {
     #[tokio::test]
     async fn help_sends_assistants_to_the_guide_section_written_for_them() {
         // The help names the section by its heading, so the two cannot drift.
-        const SECTION: &str = "Help a user create a template";
+        const SECTION: &str = "Plan the template for your service";
         let guide = include_str!("guides/domain-connect.md");
         assert!(
             guide.contains(&format!("\n## {SECTION}\n")),
