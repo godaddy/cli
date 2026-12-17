@@ -524,7 +524,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  \n\
                  AI assistants: use --non-interactive; the prompts need a terminal. Ask the \
                  user for the provider and service details instead of inventing them. Run \
-                 `gddy guide domain-connect` and read \"Help a user create a template\" \
+                 `gddy guide domain-connect` and read \"Plan the template for your service\" \
                  before you ask the user anything.",
             )
             .with_interactivity(InteractivityPolicy::DefaultOnTty)

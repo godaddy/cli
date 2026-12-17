@@ -13,7 +13,7 @@ A Domain Connect template lists the DNS records your service needs. After you pu
 | `template validate` | No | Check the file and get a list of problems |
 | `template submit` | Yes, publicly | Publish the template for review |
 
-AI assistants: go to the "Help a user create a template" section at the end of this guide before you ask the user anything.
+AI assistants: go to the "Plan the template for your service" section at the end of this guide before you ask the user anything.
 
 ## Concepts
 
@@ -199,46 +199,33 @@ The component needs `domain`, `provider-id` and `service-id`. The other settings
 
 The component reports the outcome as events on the page: `connectsuccess`, `connecterror`, `connectcancel` and `connectprogress`. The `detail` of each event carries the `domain` and your `state`.
 
-## Help a user create a template
+## Plan the template for your service
 
-AI assistants: this section is for you. It covers how to help a user create a template in a conversation. A user who types the commands themselves can skip it.
-
-The user knows their service. They often don't know DNS record types, or the names this guide uses. So do that part for them: ask about the service in plain words, work out the records, and show a draft they can correct. A draft is easier to react to than a list of questions.
+Start here when you know what your service does but not which DNS records it needs. This section takes you from a description of the service to a submitted template.
 
 ### Start from the service
 
-Open with what the service does, not with the template's fields. Two things get most of what you need:
+Begin with what your service does for a customer's domain, not with the template's fields. Two things get most of what you need:
 
-- Ask what the service does for a customer's domain. Common answers are hosting a website, receiving or sending email, and proving that a domain belongs to someone.
-- Ask whether the user has setup instructions that list the DNS records customers add today, and ask for them or for a link. They're the best source, because the template holds the same records.
+- Write down what the service does for a customer's domain. Common answers are hosting a website, receiving or sending email, and proving that a domain belongs to someone.
+- Collect the setup instructions that list the DNS records customers add today. The template holds the same records.
 
-Also ask whether the template is new or a change to one they already submitted. For a change, edit the existing file and raise its `version`. Don't start over with `init`.
+Also decide whether the template is new or a change to one you already submitted. For a change, edit the existing file and raise its `version`. Don't start over with `init`.
 
-Ask for each detail in the user's terms, and propose a value wherever you can:
+The template needs four details:
 
-| The template needs | Ask or propose |
+| The template needs | Use |
 |---|---|
-| Provider ID | Ask which domain name the company owns, for example `acme.com`. Say why it matters: the first account to submit a template under it owns it. |
-| Provider name | Ask for the company's name as customers know it. |
-| Service ID | Propose a short label from what the service does, for example `email`, and let the user change it. |
-| Service name | Propose the provider name plus the service, for example "Acme Email". |
-
-A question that connects to what the user said works better than a field name:
-
-| Instead of asking | Do this |
-|---|---|
-| For a provider ID | Ask which domain the company owns, and say that the template goes under that name. |
-| Which record types they need | Name the record yourself: "You said customers point `www` at your servers. That's a CNAME record." Then ask whether every customer gets the same target. |
-| For a TTL | Use the default, and mention it in the summary. |
-| Whether they want another record | Suggest the one that's likely missing: "Email usually needs sender rules too." Then ask whether customers add an SPF include today. |
-
-Never invent the domain name or a record's value. If the user doesn't know a value, say what it's for and where to find it.
+| Provider ID | The domain name your company owns, for example `acme.com`. The first account to submit a template under it owns it. |
+| Provider name | Your company's name as customers know it. |
+| Service ID | A short label from what the service does, for example `email`. |
+| Service name | The provider name plus the service, for example "Acme Email". |
 
 ### Turn the service into records
 
-Propose the records from what the user tells you, and explain each in one line: what it does for the customer. Use these as starting points:
+Pick the records from what your service does, and note which values differ for each customer. Use these as starting points:
 
-| The service | Records to propose | Usually a variable |
+| The service | Records to use | Usually a variable |
 |---|---|---|
 | Hosts a website at an IP address | A, plus AAAA when there's an IPv6 address | The address, when each customer gets their own |
 | Hosts a website behind a host name | CNAME on `www` or another subdomain | The target, when it differs per customer |
@@ -247,63 +234,58 @@ Propose the records from what the user tells you, and explain each in one line: 
 | Proves that a domain belongs to someone | TXT | The verification code |
 | Lets a certificate authority issue certificates | CAA | Nothing |
 
-Explain these choices when they come up. They're the ones that are easy to get wrong:
+These choices are easy to get wrong:
 
 - **Fixed value or variable**: a value that's the same for every customer stays fixed. A value that differs per customer becomes a variable, for example `%ip%`. Keep each variable small: `%region%.mail.acme.com` is better than one variable for the whole host name, because a template with more fixed text is safer.
-- **SPFM or TXT for sender rules**: a domain can have only one SPF record. An SPFM record holds your rules alone, and the DNS provider merges them with the rules of the customer's other services. A TXT record that starts with `v=spf1` isn't merged. Propose SPFM.
+- **SPFM or TXT for sender rules**: a domain can have only one SPF record. An SPFM record holds your rules alone, and the DNS provider merges them with the rules of the customer's other services. A TXT record that starts with `v=spf1` isn't merged. Use SPFM.
 - **Root or subdomain**: the Domain Connect standard doesn't allow a CNAME or NS record at the root of the domain (`@`), unless the template requires a host. `init` doesn't check this, so check it yourself. Put the record on a subdomain, for example `www`. When customers always connect a subdomain, pass `--host-required true` instead.
-- **Numbers**: `ttl`, `priority`, `weight` and `port` are whole numbers. The defaults suit most services, so ask about them only when the user's instructions give other values.
+- **Numbers**: `ttl`, `priority`, `weight` and `port` are whole numbers. The defaults suit most services, so change them only when your instructions give other values.
 
-Leave the optional settings out unless the user brings one up. Two are worth offering after you settle the records: a logo (`--logo-url`), and, when the template has variables, a line that says what each one is (`--variable-description`).
+Leave the optional settings out unless you need one. After you settle the records, two are worth adding. One is a logo (`--logo-url`). The other, when the template has variables, is a line that says what each one is (`--variable-description`).
 
 ### Show a draft and check it
 
-Build the template from flags with `--dry-run` first, so you can show it before the command writes anything. `init` needs no sign-in:
+Build the template with a dry run, review what it creates, then write the file and validate it. Without `--non-interactive`, `init` asks for the same details in the terminal.
 
-```
-gddy domain-connect template init \
-  --non-interactive \
-  --dry-run \
-  --provider-id acme.com \
-  --provider-name "Acme Corp" \
-  --service-id email \
-  --service-name "Acme Email" \
-  --add-mx "value=mail.acme.com,priority=10" \
-  --add-spfm "rules=include:_spf.acme.com" \
-  --add-txt "data=acme-verification=%code%"
-```
+1. Build the template from flags with `--dry-run`:
 
-Always pass `--non-interactive`, because the prompts need a terminal. When a command rejects a value, the error says why and its `fix` says what to change. Correct the flag and run the command again. Ask the user only when the fix needs something they know and you don't.
+   ```
+   gddy domain-connect template init \
+     --non-interactive \
+     --dry-run \
+     --provider-id acme.com \
+     --provider-name "Acme Corp" \
+     --service-id email \
+     --service-name "Acme Email" \
+     --add-mx "value=mail.acme.com,priority=10" \
+     --add-spfm "rules=include:_spf.acme.com" \
+     --add-txt "data=acme-verification=%code%"
+   ```
 
-Show the draft as a short summary, not as JSON. Say what a customer's domain gets, which values are variables, and what each variable stands for. For the command in this section, that's:
+2. Review what the draft gives a customer's domain and which values are variables, which for this command is:
 
-- Mail for the domain goes to `mail.acme.com`.
-- The domain's sender rules gain `include:_spf.acme.com`.
-- A TXT record proves that the domain is theirs. Its code is the variable `%code%`, which your site supplies for each customer.
+   - Mail for the domain goes to `mail.acme.com`.
+   - The domain's sender rules gain `include:_spf.acme.com`.
+   - A TXT record proves that the domain is theirs. Its code is the variable `%code%`, which your site supplies for each customer.
 
-Ask what to change. When the user is happy with the draft, run the same command without `--dry-run` to write the file, then check it:
+3. Change the flags you want to adjust, and repeat the dry run until the draft is right.
+4. Run the same command without `--dry-run` to write the file.
+5. Check the file with `validate`, which opens a browser window for sign-in if you haven't signed in yet:
 
-```
-gddy domain-connect template validate acme.com.email.json
-```
+   ```
+   gddy domain-connect template validate acme.com.email.json
+   ```
 
-`validate` and `submit` need the user to sign in. If they haven't yet, a browser window opens for it, so say so before you run the command. If the outcome isn't `READY`, read the issues, fix what you can in the file, and run `validate` again. Tell the user what you changed. Ask them only when an issue needs their decision, for example a provider ID that belongs to another account.
+6. If the outcome isn't `READY`, fix the issues in the file and run `validate` again.
 
 ### Confirm before you submit
 
-Submitting is public and can't be undone from the CLI. It's the one step that needs the user's explicit yes. Before you run `template submit`, or `template create` with `--confirm`:
+Submitting is public and can't be undone from the CLI, so check the template first.
 
-1. Show the provider ID and the service ID, then every record.
-2. Say what happens next: a public pull request opens, and the provider ID belongs to the signed-in account from then on.
-3. Ask the user to confirm, and wait for the answer.
-
-A request to create or check a template isn't a yes.
+1. Check the provider ID and the service ID, then every record.
+2. Confirm that you accept what happens next: a public pull request opens, and the provider ID belongs to the signed-in account from then on.
+3. Run `template submit`, or `template create` with `--confirm`.
 
 ### Finish the job
 
-After a successful submit, tell the user what they have and what comes next:
-
-- Give the pull request link from `pullRequest` in the output, and say that the review happens there.
-- Say that the template works at GoDaddy now, and that other registrars each onboard it themselves after the review merges the pull request.
-- Show the script and the component from `embed` in the output. Say which placeholders to replace: `domain` is each customer's domain name, and each variable in `params` gets that customer's value.
-- Offer the next step that fits, for example adding the HTML to a page or changing the button's text. Go to the "Embed the template" section earlier in this guide for the settings.
+After a successful submit, follow the review on the pull request, and put the HTML from `embed` in the output on your site. Go to the "Submit the template" and "Embed the template" sections earlier in this guide for the details.
