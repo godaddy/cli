@@ -1441,6 +1441,10 @@
         "$id": "https://godaddy.com/schemas/hosting/models/server.v1",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
+          "controlPanel": {
+            "readOnly": true,
+            "type": "string"
+          },
           "createdAt": {
             "$ref": "#/components/schemas/date-time",
             "readOnly": true
@@ -1454,6 +1458,10 @@
             "type": "string"
           },
           "name": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "osSpec": {
             "readOnly": true,
             "type": "string"
           },
@@ -1810,7 +1818,7 @@
       "url": "https://www.godaddy.com/legal/agreements/software-license-agreement"
     },
     "title": "Hosted Application Lifecycle Management API",
-    "version": "1.3.0"
+    "version": "1.3.1"
   },
   "openapi": "3.0.3",
   "paths": {

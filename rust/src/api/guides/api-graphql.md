@@ -45,7 +45,7 @@ GraphQL operations have their own dedicated set of commands.
 - Run `graphql get` with the operation's ID to show its details:
 
   ```
-  gddy api graphql get <id>
+  gddy api graphql get <operation-id>
   ```
 
 A GraphQL operation contains:
@@ -73,18 +73,18 @@ The global `--dry-run` flag short-circuits a `mutation` operation the same way i
 
 ## Find what's selectable
 
-`gddy api graphql get <id>` lists the operation's **Return Type** and its **Return Fields**, one level deep. If a field's `Type` column is a plain scalar (for example `String`, `Int`, or `ID`), that's the whole story. If it's something else (for example `ClassificationListsConnection`), look that type up on its own, independent of any operation.
+`gddy api graphql get <operation-id>` lists the operation's **Return Type** and its **Return Fields**, one level deep. If a field's `Type` column is a plain scalar (for example `String`, `Int`, or `ID`), that's the whole story. If it's something else (for example `ClassificationListsConnection`), look that type up on its own, independent of any operation.
 
 1. Look up the type, which shows the same kind of field list, or the allowed values for an enum:
 
    ```
-   gddy api graphql type get <TypeName>
+   gddy api graphql type get <type-name>
    ```
 
 2. (_Optional_) Repeat with whatever type name shows up next until you've finished identifying which paths to include in your `--select` argument.
 
    ```
-   gddy api graphql type get <NextTypeName>
+   gddy api graphql type get <next-type-name>
    ```
 
 For example, `edges` might be a `[SomethingEdge]`. Look up `SomethingEdge`, find its `node` field, then look up the type of `node`. Stop when the last segment of your path resolves.
@@ -96,7 +96,7 @@ A GraphQL type name is only unique within its own domain's schema. Two domains c
 - Pick one of the listed domains with `--domain`:
 
   ```
-  gddy api graphql type get <TypeName> --domain <domain>
+  gddy api graphql type get <type-name> --domain <domain>
   ```
 
 ## Get the whole schema at once
@@ -125,28 +125,28 @@ Get the wrapper operation as JSON to see the whole schema at once. The result's 
 
 ## Call a wrapper operation with your own query
 
-The wrapper operation itself (`postTaxGraphql`, `postCatalogGraphql`) keeps working exactly as before under the regular REST commands, if you'd rather hand-write the GraphQL query text yourself. `api call` takes a concrete path, not an operation ID. The GraphQL commands in this guide don't change it.
+The wrapper operation itself (`postTaxGraphql`, `postCatalogGraphql`) keeps working exactly as before under the regular REST commands, if you'd rather hand-write the GraphQL query text yourself.
 
-1. Get the path from `fullPath` in the output of the wrapper operation:
+1. Output which values the wrapper operation needs:
 
    ```
    gddy api operation get postTaxGraphql
    ```
 
-2. Call that path with your query as the body:
+2. Call the operation with your query as the body:
 
    ```
-   gddy api call /v2/commerce/stores/<storeId>/tax-subgraph --body '{"query": "...", "variables": {...}}'
+   gddy api call postTaxGraphql --param <name>=<value> --body '{"query": "...", "variables": {...}}'
    ```
 
 ## Command reference
 
 | Command | Purpose |
 | --- | --- |
-| `api graphql get <id>` | Full detail for one GraphQL operation |
-| `api graphql call <id> --arg name=value` | Call a GraphQL operation |
-| `api graphql type get <TypeName>` | Fields or values of a named GraphQL type |
-| `api graphql sdl get <wrapperOperationId>` | The actual GraphQL schema (SDL) text, verbatim |
+| `api graphql get <operation-id>` | Full detail for one GraphQL operation |
+| `api graphql call <operation-id> --arg name=value` | Call a GraphQL operation |
+| `api graphql type get <type-name>` | Fields or values of a named GraphQL type |
+| `api graphql sdl get <operation-id>` | The actual GraphQL schema (SDL) text, verbatim |
 
 ## Related
 

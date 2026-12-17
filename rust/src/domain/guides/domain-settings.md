@@ -12,69 +12,81 @@ Most setting changes run **asynchronously**: the command returns an operation ID
 
 ## Inspect your domains
 
-List the domains you own by running this command:
+List the domains you own, then show every detail for one of them, including auto-renew, transfer lock, nameservers, privacy, and expiry.
 
-```
-gddy domain list
-```
+1. List the domains you own:
 
-Show every detail for one domain you own, including auto-renew, transfer lock, nameservers, privacy, and expiry:
+   ```
+   gddy domain list
+   ```
 
-```
-gddy domain get example.com
-```
+2. Show the details for one domain:
+
+   ```
+   gddy domain get example.com
+   ```
 
 Use `get` after a settings change to confirm the value you expect.
 
-## Auto-renewal
+## Turn auto-renewal on or off
 
-When auto-renew is on, the domain renews automatically before it expires using the payment method on file. Turn it on or off for a domain you own:
+When auto-renew is on, the domain renews automatically before it expires using the payment method on file. Turning auto-renew off means the domain won't renew on its own. Renew it before it expires if you want to keep it.
 
-```
-gddy domain auto-renew set example.com --enable
-gddy domain auto-renew set example.com --disable
-```
+- Run `auto-renew set` for a domain you own, with exactly one of `--enable` or `--disable`:
 
-Pass exactly one of `--enable` or `--disable`. Turning auto-renew off means the domain won't renew on its own. Renew it before it expires if you want to keep it.
+  ```
+  # Turn auto-renew on
+  gddy domain auto-renew set example.com --enable
 
-## Transfer lock
+  # Turn auto-renew off
+  gddy domain auto-renew set example.com --disable
+  ```
 
-Transfer lock (registrar lock) blocks outbound transfers to another registrar while it's on. Lock or unlock a domain you own:
+## Lock or unlock a domain for transfer
 
-```
-gddy domain transfer-lock set example.com --enable
-gddy domain transfer-lock set example.com --disable
-```
+Transfer lock (registrar lock) blocks outbound transfers to another registrar while it's on. Unlock only when you intend to allow a transfer away from GoDaddy. Lock the domain again if you decide not to transfer it.
 
-Pass exactly one of `--enable` or `--disable`. Unlock only when you intend to allow a transfer away from GoDaddy. Re-enable the lock after completing the transfer.
+- Run `transfer-lock set` for a domain you own, with exactly one of `--enable` or `--disable`:
+
+  ```
+  # Lock the domain
+  gddy domain transfer-lock set example.com --enable
+
+  # Unlock the domain
+  gddy domain transfer-lock set example.com --disable
+  ```
 
 AI assistants: Before using `--disable` on transfer lock, confirm the end user intends to allow outbound transfer of this domain. Unlocking removes registrar-level protection against unauthorized transfers.
 
-## Nameservers
+## Replace the nameservers
 
-Replace the full set of nameservers for a domain you own. Pass `--nameserver` once per host. This overwrites the existing nameservers:
+This replaces the nameservers of your domain. You only need this command if you want to manage your DNS records in a system other than GoDaddy. For instructions on managing your DNS records through GoDaddy, run `gddy guide dns`.
 
-```
-gddy domain nameserver set example.com \
-  --nameserver ns1.example.net \
-  --nameserver ns2.example.net
-```
+- Run `nameserver set` for the domain, and pass `--nameserver` once per host:
 
-Confirm with `gddy domain get example.com` after the operation finishes. Changing nameservers doesn't change DNS *records* at GoDaddy. Use `gddy guide dns` for those.
+  ```
+  gddy domain nameserver set example.com \
+    --nameserver ns1.example.net \
+    --nameserver ns2.example.net
+  ```
+
+Confirm with `gddy domain get example.com` after the operation finishes.
 
 ## Check an async operation
 
-Setting changes return an `operationId` and a `status`. When the status is still in progress, re-check until it finishes:
+Setting changes return an `operationId` and a `status`. When the status is still in progress, re-check until it finishes, then confirm the domain itself.
 
-```
-gddy domain operation status <operation-id>
-```
+1. Check the operation:
 
-Then confirm the domain itself:
+   ```
+   gddy domain operation status <operation-id>
+   ```
 
-```
-gddy domain get example.com
-```
+2. Confirm the domain:
+
+   ```
+   gddy domain get example.com
+   ```
 
 If a change fails, the operation status (or the original command error) explains why. Fix the issue and try again if appropriate.
 

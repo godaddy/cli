@@ -210,9 +210,23 @@ pub async fn execute_and_observe_metadata_only(
     client: &reqwest::Client,
     request: reqwest::Request,
 ) -> reqwest::Result<reqwest::Response> {
+    execute_and_observe_metadata_only_with_headers(client, request, |_, _| None).await
+}
+
+/// Uses the supplied header projection for the observer. The projection can
+/// inspect the status and headers, but has no access to the response body.
+/// Returning `None` retains the original trace headers.
+pub async fn execute_and_observe_metadata_only_with_headers(
+    client: &reqwest::Client,
+    request: reqwest::Request,
+    project_headers: impl FnOnce(reqwest::StatusCode, &HeaderMap) -> Option<HeaderMap>,
+) -> reqwest::Result<reqwest::Response> {
     let response = client.execute(request).await?;
+    let status = response.status();
+    let headers = response.headers();
+    let projected = project_headers(status, headers);
     if let Some(observer) = current_observer() {
-        observer.on_response(response.status(), response.headers(), WITHHELD_BODY);
+        observer.on_response(status, projected.as_ref().unwrap_or(headers), WITHHELD_BODY);
     }
     Ok(response)
 }

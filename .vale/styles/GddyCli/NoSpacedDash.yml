@@ -13,7 +13,7 @@
 # The rule reads the raw text, because Vale drops inline code from sentence text, and the common
 # case is a command followed by a dash: `gddy dns list` - list records. The items under 'raw' are
 # joined into one pattern, so this is one alternation.
-# Tests: .vale/tests/NoSpacedDash. Run rust/scripts/test-vale-rules.sh.
+# Tests: .vale/tests/NoSpacedDash. Run .github/scripts/test-vale-rules.sh.
 extends: existence
 message: "Replace the spaced dash. It is an em dash in disguise. In a list, write 'term: description'. In a sentence, use a colon, comma, period or parentheses."
 level: error

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use cli_engine::{
-    CliCoreError, Credential, CredentialRequest, Result,
+    Credential, CredentialRequest, Result,
     auth::{AuthProvider, pkce::PkceAuthProvider},
 };
 
@@ -63,6 +63,9 @@ fn build_provider(env: &GddyEnvConfig) -> PkceAuthProvider {
         env.client_id.clone(),
         scopes::DEFAULT_OAUTH_SCOPES,
     )
+    // Identity and refresh plumbing, not data access: a login narrowed with
+    // `--only-scopes` must still be able to identify the user and renew itself.
+    .with_always_requested_scopes(scopes::DIRECTIVES)
     .with_app_id(environments::APP_ID)
     .with_ephemeral_redirect_port()
     .with_environments(Arc::clone(environments::instance()))
@@ -129,31 +132,6 @@ fn log_resolved_oauth(env: &GddyEnvConfig) {
     );
 }
 
-/// Rejects any scope in `requested` that isn't registered in [`scopes`] —
-/// [`scopes::ALL`] plus the standalone [`scopes::DIRECTIVES`] scopes.
-///
-/// A scope missing from that list is, by construction, either misspelled or
-/// was never registered on the CLI's OAuth client (see the "Adding a scope"
-/// steps in the [`scopes`] module docs), so the authorization server would
-/// reject it anyway. Catching it here turns that into a clear, local error
-/// instead of the auth server's `invalid_scope`.
-fn validate_requested_scopes(requested: &[String]) -> Result<()> {
-    let mut seen = std::collections::HashSet::new();
-    let unknown: Vec<&str> = requested
-        .iter()
-        .map(String::as_str)
-        .filter(|scope| !scopes::DIRECTIVES.contains(scope) && !scopes::ALL.contains(scope))
-        .filter(|scope| seen.insert(*scope))
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    Err(CliCoreError::message(format!(
-        "unsupported OAuth scope(s) requested: {}",
-        unknown.join(", ")
-    )))
-}
-
 #[async_trait]
 impl AuthProvider for GoDaddyAuthProvider {
     fn name(&self) -> &str {
@@ -174,23 +152,34 @@ impl AuthProvider for GoDaddyAuthProvider {
         if let Some(entry) = pat::resolve_pat(req.env).await {
             return Ok(pat_credential(req.env, &entry));
         }
-        // `Dispatcher::login_with_scopes` (the handler behind `auth login
-        // --scope`) synthesizes its `CredentialRequest` with an empty command
-        // path — no ordinary command routes through `get_credential_for` with
-        // `command` unset. That makes it the one place to validate explicitly
-        // *requested* scopes against the CLI's authoritative registry before
-        // asking the authorization server, so a misspelled or unregistered
-        // `--scope` fails fast with a readable message instead of surfacing as
-        // the auth server's opaque `invalid_scope`. Regular commands'
+        // `Dispatcher::login_with_scope_mode` (the handler behind `auth login
+        // --scope` and `--only-scopes`) synthesizes its `CredentialRequest`
+        // with an empty command path — no ordinary command routes through
+        // `get_credential_for` with `command` unset. That makes it the one
+        // place to turn explicitly *requested* scopes, which may be selectors
+        // such as `read` or `shopping.*`, into concrete scopes and to check
+        // them against the CLI's authoritative registry before asking the
+        // authorization server, so a misspelled or unregistered `--scope` fails
+        // fast with a readable message instead of surfacing as the auth
+        // server's opaque `invalid_scope`. Regular commands'
         // `with_scopes`-declared scopes, and `api call --scope`'s ad-hoc
         // catalog-derived scopes, are deliberately not re-validated here — see
         // the module docs on [`scopes`] for why those fall outside the
         // registry.
-        if req.command.is_empty() {
-            validate_requested_scopes(&req.meta.scopes)?;
-        }
         let provider = self.provider_for(req.env)?;
-        provider.get_credential_for(req).await
+        if !req.command.is_empty() {
+            return provider.get_credential_for(req).await;
+        }
+        let mut meta = req.meta.clone();
+        meta.set_scopes(scopes::expand_selectors(&req.meta.scopes)?);
+        provider
+            .get_credential_for(&CredentialRequest::new(
+                req.env,
+                req.command,
+                req.tier,
+                &meta,
+            ))
+            .await
     }
 
     async fn status(&self, env: &str) -> Result<Credential> {
@@ -247,63 +236,6 @@ impl AuthProvider for GoDaddyAuthProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn validate_requested_scopes_accepts_known_and_empty() {
-        assert!(validate_requested_scopes(&[]).is_ok());
-        assert!(validate_requested_scopes(&[scopes::DOMAINS_READ.to_owned()]).is_ok());
-        assert!(
-            validate_requested_scopes(&[
-                scopes::DOMAINS_READ.to_owned(),
-                scopes::HOSTING_APPLICATION_READ.to_owned(),
-            ])
-            .is_ok()
-        );
-    }
-
-    #[test]
-    fn validate_requested_scopes_accepts_directive_scopes() {
-        for scope in scopes::DIRECTIVES {
-            assert!(
-                validate_requested_scopes(&[(*scope).to_owned()]).is_ok(),
-                "directive scope {scope:?} was rejected"
-            );
-        }
-    }
-
-    #[test]
-    fn validate_requested_scopes_rejects_unregistered_scope() {
-        let err = validate_requested_scopes(&["domains.domain:write".to_owned()])
-            .expect_err("scope is not in the registry");
-        assert_eq!(
-            err.to_string(),
-            "unsupported OAuth scope(s) requested: domains.domain:write"
-        );
-    }
-
-    #[test]
-    fn validate_requested_scopes_reports_every_unknown_scope() {
-        let err = validate_requested_scopes(&[
-            scopes::DOMAINS_READ.to_owned(),
-            "bogus:scope".to_owned(),
-            "another:bogus".to_owned(),
-        ])
-        .expect_err("two scopes are not in the registry");
-        let message = err.to_string();
-        assert!(message.contains("bogus:scope"));
-        assert!(message.contains("another:bogus"));
-        assert!(!message.contains(scopes::DOMAINS_READ));
-    }
-
-    #[test]
-    fn validate_requested_scopes_dedupes_repeated_unknown_scopes() {
-        let err = validate_requested_scopes(&["bogus:scope".to_owned(), "bogus:scope".to_owned()])
-            .expect_err("scope is not in the registry");
-        assert_eq!(
-            err.to_string(),
-            "unsupported OAuth scope(s) requested: bogus:scope"
-        );
-    }
 
     /// PAT scopes are opaque and enforced entirely server-side (see
     /// `src/pat/guides/auth.md`); the CLI must never fabricate a scopes list

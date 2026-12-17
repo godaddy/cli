@@ -848,7 +848,7 @@
     "DomainOperationStatus": {
       "$id": "https://godaddy.com/schemas/domains/domain-lifecycle/domain-operation-status.v3",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "The execution state of an asynchronous domain operation. CONFIRMED — operation has been accepted and is queued for execution. EXECUTING — operation is actively being processed by the registry or downstream systems. COMPLETED — operation finished successfully; result data is available. FAILED — operation terminated with an unrecoverable error; error detail is attached.\n",
+      "description": "The execution state of an asynchronous domain operation. CONFIRMED — operation has been accepted and is queued for execution. EXECUTING — operation is actively being processed by the registry or downstream systems. COMPLETED — operation finished successfully; result data is available. FAILED — operation terminated with an unrecoverable error; error detail is attached. PARTIAL_SUCCESS — batch operations only: all domains reached a terminal state but results are mixed (some domains registered successfully, others failed). Inspect the per-domain items for individual outcomes. This is a terminal status; stop polling when reached.\n",
       "title": "Domain Operation Status",
       "type": "string"
     },
@@ -3419,5 +3419,5 @@
   ],
   "name": "domains",
   "title": "Domain Lifecycle Management API",
-  "version": "3.9.0"
+  "version": "3.10.0"
 }

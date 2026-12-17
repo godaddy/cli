@@ -56,6 +56,8 @@ declare_scopes! {
             HOSTING_SECRET_READ => "hosting.secret:read",
             /// Create, update, or delete application secrets
             HOSTING_SECRET_WRITE => "hosting.secret:write",
+            /// Check availability and read results for WordPress site commands
+            HOSTING_EXECUTION_READ => "hosting.execution:read",
             /// Read application logs
             HOSTING_LOG_READ => "hosting.log:read",
             /// Read domains attached to hosting applications
@@ -80,6 +82,8 @@ declare_scopes! {
             /// Browse and resolve Shopping catalog products
             SHOPPING_CATALOG_READ => "shopping.catalog:read",
 
+            /// Read a Commerce store's details
+            COMMERCE_STORE_READ => "commerce.store:read",
             /// Create sandbox test stores
             COMMERCE_ONBOARDING_APPLICATION_WRITE => "commerce.onboarding-application:write",
         }
@@ -94,6 +98,10 @@ declare_scopes! {
             // disabling transfer-lock allows outbound transfer; disabling auto-renew risks expiry.
             /// Update domain settings (auto-renew, transfer lock)
             DOMAINS_DOMAIN_UPDATE => "domains.domain:update",
+
+            // Can take a live site offline.
+            /// Run commands on a live WordPress site
+            HOSTING_EXECUTION_EXECUTE => "hosting.execution:execute",
 
             // Can take a server, and the sites on it, offline.
             /// Start, stop, and restart virtual private servers

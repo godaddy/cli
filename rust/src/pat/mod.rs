@@ -110,7 +110,7 @@ pub fn registry_path() -> Option<std::path::PathBuf> {
     dirs::config_dir().map(|d| d.join("gddy").join(PAT_FILE_NAME))
 }
 
-fn env_var_for(env: &str) -> String {
+pub(crate) fn env_var_for(env: &str) -> String {
     format!("{}_{}", PAT_ENV_VAR, environments::env_prefix(env))
 }
 
@@ -292,18 +292,14 @@ pub fn module() -> Module {
             GroupSpec::new("pat", "Manage Personal Access Tokens (PATs)")
                 .with_alias("pats")
                 .with_long(
-                    "Store and manage Personal Access Tokens for non-interactive GoDaddy \
-                         authentication. PATs are created in the Developer Portal and are useful \
-                         for CI/CD pipelines and scripts where browser-based OAuth isn't \
-                         possible.\n\
-                         \n\
-                         • create: open the browser to generate a new PAT\n\
-                         • add: store a PAT for an environment (reads from stdin)\n\
-                         • list: show stored PATs (last-four only)\n\
-                         • remove: delete the PAT for an environment\n\
-                         \n\
-                         PATs can also be supplied with the GDDY_PAT or GDDY_PAT_<ENV> \
-                         environment variables. Go to `gddy guide auth` for how authentication works.",
+                    "Store and manage Personal Access Tokens for non-interactive \
+                    GoDaddy authentication. PATs are created in the Developer \
+                    Portal and are useful for CI/CD pipelines and scripts where \
+                    browser-based OAuth isn't possible.\n\
+                    \n\
+                    PATs can also be supplied with the GDDY_PAT or \
+                    GDDY_PAT_<ENV> environment variables. Run \
+                    `gddy guide auth` for docs on how authentication works.",
                 ),
         )
         .with_command(create_command())
