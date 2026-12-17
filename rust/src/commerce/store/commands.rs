@@ -68,7 +68,6 @@ pub(crate) fn group() -> RuntimeGroupSpec {
     .with_command(use_command())
     .with_command(current_command())
     .with_command(clear_command())
-    .with_command(super::archive::command())
 }
 
 #[derive(Debug, Clone, clap::Args)]

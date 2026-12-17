@@ -105,10 +105,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 testing apps. Card payments on it never charge real money. You can only create \
                 sandbox stores, so pass --sandbox.\n\
                 \n\
-                The new store becomes the store the other commerce commands use. You get one \
-                sandbox store: if the store you selected is already an active sandbox store, \
-                the command shows it instead of creating another. Archive it with \
-                `gddy commerce store archive` to create a new one.\n\
+                The new store becomes the store the other commerce commands use. If the store \
+                you selected is already an active sandbox store, the command shows it instead \
+                of creating another.\n\
                 \n\
                 To take test card payments, enable GoDaddy Payments on the store afterwards with \
                 `gddy platform app enable gddy-payments --store-id <store-id>`.\n\

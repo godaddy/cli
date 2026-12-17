@@ -13,7 +13,6 @@
 //! only place to see it is the developer portal's "Your stores" page, which
 //! [`find_your_store_id_hint`] points to for the active environment.
 
-mod archive;
 mod commands;
 pub(crate) mod context;
 mod create;

@@ -84,8 +84,6 @@ declare_scopes! {
 
             /// Read a Commerce store's details
             COMMERCE_STORE_READ => "commerce.store:read",
-            /// Archive sandbox test stores
-            COMMERCE_STORE_UPDATE => "commerce.store:update",
             /// Create sandbox test stores
             COMMERCE_ONBOARDING_APPLICATION_WRITE => "commerce.onboarding-application:write",
         }
