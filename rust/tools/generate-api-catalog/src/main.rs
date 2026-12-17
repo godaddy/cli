@@ -60,6 +60,8 @@ struct CatalogManifest {
 
 #[derive(Debug, Deserialize)]
 struct ExistingManifestEntry {
+    #[serde(default, rename = "sourceRepo")]
+    source_repo: Option<String>,
     #[serde(default, rename = "sourceSha")]
     source_sha: Option<String>,
 }
@@ -70,13 +72,22 @@ struct ExistingManifest {
     domains: BTreeMap<String, ExistingManifestEntry>,
 }
 
-fn load_existing_manifest(output_dir: &Path) -> BTreeMap<String, ExistingManifestEntry> {
+fn load_existing_manifest(
+    output_dir: &Path,
+    partial: bool,
+) -> Result<BTreeMap<String, ExistingManifestEntry>> {
     let path = output_dir.join("manifest.json");
-    std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<ExistingManifest>(&s).ok())
-        .map(|m| m.domains)
-        .unwrap_or_default()
+    match std::fs::read_to_string(&path) {
+        Ok(s) => {
+            let m: ExistingManifest =
+                serde_json::from_str(&s).context("failed to parse existing manifest.json")?;
+            Ok(m.domains)
+        }
+        Err(e) if partial => {
+            bail!("partial mode requires an existing manifest.json but it could not be read: {e}");
+        }
+        Err(_) => Ok(BTreeMap::new()),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -191,8 +202,8 @@ fn main() -> Result<()> {
         bail!("no specification repositories discovered — refusing to overwrite catalog output");
     }
 
-    let existing = load_existing_manifest(&output_dir);
     let is_partial = std::env::var("API_CATALOG_PARTIAL").is_ok_and(|v| v == "1");
+    let existing = load_existing_manifest(&output_dir, is_partial)?;
 
     // In partial mode, start from the existing manifest so untouched domains
     // are preserved. Full runs start fresh and remove stale files at the end.
@@ -218,7 +229,7 @@ fn main() -> Result<()> {
                             file: format!("{k}.json"),
                             title,
                             endpoint_count: ep_count,
-                            source_repo: String::new(),
+                            source_repo: v.source_repo.clone().unwrap_or_default(),
                             source_sha: v.source_sha.clone().unwrap_or_default(),
                         },
                     )

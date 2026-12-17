@@ -11,10 +11,6 @@ name: API catalog drift
 # developer.godaddy.com endpoint (no app token needed) and is best-effort: a
 # fetch failure logs a warning and leaves `domains-client/openapi/domains.oas3.json`
 # untouched rather than failing this job — see `domains_merge::refresh`.
-#
-# Targeted sync: when triggered via workflow_dispatch with a source_repo input,
-# only that repository is processed. If it is not yet in api-catalog-sources.json,
-# the workflow auto-onboards it before running the tool, then opens a PR.
 
 on:
   schedule:
@@ -22,36 +18,13 @@ on:
   push:
     branches:
       - main
-  workflow_dispatch:
-    inputs:
-      source_repo:
-        description: >
-          Repository name to sync (e.g. commerce.stores-specification).
-          Leave empty to run the full drift check.
-        required: false
-        type: string
-      tag:
-        description: >
-          Git tag or ref to sync from (e.g. v2.1.0). Defaults to HEAD.
-        required: false
-        type: string
-      allow_onboard:
-        description: >
-          Set to true when onboarding a new API that has no entry in
-          api-catalog-sources.json yet. Existing APIs are resolved automatically.
-        required: false
-        type: boolean
-        default: false
+  workflow_dispatch: {}
 
 permissions:
   contents: read
 
 jobs:
-  # --------------------------------------------------------------------------
-  # Full drift check — cron, push, or bare workflow_dispatch (no source_repo)
-  # --------------------------------------------------------------------------
   drift:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.source_repo == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -99,161 +72,3 @@ jobs:
             exit 1
           fi
           echo "API catalog and domains-client codegen spec are in sync with upstream specs."
-
-  # --------------------------------------------------------------------------
-  # Targeted sync — workflow_dispatch with a source_repo
-  # --------------------------------------------------------------------------
-  sync:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.source_repo != '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: write
-      pull-requests: write
-    defaults:
-      run:
-        working-directory: rust
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-
-      - name: Generate spec-sync app token
-        id: spec-sync-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          client-id: ${{ secrets.SPEC_SYNC_CLIENT_ID }}
-          private-key: ${{ secrets.SPEC_SYNC_PRIVATE_KEY }}
-          owner: gdcorp-platform
-          permission-contents: read
-
-      - name: Parse inputs
-        id: parse
-        working-directory: .
-        env:
-          SOURCE_REPO: ${{ inputs.source_repo }}
-          TAG: ${{ inputs.tag }}
-        run: |
-          # Validate inputs before any use.
-          if [[ ! "$SOURCE_REPO" =~ ^[A-Za-z0-9._-]+-specification$ ]]; then
-            echo "::error::source_repo must be a repository name ending with -specification (got: '${SOURCE_REPO}')"
-            exit 1
-          fi
-          if [ -n "$TAG" ] && [[ ! "$TAG" =~ ^[A-Za-z0-9._/-]+$ ]]; then
-            echo "::error::tag contains invalid characters (got: '${TAG}')"
-            exit 1
-          fi
-
-          # Derive domain: strip -specification suffix, take part after first dot
-          API="${SOURCE_REPO%-specification}"
-
-          # Domain: part after the first dot, or the whole API name if no dot
-          if [[ "$API" == *.* ]]; then
-            DOMAIN="${API#*.}"
-          else
-            DOMAIN="$API"
-          fi
-
-          echo "repo=$SOURCE_REPO" >> "$GITHUB_OUTPUT"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "domain=$DOMAIN" >> "$GITHUB_OUTPUT"
-          echo "api=$API" >> "$GITHUB_OUTPUT"
-
-      - name: Resolve or onboard source entry
-        id: onboard
-        working-directory: .
-        env:
-          REPO: ${{ steps.parse.outputs.repo }}
-          DOMAIN: ${{ steps.parse.outputs.domain }}
-          ALLOW_ONBOARD: ${{ inputs.allow_onboard }}
-        run: |
-          SOURCES="rust/api-catalog-sources.json"
-          IS_NEW="false"
-
-          # Check if repository is already declared
-          if ! jq -e --arg repo "$REPO" '.remote[] | select(.repository == $repo)' "$SOURCES" > /dev/null 2>&1; then
-            if [ "$ALLOW_ONBOARD" != "true" ]; then
-              echo "::error::Repository '$REPO' is not in api-catalog-sources.json. Set allow_onboard to true when onboarding a new API."
-              exit 1
-            fi
-
-            echo "New API spec: adding $REPO as domain '$DOMAIN'"
-            IS_NEW="true"
-
-            # Check for domain collision
-            if jq -e --arg domain "$DOMAIN" '.remote[] | select(.domain == $domain)' "$SOURCES" > /dev/null 2>&1; then
-              echo "::error::Domain '$DOMAIN' already exists in $SOURCES but maps to a different repository"
-              exit 1
-            fi
-
-            # Append the new entry
-            jq --arg domain "$DOMAIN" --arg repo "$REPO" \
-              '.remote += [{"domain": $domain, "repository": $repo}]' \
-              "$SOURCES" > "${SOURCES}.tmp" && mv "${SOURCES}.tmp" "$SOURCES"
-          fi
-
-          echo "is_new=$IS_NEW" >> "$GITHUB_OUTPUT"
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
-
-      - name: Regenerate catalog for target repo
-        env:
-          GITHUB_TOKEN: ${{ steps.spec-sync-token.outputs.token }}
-          API_CATALOG_REPOS: ${{ steps.parse.outputs.repo }}
-          API_CATALOG_REPO_REFS: ${{ steps.parse.outputs.tag != '' && format('{0}={1}', steps.parse.outputs.repo, steps.parse.outputs.tag) || '' }}
-          API_CATALOG_PARTIAL: "1"
-        run: cargo run -p generate-api-catalog
-
-      - name: Create pull request
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ steps.parse.outputs.repo }}
-          DOMAIN: ${{ steps.parse.outputs.domain }}
-          TAG: ${{ steps.parse.outputs.tag }}
-          IS_NEW: ${{ steps.onboard.outputs.is_new }}
-        run: |
-          BRANCH="api-catalog-sync/${DOMAIN}"
-          TITLE="chore(api-catalog): sync ${DOMAIN}"
-          if [ -n "$TAG" ]; then
-            TITLE="chore(api-catalog): sync ${DOMAIN} at ${TAG}"
-          fi
-
-          BODY="Syncs the \`${DOMAIN}\` API catalog entry from \`${REPO}\`."
-          if [ -n "$TAG" ]; then
-            BODY="${BODY}\nRef: \`${TAG}\`"
-          fi
-          if [ "$IS_NEW" = "true" ]; then
-            BODY="${BODY}\n\n**New API** — onboarded into \`api-catalog-sources.json\`."
-          fi
-
-          # Scope staging to catalog outputs and codegen specs only.
-          CATALOG_PATHS="rust/schemas/api rust/api-catalog-sources.json"
-          CATALOG_PATHS="$CATALOG_PATHS rust/domains-client/openapi/domains.oas3.json"
-          CATALOG_PATHS="$CATALOG_PATHS rust/hosting-client/openapi/hosting.oas3.json"
-          CATALOG_PATHS="$CATALOG_PATHS rust/email-client/openapi/email.oas3.json"
-          CATALOG_PATHS="$CATALOG_PATHS rust/commerce-client/openapi/commerce.oas3.json"
-          CATALOG_PATHS="$CATALOG_PATHS rust/shopping-client/openapi/shopping.oas3.json"
-          CATALOG_PATHS="$CATALOG_PATHS rust/platform-app-client/graphql/schema.graphql"
-          CATALOG_PATHS="$CATALOG_PATHS rust/schemas/graphql/catalog-products.graphql"
-
-          # Check for changes
-          if git diff --quiet -- $CATALOG_PATHS; then
-            echo "No changes detected — catalog is already up to date."
-            exit 0
-          fi
-
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$BRANCH"
-          git add -A -- $CATALOG_PATHS
-          git commit -m "$TITLE"
-          git push -u origin "$BRANCH" --force-with-lease
-
-          # Create or update PR
-          EXISTING_PR=$(gh pr list --head "$BRANCH" --json number --jq '.[0].number' 2>/dev/null || true)
-          if [ -n "$EXISTING_PR" ]; then
-            echo "Updating existing PR #${EXISTING_PR}"
-          else
-            gh pr create --title "$TITLE" --body "$(echo -e "$BODY")"
-          fi
