@@ -28,7 +28,7 @@ To create a WordPress site, start the create operation and then read the new sit
    gddy hosting app create --app-type MHWP --name my-site
    ```
 
-2. Poll until the operation shows `COMPLETED` or `FAILED`, then take `app.id` from the response:
+2. Poll until the operation shows `COMPLETED` or `FAILED`, then, if it shows `COMPLETED`, take `app.id` from the response:
 
    ```sh
    gddy hosting operation get --operation-id <operation-id>
