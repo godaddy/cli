@@ -51,6 +51,7 @@ From a practical perspective, contributions are as simple as:
   the fix.
 - If possible, and if applicable, please also add/update unit tests for your
   changes.
+- In your pull request description, illustrate the user experience through screenshots or CLI session transcripts. Show as a before/after when changing an existing experience.
 - Push the changes to your fork and submit a pull request to the `main` branch
   of the project's repository.
 
@@ -88,19 +89,15 @@ cargo check
 cargo run -p generate-api-catalog
 ```
 
-If the CI "API catalog drift" check fails, see [Updating embedded API specs](docs/maintainers.md#updating-embedded-api-specs).
-
 Adding a pre-release command, or wondering why one is hidden behind the default build? See [`docs/feature-flags.md`](docs/feature-flags.md).
 
 ## Code Review
 
 Any open source project relies heavily on code review to improve software
-quality:
-
-> All significant changes, by all developers, must be reviewed before they are
-> committed to the repository. Code reviews are conducted on GitHub through
-> comments on pull requests or commits. The developer responsible for a code
-> change is also responsible for making all necessary review-related changes.
+quality. All significant changes, by all developers, must be reviewed before
+they are committed to the repository. Code reviews are conducted on GitHub
+through comments on pull requests or commits. The developer responsible for a
+code change is also responsible for making all necessary review-related changes.
 
 Sometimes code reviews will take longer than you would hope for, especially for
 larger features. Here are some accepted ways to speed up review times for your

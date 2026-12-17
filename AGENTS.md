@@ -69,7 +69,6 @@ Search the codebase and `cli-engine` before writing a helper; reviewers reject d
 - Command descriptions are short imperatives from the user's point of view; give flags concrete examples and discoverable values; show where prerequisite values (IDs) come from.
 - Don't expose internals (retry mechanics, generated keys, etc.) in normal help or output; when something fails, put the suggested next step in the error `fix`.
 - Avoid raw JSON inputs in the main flow. Guides should use soft line breaks (hard breaks only in shell examples).
-- PR descriptions must match implemented behavior.
 
 Full checklist: [Command authoring](./docs/command-authoring.md).
 
@@ -88,3 +87,10 @@ When you write or change a guide (`rust/src/*/guides/*.md`), follow `.agents/ski
 - The `bundle_extension` function spawns `esbuild` as a subprocess.
 - It searches `node_modules/.bin/esbuild` walking up from CWD, then falls back to PATH.
 - Users need esbuild available (via `npm`/`pnpm` install or globally).
+
+## Pull Requests (Required)
+
+- PR descriptions must match implemented behavior.
+- When a PR changes what a user sees or does (command output, help text, guides, prompts, errors, flags), the description must show the user experience with a CLI session transcript or screenshot. When it changes an existing experience, show before and after. PRs with no user-visible effect (refactors, CI, internal docs) don't need one.
+- Reviewers: if a PR changes user-visible behavior and the description has no transcript or screenshot, ask for one.
+- Use the PR template at `.github/pull_request_template.md` for the description.
