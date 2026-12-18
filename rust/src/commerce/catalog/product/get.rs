@@ -1,8 +1,10 @@
 //! `gddy commerce catalog product get` — one product's details.
 
-use std::future::Future;
+use std::{future::Future, result::Result as StdResult};
 
-use cli_engine::{CommandResult, CommandSpec, Result, RuntimeCommandSpec, TableColumn, Tier};
+use cli_engine::{
+    CliCoreError, CommandResult, CommandSpec, Result, RuntimeCommandSpec, TableColumn, Tier,
+};
 use serde_json::{Value, to_value};
 use uuid::Uuid;
 
@@ -17,6 +19,7 @@ use crate::{
     scopes::COMMERCE_PRODUCT_READ,
 };
 
+// Also what `create`, `update` and `archive` print: the product as it now is.
 output_schema!(ProductResult {
     "id": "string";
     "name": "string";
@@ -33,7 +36,7 @@ output_schema!(ProductResult {
 });
 
 /// The fields `get` shows people, labelled in merchant terms.
-fn view_columns() -> Vec<TableColumn> {
+pub(super) fn view_columns() -> Vec<TableColumn> {
     vec![
         TableColumn::new("id", "ID"),
         TableColumn::new("label", "Name"),
@@ -55,7 +58,7 @@ struct GetArgs {
     store: StoreIdArg,
 
     /// The product to show, as listed by `gddy commerce catalog product list`.
-    #[arg(value_name = "PRODUCT_ID")]
+    #[arg(value_name = "PRODUCT_ID", value_parser = parse_product_id)]
     product_id: String,
 }
 
@@ -90,10 +93,14 @@ where
     F: FnOnce() -> Fut,
     Fut: Future<Output = Result<CatalogClient>>,
 {
-    let store_flag = args.store.store_id.as_deref();
-    let product_id = parse_product_id(&args.product_id, store_flag)?;
     let client = connect().await?;
-    show(&client, &product_id, env, args.store.store_id.as_deref()).await
+    show(
+        &client,
+        &args.product_id,
+        env,
+        args.store.store_id.as_deref(),
+    )
+    .await
 }
 
 /// The command that lists the store's products, for a hint to send the person to,
@@ -101,7 +108,7 @@ where
 /// selected store, or fail if there is none. The id is repeated only in its
 /// canonical form and only if it is one, so nothing else a person typed is ever
 /// put into a suggested command.
-fn list_command(store_flag: Option<&str>) -> String {
+pub(super) fn list_command(store_flag: Option<&str>) -> String {
     let store = store_flag.and_then(|id| Uuid::parse_str(id.trim()).ok());
     match store {
         Some(id) => format!(
@@ -112,22 +119,37 @@ fn list_command(store_flag: Option<&str>) -> String {
     }
 }
 
-/// The product id in the form the API takes: a UUID, hyphenated. Checked here,
-/// before anything is sent, so a mistyped id is named as one instead of coming
-/// back as a refused request.
-fn parse_product_id(value: &str, store_flag: Option<&str>) -> Result<String> {
+/// A `PRODUCT_ID` argument in the form the API takes: a UUID, hyphenated. Checked
+/// as arguments are parsed, before sign-in and before anything is sent, so a
+/// mistyped id is named as one whether or not the person is signed in.
+pub(super) fn parse_product_id(value: &str) -> StdResult<String, String> {
     Uuid::parse_str(value.trim())
         .map(|id| id.hyphenated().to_string())
         .map_err(|_| {
-            GddyError::validation(format!("{value:?} is not a product id"))
-                .with_fix(format!(
-                    "A product id is a UUID such as 6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b. \
-                     Find it with: {}",
-                    list_command(store_flag)
-                ))
-                .with_system("commerce")
-                .into_cli_error()
+            format!(
+                "{value:?} is not a product id; a product id is a UUID such as \
+                 6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b. Find it with: {}",
+                list_command(None)
+            )
         })
+}
+
+/// The error for a product the store does not have: it names the product and
+/// the environment, and says how to find real ones.
+pub(super) fn product_not_found(
+    product_id: &str,
+    env: &str,
+    store_flag: Option<&str>,
+) -> CliCoreError {
+    GddyError::not_found(format!(
+        "no product {product_id:?} was found in this store in the {env} environment"
+    ))
+    .with_fix(format!(
+        "List the store's products with: {}",
+        list_command(store_flag)
+    ))
+    .with_system("commerce")
+    .into_cli_error()
 }
 
 /// Reads one product and shows it. A product the store does not have is a
@@ -138,17 +160,10 @@ async fn show(
     env: &str,
     store_flag: Option<&str>,
 ) -> Result<CommandResult> {
-    let product = client.get_product(product_id).await?.ok_or_else(|| {
-        GddyError::not_found(format!(
-            "no product {product_id:?} was found in this store in the {env} environment"
-        ))
-        .with_fix(format!(
-            "List the store's products with: {}",
-            list_command(store_flag)
-        ))
-        .with_system("commerce")
-        .into_cli_error()
-    })?;
+    let product = client
+        .get_product(product_id)
+        .await?
+        .ok_or_else(|| product_not_found(product_id, env, store_flag))?;
     let data: Value = to_value(ProductDetail::from(product)).map_err(|_| {
         GddyError::unexpected("the product could not be shown")
             .with_system("commerce")
