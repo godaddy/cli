@@ -54,15 +54,6 @@ fn empty_page() -> Value {
     } } })
 }
 
-async fn serve(server: &MockServer, when: impl FnOnce(httpmock::When) -> httpmock::When) {
-    server
-        .mock_async(|w, then| {
-            when(w.method(POST));
-            then.status(200).json_body(empty_page());
-        })
-        .await;
-}
-
 #[tokio::test]
 async fn a_request_goes_to_the_store_scoped_subgraph_with_its_headers() {
     let server = MockServer::start_async().await;
@@ -193,8 +184,7 @@ async fn a_page_of_products_is_returned_with_its_cursor() {
                 "edges": [{ "node": {
                     "id": "p-1", "name": "tee", "label": "Tee", "status": "ACTIVE",
                     "type": "PHYSICAL", "description": null, "skuCount": 3,
-                    "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
-                    "priceRange": null, "compareAtPriceRange": null
+                    "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z"
                 } }]
             } } }));
         })
@@ -599,8 +589,7 @@ async fn requests_reach_the_transport_observer_without_their_bodies() {
                 "edges": [{ "node": {
                     "id": "p-1", "name": "tee", "label": "SECRET-LABEL", "status": "ACTIVE",
                     "type": "PHYSICAL", "description": "SECRET-DESCRIPTION", "skuCount": 1,
-                    "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
-                    "priceRange": null, "compareAtPriceRange": null
+                    "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z"
                 } }]
             } } }));
         })

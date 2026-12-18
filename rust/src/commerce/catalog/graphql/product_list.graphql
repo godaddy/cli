@@ -16,14 +16,6 @@ query ProductList($first: Int, $after: String, $status: SKUGroupStatusFilter) {
         skuCount
         createdAt
         updatedAt
-        priceRange {
-          min
-          max
-        }
-        compareAtPriceRange {
-          min
-          max
-        }
       }
     }
   }
