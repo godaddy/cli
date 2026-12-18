@@ -64,4 +64,5 @@ Users don't know our system names, API names or environments.
 ## 5. Pull requests
 
 - Make sure the PR description matches the implemented behavior.
+- Show the user experience in the PR description with a CLI session transcript or screenshot whenever the PR changes what a user sees or does. Show before and after when changing an existing experience. Skip this for PRs with no user-visible effect.
 - Reply on each review thread with the fixing commit. Leave human reviewers' threads open for them to resolve.
