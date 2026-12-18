@@ -37,7 +37,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<ArchiveArgs, _, _, _>(
         CommandSpec::from_args::<ArchiveArgs>("archive", "Archive a product")
             .with_long(
-                "Archives a product: it is no longer for sale, and nothing is \
+                "Archives a product so it's no longer for sale. Nothing is \
                  deleted. By default only the product is archived and its variants \
                  keep their status; --with-variants archives them too. Find a \
                  product's id with `gddy commerce catalog product list`.\n\

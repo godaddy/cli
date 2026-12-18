@@ -29,7 +29,7 @@ struct CreateArgs {
     #[arg(long, value_name = "LABEL", value_parser = parse_label)]
     label: String,
 
-    /// What kind of product it is: physical or digital.
+    /// The kind of product: physical or digital.
     #[arg(long = "type", value_name = "TYPE", value_parser = parse_kind)]
     kind: String,
 
