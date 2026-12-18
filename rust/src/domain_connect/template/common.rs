@@ -7,9 +7,11 @@ use cli_engine::TableColumn;
 use domains_client::types::{TemplateAssessment, TemplateCriteria};
 use serde_json::{Map, Value, json};
 
+pub(super) use super::super::common::SYSTEM;
+#[cfg(test)]
+pub(super) use super::super::common::test_client;
+use super::super::common::{Failure, RATE_LIMIT_FIX, UPDATE_FIX, describe_error_body, failure};
 use crate::error::GddyError;
-
-pub(super) const SYSTEM: &str = "domain-connect";
 
 /// What the two checking commands tell an AI assistant about submitting.
 pub(super) const SUBMIT_CONFIRMATION_NOTE: &str = "AI assistants: submitting publishes the template in a public pull request \
@@ -112,17 +114,13 @@ pub(super) async fn submit(
 }
 
 async fn api_error(error: domains_client::Error<()>, submitting: bool) -> cli_engine::CliCoreError {
-    match error {
-        domains_client::Error::UnexpectedResponse(response) => {
-            let status = response.status().as_u16();
-            let body = response.text().await.unwrap_or_default();
-            http_error(status, &body, submitting)
-        }
-        domains_client::Error::CommunicationError(error) => network(error.to_string()),
-        other => GddyError::unexpected(format!(
-            "The template service returned a response this version of gddy cannot read: {other}"
+    match failure(error).await {
+        Failure::Status { status, body } => http_error(status, &body, submitting),
+        Failure::Network(message) => network(message),
+        Failure::Unreadable(detail) => GddyError::unexpected(format!(
+            "The template service returned a response this version of gddy cannot read: {detail}"
         ))
-        .with_fix("Update gddy with `gddy update apply`, then try again.")
+        .with_fix(UPDATE_FIX)
         .with_system(SYSTEM)
         .into_cli_error(),
     }
@@ -154,42 +152,10 @@ fn http_error(status: u16, body: &str, submitting: bool) -> cli_engine::CliCoreE
              environment with `gddy env get`, or update gddy with `gddy update apply`, then \
              try again.",
         ),
-        429 => error.with_fix("Too many requests. Wait a minute, then try again."),
+        429 => error.with_fix(RATE_LIMIT_FIX),
         _ => error,
     };
     error.into_cli_error()
-}
-
-/// The service's error body is `{name, message, details: [{field, issue,
-/// description}]}`; anything else is passed through as text.
-fn describe_error_body(body: &str) -> String {
-    let Ok(Value::Object(error)) = serde_json::from_str::<Value>(body) else {
-        return body.trim().to_owned();
-    };
-    fn text(value: Option<&Value>) -> Option<&str> {
-        value.and_then(Value::as_str).filter(|s| !s.is_empty())
-    }
-    let mut lines = Vec::new();
-    match (text(error.get("name")), text(error.get("message"))) {
-        (Some(name), Some(message)) => lines.push(format!("{name}: {message}")),
-        (Some(only), None) | (None, Some(only)) => lines.push(only.to_owned()),
-        (None, None) => return body.trim().to_owned(),
-    }
-    for detail in error
-        .get("details")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        let parts: Vec<&str> = ["field", "issue", "description"]
-            .iter()
-            .filter_map(|key| text(detail.get(*key)))
-            .collect();
-        if !parts.is_empty() {
-            lines.push(format!("  {}", parts.join(" ")));
-        }
-    }
-    lines.join("\n")
 }
 
 /// The JSON a command returns: the API result plus the file it came from.
@@ -263,18 +229,6 @@ pub(super) fn submit_columns() -> Vec<TableColumn> {
             ]),
     );
     columns
-}
-
-/// A client that talks to a mock server, for this module's tests.
-#[cfg(test)]
-pub(super) fn test_client(server: &httpmock::MockServer) -> domains_client::Client {
-    domains_client::client_with_builder(
-        reqwest::Client::builder(),
-        &server.base_url(),
-        "Bearer test-token",
-        "req-1",
-    )
-    .expect("build client")
 }
 
 #[cfg(test)]

@@ -13,6 +13,8 @@ A Domain Connect template lists the DNS records your service needs. After you pu
 | `template validate` | No | Check the file and get a list of problems |
 | `template submit` | Yes, publicly | Publish the template for review |
 
+After you submit a template, `gddy domain-connect widget-host` registers the hostnames of the pages on your own site that let customers connect a domain. Go to the "Register the hostnames that show the widget" section later in this guide.
+
 AI assistants: go to the "Plan the template for your service" section at the end of this guide before you ask the user anything.
 
 ## Concepts
@@ -24,6 +26,8 @@ Every template also names a **signing key domain**, the domain that publishes th
 The first account to submit a template for a provider ID owns it. After that, only that account can add services under it or change an existing one, and a change needs a higher `version` in the file.
 
 A record value can stay the same, for example `mail.acme.com`, or it can be a variable that takes its value when a customer applies the template to a domain. Wrap a variable in `%` characters, for example `%ip%`.
+
+The **widget** is the component that you add to your own site, so a customer can connect a domain from there. It works only on a page whose hostname you registered. A **wildcard**, for example `*.acme.com`, registers every subdomain of `acme.com` in one entry.
 
 ## Create and submit the template in one command
 
@@ -199,6 +203,72 @@ The component needs `domain`, `provider-id` and `service-id`. The other settings
 
 The component reports the outcome as events on the page: `connectsuccess`, `connecterror`, `connectcancel` and `connectprogress`. The `detail` of each event carries the `domain` and your `state`.
 
+The component works only on a page whose hostname you registered. Go to the "Register the hostnames that show the widget" section later in this guide.
+
+## Register the hostnames that show the widget
+
+The component from the "Embed the template" section earlier in this guide is the Domain Connect widget. It works only on a page whose hostname you registered. `gddy domain-connect widget-host` adds, lists and removes those hostnames:
+
+| Command | Purpose |
+|---|---|
+| `widget-host add` | Register one or more hostnames |
+| `widget-host list` | List the hostnames you registered |
+| `widget-host delete` | Remove one or more hostnames |
+
+Submitting a template registers its provider ID for you. That entry covers the provider ID alone, so a page at `www.acme.com` or `shop.acme.com` needs an entry of its own. If `list` doesn't show the provider ID after you submit, register it with `add`.
+
+Go to the [Domain Connect widget terms and conditions](https://domainconnect.godaddy.com/widget/onboard) for the terms that apply when you use the widget.
+
+### Register a hostname
+
+`add` registers each hostname you give it.
+
+- Run `add` with the hostname of each page that shows the widget:
+
+  ```
+  gddy domain-connect widget-host add shop.acme.com '*.acme-sites.com'
+  ```
+
+Give the name alone, without `https://`, a port, or a path. A wildcard, for example `*.acme-sites.com`, covers every subdomain of `acme-sites.com`, but not `acme-sites.com` itself. Put a wildcard in quotes, so your shell doesn't expand the `*`.
+
+The output lists what happened to each hostname: `added`, or `already registered` for one you had before. The widget can take a minute or two to start working on a new hostname.
+
+An account can register a limited number of hostnames, and `add` tells you when you reach that limit. A wildcard covers every subdomain with one entry.
+
+If `add` can't register a hostname, it exits with an error that says what happened to each one. A hostname that failed isn't registered, so run `add` again for it.
+
+`add --dry-run` checks the hostnames without registering anything. It doesn't check the limit.
+
+### List your hostnames
+
+`list` shows every hostname you registered, sorted by name, with the time you registered it.
+
+- Run `list`:
+
+  ```
+  gddy domain-connect widget-host list
+  ```
+
+Submitting a template adds its provider ID to this list. If one is missing, register it with `add`.
+
+### Remove a hostname
+
+`delete` removes each hostname you give it. It doesn't ask first, so check the list before you run it.
+
+- Run `delete` with each hostname, exactly as `list` shows it:
+
+  ```
+  gddy domain-connect widget-host delete shop.acme.com '*.acme-sites.com'
+  ```
+
+The widget stops working on pages at a removed hostname, unless another entry covers it. Removing a wildcard removes that one entry. It doesn't remove a subdomain that you registered on its own.
+
+The widget can keep working on a removed hostname for a minute or two. It also keeps working there while another account has the same hostname registered.
+
+The output lists what happened to each hostname: `removed`, or `not registered` for one that wasn't in your list. If `delete` can't remove a hostname, it exits with an error that says what happened to each one. A hostname that failed is still registered, so run `delete` again for it.
+
+`delete --dry-run` shows what it would remove without removing anything.
+
 ## Plan the template for your service
 
 Start here when you know what your service does but not which DNS records it needs. This section takes you from a description of the service to a submitted template.
@@ -289,3 +359,5 @@ Submitting is public and can't be undone from the CLI, so check the template fir
 ### Finish the job
 
 After a successful submit, follow the review on the pull request, and put the HTML from `embed` in the output on your site. Go to the "Submit the template" and "Embed the template" sections earlier in this guide for the details.
+
+Then register the hostname of each page that shows the component. Go to the "Register the hostnames that show the widget" section earlier in this guide.

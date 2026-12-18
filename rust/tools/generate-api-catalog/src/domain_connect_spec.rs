@@ -1,6 +1,6 @@
-//! Adds the Domain Connect Templates operations to the `domains-client`
-//! codegen spec. They are served from the same host as the Domains API, under
-//! `/v2/domains`, so one generated client covers both.
+//! Adds the Domain Connect operations (templates and widget hosts) to the
+//! `domains-client` codegen spec. They are served from the same host as the
+//! Domains API, under `/v2/domains`, so one generated client covers both.
 
 use std::path::Path;
 
@@ -17,10 +17,17 @@ const BASE_PATH: &str = "/v2/domains";
 /// template.
 const TEMPLATE_INPUTS: &[&str] = &["TemplateCriteria"];
 
-/// Kept exactly as upstream declares them, like the input above: an assessment
-/// or issue missing a required field must fail to deserialize rather than read
-/// as an empty success.
-const STRICT: &[&str] = &["TemplateAssessment", "TemplateIssue"];
+/// Kept exactly as upstream declares them, like the input above: an
+/// assessment, an issue or a widget host missing a required field must fail to
+/// deserialize rather than read as an empty success, and a widget host request
+/// cannot be built without its hostname.
+const STRICT: &[&str] = &[
+    "TemplateAssessment",
+    "TemplateIssue",
+    "DomainConnectWidgetHost",
+    "DomainConnectWidgetHostList",
+    "DomainConnectWidgetHostRequest",
+];
 
 /// Appended when a type named above is missing, which is what an upstream
 /// rename looks like from here.
@@ -212,6 +219,31 @@ mod tests {
                             "url": { "type": "string" },
                             "state": { "type": "string" }
                         }
+                    },
+                    "DomainConnectWidgetHost": {
+                        "type": "object",
+                        "required": ["hostname", "createdAt"],
+                        "properties": {
+                            "hostname": { "type": "string" },
+                            "createdAt": { "type": "string", "format": "date-time" }
+                        }
+                    },
+                    "DomainConnectWidgetHostList": {
+                        "type": "object",
+                        "required": ["items"],
+                        "properties": {
+                            "items": {
+                                "type": "array",
+                                "items": { "$ref": "#/components/schemas/DomainConnectWidgetHost" }
+                            }
+                        }
+                    },
+                    "DomainConnectWidgetHostRequest": {
+                        "type": "object",
+                        "required": ["hostname"],
+                        "properties": {
+                            "hostname": { "type": "string", "minLength": 1, "maxLength": 253 }
+                        }
                     }
                 }
             }
@@ -271,18 +303,41 @@ mod tests {
     }
 
     #[test]
-    fn merge_fails_when_a_strict_type_is_missing() {
+    fn merge_keeps_the_widget_host_types_strict() {
         let mut doc = domains_doc();
-        let mut spec = domain_connect_spec();
-        spec["components"]["schemas"]
-            .as_object_mut()
-            .expect("schemas")
-            .remove("TemplateAssessment");
+        merge(&mut doc, domain_connect_spec()).expect("merge");
 
-        let err = merge(&mut doc, spec).expect_err("missing assessment");
-        let text = err.to_string();
-        assert!(text.contains("TemplateAssessment"), "{text}");
-        assert!(text.contains("renamed"), "{text}");
+        // A list or a host missing a field must fail to read instead of
+        // looking like an account with no hostnames.
+        let schemas = &doc["components"]["schemas"];
+        assert_eq!(
+            schemas["DomainConnectWidgetHost"]["required"],
+            json!(["hostname", "createdAt"])
+        );
+        let list = &schemas["DomainConnectWidgetHostList"];
+        assert_eq!(list["required"], json!(["items"]));
+        assert!(list["properties"]["items"].get("nullable").is_none());
+        assert_eq!(
+            schemas["DomainConnectWidgetHostRequest"]["required"],
+            json!(["hostname"])
+        );
+    }
+
+    #[test]
+    fn merge_fails_when_a_strict_type_is_missing() {
+        for name in ["TemplateAssessment", "DomainConnectWidgetHost"] {
+            let mut doc = domains_doc();
+            let mut spec = domain_connect_spec();
+            spec["components"]["schemas"]
+                .as_object_mut()
+                .expect("schemas")
+                .remove(name);
+
+            let err = merge(&mut doc, spec).expect_err("missing strict type");
+            let text = err.to_string();
+            assert!(text.contains(name), "{text}");
+            assert!(text.contains("renamed"), "{text}");
+        }
     }
 
     #[test]

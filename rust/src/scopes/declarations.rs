@@ -35,9 +35,9 @@ declare_scopes! {
             DOMAINS_READ => "domains.domain:read",
             /// Create, replace, or delete DNS records
             DOMAINS_DNS_UPDATE => "domains.dns:update",
-            /// Validate a Domain Connect template without side effects
+            /// Validate Domain Connect templates and list widget hostnames
             DOMAIN_CONNECT_TEMPLATE_READ => "domains.domain-connect-template:read",
-            /// Submit a Domain Connect template for publication
+            /// Submit Domain Connect templates, and add or remove widget hostnames
             DOMAIN_CONNECT_TEMPLATE_WRITE => "domains.domain-connect-template:write",
 
             /// Read hosting applications

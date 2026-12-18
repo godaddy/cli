@@ -1,8 +1,11 @@
-//! `gddy domain-connect` — create, check and submit Domain Connect templates.
+//! `gddy domain-connect` — create, check and submit Domain Connect templates,
+//! and manage the hostnames where the Domain Connect widget works.
 
 use cli_engine::{GroupSpec, Module, RuntimeGroupSpec, Stage};
 
+mod common;
 mod template;
+mod widget_host;
 
 const FLAG: &str = "domain-connect";
 const STAGE: Stage = Stage::Experimental;
@@ -18,9 +21,15 @@ pub fn module() -> Module {
             )]);
         }
         RuntimeGroupSpec::new(
-            GroupSpec::new("domain-connect", "Publish Domain Connect templates").with_long(
+            GroupSpec::new(
+                "domain-connect",
+                "Publish Domain Connect templates and manage widget hostnames",
+            )
+            .with_long(
                 "Publish a Domain Connect template, so customers can connect a domain to \
-                 your service in one step.\n\
+                 your service in one step. Then register the hostnames of the pages that \
+                 show the Domain Connect widget, so customers can connect a domain from \
+                 your own site.\n\
                  \n\
                  Run `gddy guide domain-connect` for the full walkthrough.\n\
                  \n\
@@ -29,6 +38,7 @@ pub fn module() -> Module {
             ),
         )
         .with_group(template::group())
+        .with_group(widget_host::group())
     })
     .with_feature_flag(FLAG, STAGE)
 }
@@ -68,6 +78,14 @@ mod tests {
             .run(["gddy", "domain-connect", "templates", "validate", "--help"])
             .await;
         assert_eq!(plural.exit_code, 0, "{}", plural.rendered);
+        for command in ["list", "add", "delete"] {
+            for group in ["widget-host", "widget-hosts"] {
+                let help = revealed
+                    .run(["gddy", "domain-connect", group, command, "--help"])
+                    .await;
+                assert_eq!(help.exit_code, 0, "{group} {command}: {}", help.rendered);
+            }
+        }
         let guide = revealed.run(["gddy", "guide", "domain-connect"]).await;
         assert_eq!(guide.exit_code, 0, "{}", guide.rendered);
         assert!(
@@ -75,6 +93,31 @@ mod tests {
             "{}",
             guide.rendered
         );
+    }
+
+    #[tokio::test]
+    async fn a_value_that_is_not_a_hostname_fails_before_anything_is_sent() {
+        // Not signed in: the value is refused when the arguments are read.
+        for command in ["add", "delete"] {
+            let output = cli(Stage::Experimental)
+                .run([
+                    "gddy",
+                    "domain-connect",
+                    "widget-host",
+                    command,
+                    "https://shop.example.com/cart",
+                ])
+                .await;
+
+            assert_ne!(output.exit_code, 0, "{command}: {}", output.rendered);
+            let text = output
+                .rendered
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert!(text.contains("without https://"), "{command}: {text}");
+            assert!(text.contains("shop.example.com"), "{command}: {text}");
+        }
     }
 
     #[tokio::test]

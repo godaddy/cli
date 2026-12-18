@@ -64,6 +64,16 @@
           "type": "string"
         }
       },
+      "hostnamePath": {
+        "description": "A hostname the caller registered: a concrete host (`shop.example.com`) or a wildcard (`*.example.com`, which may also be sent as `%2A.example.com`). Letter case is ignored, and an internationalized name may be given in Unicode or Punycode.\n",
+        "example": "shop.example.com",
+        "in": "path",
+        "name": "hostname",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
       "idempotencyKey": {
         "description": "Client-generated unique key (UUID recommended). Retrying a mutating request with the same Idempotency-Key returns the original response without creating a duplicate side effect. Required on all mutation endpoints to ensure safe retries.\n",
         "example": "9f1c2e7a-4b3d-4e8f-a1c2-3d4e5f6a7b8c",
@@ -1053,6 +1063,68 @@
           }
         },
         "title": "DomainCollection",
+        "type": "object"
+      },
+      "DomainConnectWidgetHost": {
+        "$id": "https://godaddy.com/schemas/domains/domain-connect/widget-host.v2",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "A hostname a customer registered for the Domain Connect widget: a concrete host (shop.example.com) or a wildcard (*.example.com). A wildcard covers every subdomain of its base at any depth, but not the base itself.\n",
+        "properties": {
+          "createdAt": {
+            "$ref": "#/components/schemas/date-time",
+            "description": "When the customer registered the hostname.",
+            "example": "2026-12-16T10:00:00.000Z",
+            "readOnly": true
+          },
+          "hostname": {
+            "description": "The registered hostname in its normalized form: lowercase, without a trailing dot, and with internationalized names in Punycode.\n",
+            "example": "shop.example.com",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "hostname",
+          "createdAt"
+        ],
+        "title": "Domain Connect Widget Host",
+        "type": "object"
+      },
+      "DomainConnectWidgetHostList": {
+        "$id": "https://godaddy.com/schemas/domains/domain-connect/widget-host-list.v2",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "The hostnames a customer registered for the Domain Connect widget. The list is complete; it is not paginated.\n",
+        "properties": {
+          "items": {
+            "description": "The registered hostnames, ordered by hostname; empty when there are none.",
+            "items": {
+              "$ref": "#/components/schemas/DomainConnectWidgetHost"
+            },
+            "readOnly": true,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Domain Connect Widget Host List",
+        "type": "object"
+      },
+      "DomainConnectWidgetHostRequest": {
+        "$id": "https://godaddy.com/schemas/domains/domain-connect/widget-host-request.v2",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "Input to register a hostname for the Domain Connect widget.",
+        "properties": {
+          "hostname": {
+            "description": "The hostname to register: a concrete host (shop.example.com) or a wildcard (*.example.com). It can have at most 10 labels, counting the `*`. Letter case is ignored, and an internationalized name may be given in Unicode or Punycode.\n",
+            "example": "*.example.com",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hostname"
+        ],
+        "title": "Domain Connect Widget Host Request",
         "type": "object"
       },
       "DomainLifecycleGroup": {
@@ -2462,9 +2534,267 @@
         ]
       }
     },
+    "/v2/domains/domain-connect-widget-hosts": {
+      "get": {
+        "description": "Returns every hostname the caller registered for the Domain Connect\nwidget, ordered by hostname. The list is complete; it is not paginated.\nIt includes each `providerId` that a submit registered for the caller.\nThose do not count toward the limit on registered hostnames, so the list\ncan have more than 50 items.\nA caller with no registered hostnames gets `200` with an empty `items`.\n\nThe hostnames belong to the customer the access token identifies.\n",
+        "operationId": "listWidgetHostsDomainConnect",
+        "parameters": [
+          {
+            "description": "Optional client-generated request correlation identifier. Echoed in the X-Request-Id response header and in correlationId on errors.\n",
+            "in": "header",
+            "name": "X-Request-Id",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "hosts": {
+                    "summary": "Two registered hostnames",
+                    "value": {
+                      "items": [
+                        {
+                          "createdAt": "2026-12-16T10:00:00.000Z",
+                          "hostname": "*.example.com"
+                        },
+                        {
+                          "createdAt": "2026-12-16T10:05:00.000Z",
+                          "hostname": "shop.example.net"
+                        }
+                      ]
+                    }
+                  },
+                  "none": {
+                    "summary": "No registered hostnames",
+                    "value": {
+                      "items": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DomainConnectWidgetHostList"
+                }
+              }
+            },
+            "description": "The caller's registered hostnames, ordered by hostname.",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Request correlation identifier echoed from the request or server-generated when not provided by the client.\n",
+                "schema": {
+                  "$ref": "#/components/schemas/uuid"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "domains.domain-connect-template:read"
+            ]
+          }
+        ],
+        "summary": "List the hostnames registered for the Domain Connect widget",
+        "tags": [
+          "Domain Connect Widget Hosts"
+        ]
+      },
+      "post": {
+        "description": "Records that the caller runs the Domain Connect widget on `hostname`,\nwhich allows the widget to run there. Send a concrete host\n(`shop.example.com`) or a wildcard (`*.example.com`). A wildcard covers\nevery subdomain of its base at any depth (`a.example.com`,\n`a.b.example.com`) but not the base itself (`example.com`).\n\nThe `providerId` of a template the caller submitted is registered at\nsubmit, so it does not need this call.\n\nThe hostname is stored in its normalized form (lowercase, Punycode, no\ntrailing dot), and the response returns that form. These are rejected\nwith `400`: a scheme, port, path or credentials; an IP address; a `*`\nanywhere but as the whole leftmost label; more than 10 labels, counting\nthe `*`; and a name that is not under a registrable domain, such as a\npublic suffix (`co.uk`, `*.com`) or a single label.\n\nSeveral customers may register the same hostname. Registering one the\ncaller already has returns `409`. A caller may have at most 50 registered\nhostnames; one more returns `422`. A `providerId` that a submit registered\ndoes not count toward that limit. A new hostname can take a minute or two\nto be allowed everywhere.\n\nRequires both `domains.domain-connect-template:read` and\n`domains.domain-connect-template:write`.\n",
+        "operationId": "createWidgetHostDomainConnect",
+        "parameters": [
+          {
+            "description": "Optional client-generated request correlation identifier. Echoed in the X-Request-Id response header and in correlationId on errors.\n",
+            "in": "header",
+            "name": "X-Request-Id",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "host": {
+                  "summary": "One host",
+                  "value": {
+                    "hostname": "shop.example.com"
+                  }
+                },
+                "wildcard": {
+                  "summary": "Every subdomain of example.com",
+                  "value": {
+                    "hostname": "*.example.com"
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/DomainConnectWidgetHostRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "createdAt": "2026-12-16T10:00:00.000Z",
+                  "hostname": "*.example.com"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DomainConnectWidgetHost"
+                }
+              }
+            },
+            "description": "The hostname is registered. The body has its normalized form.",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Request correlation identifier echoed from the request or server-generated when not provided by the client.\n",
+                "schema": {
+                  "$ref": "#/components/schemas/uuid"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "domains.domain-connect-template:read",
+              "domains.domain-connect-template:write"
+            ]
+          }
+        ],
+        "summary": "Register a hostname for the Domain Connect widget",
+        "tags": [
+          "Domain Connect Widget Hosts"
+        ]
+      }
+    },
+    "/v2/domains/domain-connect-widget-hosts/{hostname}": {
+      "delete": {
+        "description": "Removes the hostname from the caller's registered hostnames and returns\n`204` with no body. Other customers who registered the same hostname keep\nit, so the widget stays allowed there until the last of them removes it.\nThe widget can stay allowed on a removed hostname for a minute or two.\n\n`hostname` must name a registered entry itself. Removing a hostname the\ncaller has not registered returns `404`. A `providerId` that a submit\nregistered is removed the same way.\n\nRequires both `domains.domain-connect-template:read` and\n`domains.domain-connect-template:write`.\n",
+        "operationId": "deleteWidgetHostDomainConnect",
+        "parameters": [
+          {
+            "description": "Optional client-generated request correlation identifier. Echoed in the X-Request-Id response header and in correlationId on errors.\n",
+            "in": "header",
+            "name": "X-Request-Id",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            }
+          },
+          {
+            "description": "A hostname the caller registered: a concrete host (`shop.example.com`) or a wildcard (`*.example.com`, which may also be sent as `%2A.example.com`). Letter case is ignored, and an internationalized name may be given in Unicode or Punycode.\n",
+            "example": "shop.example.com",
+            "in": "path",
+            "name": "hostname",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The hostname is removed. The response has no body.",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Request correlation identifier echoed from the request or server-generated when not provided by the client.\n",
+                "schema": {
+                  "$ref": "#/components/schemas/uuid"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "domains.domain-connect-template:read",
+              "domains.domain-connect-template:write"
+            ]
+          }
+        ],
+        "summary": "Remove a hostname registered for the Domain Connect widget",
+        "tags": [
+          "Domain Connect Widget Hosts"
+        ]
+      },
+      "get": {
+        "description": "Returns one hostname the caller registered. `hostname` must name a\nregistered entry itself: `shop.example.com` is not found through a\nregistered `*.example.com`. A hostname that only other customers\nregistered returns `404`, the same as one nobody registered.\n",
+        "operationId": "getWidgetHostDomainConnect",
+        "parameters": [
+          {
+            "description": "Optional client-generated request correlation identifier. Echoed in the X-Request-Id response header and in correlationId on errors.\n",
+            "in": "header",
+            "name": "X-Request-Id",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/uuid"
+            }
+          },
+          {
+            "description": "A hostname the caller registered: a concrete host (`shop.example.com`) or a wildcard (`*.example.com`, which may also be sent as `%2A.example.com`). Letter case is ignored, and an internationalized name may be given in Unicode or Punycode.\n",
+            "example": "shop.example.com",
+            "in": "path",
+            "name": "hostname",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "createdAt": "2026-12-16T10:00:00.000Z",
+                  "hostname": "shop.example.com"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DomainConnectWidgetHost"
+                }
+              }
+            },
+            "description": "The registered hostname.",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Request correlation identifier echoed from the request or server-generated when not provided by the client.\n",
+                "schema": {
+                  "$ref": "#/components/schemas/uuid"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "oauth2": [
+              "domains.domain-connect-template:read"
+            ]
+          }
+        ],
+        "summary": "Get one hostname registered for the Domain Connect widget",
+        "tags": [
+          "Domain Connect Widget Hosts"
+        ]
+      }
+    },
     "/v2/domains/submit-domain-connect-template": {
       "post": {
-        "description": "Runs the same validation as `validate-domain-connect-template` and, when\nthe outcome is `READY`, stores the template with the GoDaddy DNS services\nAPI. Only once DNS has stored it is the provider claimed for the caller\nand a pull request opened on the public Templates repository from\nGoDaddy's bot fork. If the caller already has an open pull request for\nthis `providerId` and `serviceId`, that pull request is updated instead.\n\nAlways returns `200` once the template has been processed; read\n`outcome`, the same as `validate-domain-connect-template`. `SUBMITTED`:\nthe pull request is in `pullRequest`. `INVALID`: fix the template and\nresubmit. `BLOCKED`: another customer owns the provider, the provider\nexists unclaimed or is reserved, the version was not increased, or the\nDNS services API held the template for review (`DNS_HELD`) or rejected it\nfor an ownership conflict (`DNS_REJECTED`). The reasons are in `issues`.\nNothing is claimed or pushed unless the outcome is `SUBMITTED`.\n\nGoDaddy does not store templates after submission; retrieval and\nlifecycle management go through GoDaddy DNS and the public\nDomain-Connect/Templates repository directly. Follow a submission on the\npull request at `pullRequest.url`.\n\nRequires both `domains.domain-connect-template:read` and\n`domains.domain-connect-template:write`.\n",
+        "description": "Runs the same validation as `validate-domain-connect-template` and, when\nthe outcome is `READY`, stores the template with the GoDaddy DNS services\nAPI. Only once DNS has stored it is the provider claimed for the caller\nand a pull request opened on the public Templates repository from\nGoDaddy's bot fork. If the caller already has an open pull request for\nthis `providerId` and `serviceId`, that pull request is updated instead.\n\nThe template's `providerId` is also registered as a Domain Connect widget\nhost for the caller, so the widget is allowed to run on that hostname\nwithout a separate call. The registration never changes the outcome or\nthe HTTP status of a submit, and the hostname does not count toward the\ncaller's limit on registered hostnames.\n\nAlways returns `200` once the template has been processed; read\n`outcome`, the same as `validate-domain-connect-template`. `SUBMITTED`:\nthe pull request is in `pullRequest`. `INVALID`: fix the template and\nresubmit. `BLOCKED`: another customer owns the provider, the provider\nexists unclaimed or is reserved, the version was not increased, or the\nDNS services API held the template for review (`DNS_HELD`) or rejected it\nfor an ownership conflict (`DNS_REJECTED`). The reasons are in `issues`.\nNothing is claimed, registered or pushed unless the outcome is\n`SUBMITTED`.\n\nGoDaddy does not store templates after submission; retrieval and\nlifecycle management go through GoDaddy DNS and the public\nDomain-Connect/Templates repository directly. Follow a submission on the\npull request at `pullRequest.url`.\n\nRequires both `domains.domain-connect-template:read` and\n`domains.domain-connect-template:write`.\n",
         "operationId": "submitDomainConnectTemplate",
         "parameters": [
           {
@@ -2511,7 +2841,7 @@
               "application/json": {
                 "examples": {
                   "blocked": {
-                    "summary": "Provider owned by another customer; nothing claimed or pushed",
+                    "summary": "Provider owned by another customer; nothing claimed, registered or pushed",
                     "value": {
                       "action": "SUBMIT",
                       "issues": [
@@ -2526,7 +2856,7 @@
                     }
                   },
                   "invalid": {
-                    "summary": "Template has schema findings; nothing claimed or pushed",
+                    "summary": "Template has schema findings; nothing claimed, registered or pushed",
                     "value": {
                       "action": "SUBMIT",
                       "issues": [
@@ -2575,7 +2905,7 @@
                 }
               }
             },
-            "description": "Submission processed; the verdict is in `outcome` (`SUBMITTED`, `INVALID` or `BLOCKED`). On `SUBMITTED` a pull request was opened or updated; follow it at `pullRequest.url`. Nothing is claimed or pushed on `INVALID` or `BLOCKED`.\n",
+            "description": "Submission processed; the verdict is in `outcome` (`SUBMITTED`, `INVALID` or `BLOCKED`). On `SUBMITTED` a pull request was opened or updated; follow it at `pullRequest.url`. Nothing is claimed, registered or pushed on `INVALID` or `BLOCKED`.\n",
             "headers": {
               "X-Request-Id": {
                 "description": "Request correlation identifier echoed from the request or server-generated when not provided by the client.\n",
