@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/godaddy/cli/compare/v0.4.1...v0.4.2) (2026-12-18)
+
+
+### Features
+
+* **commerce:** add the catalog product list and get commands ([#426](https://github.com/godaddy/cli/issues/426)) ([5c0dace](https://github.com/godaddy/cli/commit/5c0dacecfd8069ea65c3431791f2e2f525fdc9bb))
+
 ## [0.4.1](https://github.com/godaddy/cli/compare/v0.4.0...v0.4.1) (2026-12-17)
 
 
