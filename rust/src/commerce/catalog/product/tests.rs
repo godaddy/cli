@@ -57,59 +57,91 @@ fn error_code(json: &Value) -> &str {
     json["error"]["code"].as_str().unwrap_or_default()
 }
 
-/// A preview has to fail where the real run would. These stop at the command's own
-/// checks, which come before anything is requested, so the engine's generic
-/// "would execute" answer would have let every one of them through.
+/// A preview has to fail where the real run would. This one stops at the command's
+/// own check, which comes before anything is requested, so the engine's generic
+/// "would execute" answer would have let it through.
 #[tokio::test]
 async fn a_preview_refuses_what_the_real_run_would_refuse() {
-    let cases: [(&str, &[&str]); 4] = [
-        (
-            "update with a malformed id",
-            &[
-                "commerce",
-                "catalog",
-                "product",
-                "update",
-                "not-a-uuid",
-                "--label",
-                "x",
-            ],
-        ),
-        (
-            "update with nothing to change",
-            &["commerce", "catalog", "product", "update", PRODUCT_ID],
-        ),
-        (
-            "archive with a malformed id",
-            &["commerce", "catalog", "product", "archive", "not-a-uuid"],
-        ),
-        (
-            "archive with a malformed id, cascading",
-            &[
-                "commerce",
-                "catalog",
-                "product",
-                "archive",
-                "nope",
-                "--with-variants",
-            ],
-        ),
-    ];
-
     let _lock = ENV_LOCK.lock().await;
     let _pat = EnvGuard::set("GDDY_PAT", "gd_pat_test_12345678");
     let _store = EnvGuard::unset("GDDY_STORE_ID");
     let _store_env = EnvGuard::unset("GDDY_STORE_ID_OTE");
-    for (what, command) in cases {
-        let mut args = vec!["gddy"];
-        args.extend_from_slice(command);
-        args.extend(["--dry-run", "--output", "json"]);
 
-        let (exit, json) = run(&args).await;
+    let (exit, json) = run(&[
+        "gddy",
+        "commerce",
+        "catalog",
+        "product",
+        "update",
+        PRODUCT_ID,
+        "--dry-run",
+        "--output",
+        "json",
+    ])
+    .await;
 
-        assert_ne!(exit, 0, "{what}: {json}");
-        assert_eq!(error_code(&json), "VALIDATION_ERROR", "{what}: {json}");
-        assert!(json["data"].is_null(), "{what} claimed success: {json}");
+    assert_ne!(exit, 0, "{json}");
+    assert_eq!(error_code(&json), "VALIDATION_ERROR", "{json}");
+    assert!(json["data"].is_null(), "claimed success: {json}");
+}
+
+/// The same commands without any sign-in available: the engine's first step is
+/// to authenticate, and it reports a missing provider when it gets that far.
+fn signed_out_cli() -> Cli {
+    Cli::new(
+        CliConfig::new("gddy", "GoDaddy developer CLI", "gddy")
+            .with_min_stage(Stage::Beta)
+            .with_default_auth_provider("godaddy")
+            .with_environments(Arc::clone(environments::instance()))
+            .with_startup_args(Vec::<&str>::new())
+            .with_module(module()),
+    )
+}
+
+/// A product id that is not a UUID is refused while arguments are parsed, for
+/// `get`, `update` and `archive`, with `--dry-run` and without it, so a signed-out
+/// person is told about the id and is not first sent to sign in. A valid id gets as
+/// far as signing in, which shows that the sign-in step is what the refusal beats.
+#[tokio::test]
+async fn a_malformed_product_id_is_refused_before_sign_in() {
+    let commands: [&[&str]; 3] = [
+        &["get"],
+        &["update", "--label", "x"],
+        &["archive", "--with-variants"],
+    ];
+    for command in commands {
+        for dry_run in [false, true] {
+            let run_with = |id: &'static str| {
+                let mut args = vec!["gddy", "commerce", "catalog", "product", command[0], id];
+                args.extend_from_slice(&command[1..]);
+                if dry_run && command[0] != "get" {
+                    args.push("--dry-run");
+                }
+                args.extend(["--output", "json"]);
+                async move { signed_out_cli().run(args).await }
+            };
+            let what = format!("{} dry_run={dry_run}", command[0]);
+
+            let malformed = run_with("not-a-uuid").await;
+            assert_ne!(malformed.exit_code, 0, "{what}: {}", malformed.rendered);
+            assert!(
+                malformed.rendered.contains("is not a product id"),
+                "{what}: {}",
+                malformed.rendered
+            );
+            assert!(
+                !malformed.rendered.contains("no provider registered"),
+                "{what} reached sign-in: {}",
+                malformed.rendered
+            );
+
+            let valid = run_with(PRODUCT_ID).await;
+            assert!(
+                valid.rendered.contains("no provider registered"),
+                "{what}: {}",
+                valid.rendered
+            );
+        }
     }
 }
 

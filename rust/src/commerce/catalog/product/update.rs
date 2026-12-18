@@ -28,7 +28,7 @@ struct UpdateArgs {
     store: StoreIdArg,
 
     /// The product to change, as listed by `gddy commerce catalog product list`.
-    #[arg(value_name = "PRODUCT_ID")]
+    #[arg(value_name = "PRODUCT_ID", value_parser = parse_product_id)]
     product_id: String,
 
     /// A new name, as customers see it.
@@ -108,7 +108,7 @@ where
     Fut: Future<Output = Result<CatalogClient>>,
 {
     let store_flag = args.store.store_id.as_deref();
-    let product_id = parse_product_id(&args.product_id, store_flag)?;
+    let product_id = args.product_id.as_str();
     let input = input(args).ok_or_else(|| {
         GddyError::validation("nothing to change: no new details were given")
             .with_fix(
@@ -122,12 +122,12 @@ where
     if dry_run {
         // The product has to be there for the real run to change it.
         client
-            .get_product(&product_id)
+            .get_product(product_id)
             .await?
-            .ok_or_else(|| product_not_found(&product_id, env, store_flag))?;
+            .ok_or_else(|| product_not_found(product_id, env, store_flag))?;
         return Ok(preview(
             "dry-run: would update product",
-            Some(&product_id),
+            Some(product_id),
             &[
                 ("label", args.label.as_deref()),
                 ("description", args.description.as_deref()),
@@ -137,9 +137,9 @@ where
         ));
     }
     let product = client
-        .update_product(&product_id, input)
+        .update_product(product_id, input)
         .await?
-        .ok_or_else(|| product_not_found(&product_id, env, store_flag))?;
+        .ok_or_else(|| product_not_found(product_id, env, store_flag))?;
     changed(to_value(ProductDetail::from(product)), store_flag)
 }
 

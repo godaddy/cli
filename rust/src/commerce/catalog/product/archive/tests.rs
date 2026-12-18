@@ -1,5 +1,3 @@
-use std::cell::Cell;
-
 use super::*;
 use crate::error::codes;
 use cli_engine::{CliCoreError, build_error_envelope};
@@ -104,31 +102,6 @@ async fn with_variants_the_variants_are_archived_too() {
         .expect("archived");
 
     mock.assert_async().await;
-}
-
-#[tokio::test]
-async fn a_malformed_id_never_reaches_the_api() {
-    let server = MockServer::start_async().await;
-    let mock = server
-        .mock_async(|when, then| {
-            when.method(POST);
-            then.status(200)
-                .json_body(json!({ "data": { "archiveSkuGroup": archived() } }));
-        })
-        .await;
-    let connected = Cell::new(false);
-
-    let error = archive(&args("not-a-uuid", true), "ote", false, || {
-        connected.set(true);
-        let client = client_for(&server);
-        async move { Ok(client) }
-    })
-    .await
-    .expect_err("malformed");
-
-    assert_eq!(code_of(&error), codes::VALIDATION_ERROR);
-    assert!(!connected.get(), "the API was connected to");
-    assert_eq!(mock.calls_async().await, 0);
 }
 
 #[tokio::test]

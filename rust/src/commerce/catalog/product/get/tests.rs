@@ -102,19 +102,14 @@ fn a_product_id_is_checked_before_anything_is_sent() {
         "6d1f0f4c",
         "6d1f0f4c-8a2e-4a52-9a5b",
     ] {
-        let error = parse_product_id(given, None).expect_err("not a product id");
-        let envelope = build_error_envelope(&error, "commerce");
-        assert_eq!(
-            envelope.error.map(|e| e.code),
-            Some(codes::VALIDATION_ERROR.to_owned()),
-            "{given:?}"
+        let message = parse_product_id(given).expect_err("not a product id");
+        assert!(
+            message.contains("is not a product id"),
+            "{given:?}: {message}"
         );
         assert!(
-            envelope
-                .fix
-                .as_deref()
-                .is_some_and(|fix| fix.contains("product list")),
-            "{given:?}"
+            message.ends_with("gddy commerce catalog product list"),
+            "{given:?}: {message}"
         );
     }
 }
@@ -125,12 +120,12 @@ fn fix_of(error: &CliCoreError) -> String {
         .unwrap_or_default()
 }
 
-/// Both hints that send a person to the list name the store when `--store-id`
-/// chose it, in its canonical form, so following one lists the store that was
-/// asked about and not the selected one. Without `--store-id`, or with a value that
-/// is not a store id, they name none.
+/// The not-found hint that sends a person to the list names the store when
+/// `--store-id` chose it, in its canonical form, so following it lists the store
+/// that was asked about and not the selected one. Without `--store-id`, or with a
+/// value that is not a store id, it names none.
 #[tokio::test]
-async fn the_hints_to_the_list_name_the_store_only_when_one_was_given() {
+async fn the_not_found_hint_names_the_store_only_when_one_was_given() {
     let server = MockServer::start_async().await;
     serve(&server, Value::Null).await;
     let flag = format!("  {}  ", STORE_ID.to_uppercase());
@@ -145,18 +140,12 @@ async fn the_hints_to_the_list_name_the_store_only_when_one_was_given() {
         let not_found = show(&client_for(&server), PRODUCT_ID, "ote", given)
             .await
             .expect_err("missing");
-        let malformed = parse_product_id("nope", given).expect_err("malformed");
-
-        for (what, fix) in [
-            ("not found", fix_of(&not_found)),
-            ("malformed", fix_of(&malformed)),
-        ] {
-            match expected {
-                Some(command) => assert!(fix.ends_with(command), "{what} {given:?}: {fix}"),
-                None => {
-                    assert!(fix.ends_with("product list"), "{what} {given:?}: {fix}");
-                    assert!(!fix.contains("--store-id"), "{what} {given:?}: {fix}");
-                }
+        let fix = fix_of(&not_found);
+        match expected {
+            Some(command) => assert!(fix.ends_with(command), "{given:?}: {fix}"),
+            None => {
+                assert!(fix.ends_with("product list"), "{given:?}: {fix}");
+                assert!(!fix.contains("--store-id"), "{given:?}: {fix}");
             }
         }
     }
@@ -172,7 +161,7 @@ fn a_product_id_is_sent_hyphenated_and_in_lower_case() {
         format!("  {PRODUCT_ID}  "),
     ] {
         assert_eq!(
-            parse_product_id(&given, None).expect("valid"),
+            parse_product_id(&given).expect("valid"),
             PRODUCT_ID,
             "{given:?}"
         );
@@ -188,44 +177,7 @@ fn get_args(store_id: Option<&str>, product_id: &str) -> GetArgs {
     }
 }
 
-/// Through the command itself: a malformed id is refused before the API is
-/// connected to or asked anything, so a mistyped id costs no request and does not
-/// need a sign-in.
-#[tokio::test]
-async fn a_malformed_id_never_reaches_the_api() {
-    let server = MockServer::start_async().await;
-    let mock = server
-        .mock_async(|when, then| {
-            when.method(POST);
-            then.status(200)
-                .json_body(json!({ "data": { "skuGroup": null } }));
-        })
-        .await;
-    let connected = Cell::new(false);
-
-    for given in ["", "not-a-uuid", "6d1f0f4c-8a2e-4a52-9a5b"] {
-        let error = get(&get_args(None, given), "ote", || {
-            connected.set(true);
-            let client = client_for(&server);
-            async move { Ok(client) }
-        })
-        .await
-        .expect_err("a malformed id is refused");
-
-        let envelope = build_error_envelope(&error, "commerce");
-        assert_eq!(
-            envelope.error.map(|e| e.code),
-            Some(codes::VALIDATION_ERROR.to_owned()),
-            "{given:?}"
-        );
-    }
-
-    assert!(!connected.get(), "the API was connected to");
-    assert_eq!(mock.calls_async().await, 0);
-}
-
-/// A valid id does go through: connected once, product asked for in the form the
-/// API takes.
+/// A valid id does go through: connected once, product asked for by that id.
 #[tokio::test]
 async fn a_valid_id_connects_and_reads_the_product() {
     let server = MockServer::start_async().await;
@@ -243,7 +195,7 @@ async fn a_valid_id_connects_and_reads_the_product() {
         .await;
     let connected = Cell::new(0);
 
-    let result = get(&get_args(None, &PRODUCT_ID.to_uppercase()), "ote", || {
+    let result = get(&get_args(None, PRODUCT_ID), "ote", || {
         connected.set(connected.get() + 1);
         let client = client_for(&server);
         async move { Ok(client) }

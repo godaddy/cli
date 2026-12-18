@@ -1,6 +1,6 @@
 //! `gddy commerce catalog product get` — one product's details.
 
-use std::future::Future;
+use std::{future::Future, result::Result as StdResult};
 
 use cli_engine::{
     CliCoreError, CommandResult, CommandSpec, Result, RuntimeCommandSpec, TableColumn, Tier,
@@ -58,7 +58,7 @@ struct GetArgs {
     store: StoreIdArg,
 
     /// The product to show, as listed by `gddy commerce catalog product list`.
-    #[arg(value_name = "PRODUCT_ID")]
+    #[arg(value_name = "PRODUCT_ID", value_parser = parse_product_id)]
     product_id: String,
 }
 
@@ -93,10 +93,14 @@ where
     F: FnOnce() -> Fut,
     Fut: Future<Output = Result<CatalogClient>>,
 {
-    let store_flag = args.store.store_id.as_deref();
-    let product_id = parse_product_id(&args.product_id, store_flag)?;
     let client = connect().await?;
-    show(&client, &product_id, env, args.store.store_id.as_deref()).await
+    show(
+        &client,
+        &args.product_id,
+        env,
+        args.store.store_id.as_deref(),
+    )
+    .await
 }
 
 /// The command that lists the store's products, for a hint to send the person to,
@@ -115,21 +119,18 @@ pub(super) fn list_command(store_flag: Option<&str>) -> String {
     }
 }
 
-/// The product id in the form the API takes: a UUID, hyphenated. Checked here,
-/// before anything is sent, so a mistyped id is named as one instead of coming
-/// back as a refused request.
-pub(super) fn parse_product_id(value: &str, store_flag: Option<&str>) -> Result<String> {
+/// A `PRODUCT_ID` argument in the form the API takes: a UUID, hyphenated. Checked
+/// as arguments are parsed, before sign-in and before anything is sent, so a
+/// mistyped id is named as one whether or not the person is signed in.
+pub(super) fn parse_product_id(value: &str) -> StdResult<String, String> {
     Uuid::parse_str(value.trim())
         .map(|id| id.hyphenated().to_string())
         .map_err(|_| {
-            GddyError::validation(format!("{value:?} is not a product id"))
-                .with_fix(format!(
-                    "A product id is a UUID such as 6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b. \
-                     Find it with: {}",
-                    list_command(store_flag)
-                ))
-                .with_system("commerce")
-                .into_cli_error()
+            format!(
+                "{value:?} is not a product id; a product id is a UUID such as \
+                 6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b. Find it with: {}",
+                list_command(None)
+            )
         })
 }
 

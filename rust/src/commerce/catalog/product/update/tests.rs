@@ -124,26 +124,6 @@ async fn every_detail_named_is_sent() {
     mock.assert_async().await;
 }
 
-/// A product id in another case, or padded, is sent in the form the API takes.
-#[tokio::test]
-async fn the_id_is_sent_hyphenated_and_in_lower_case() {
-    let server = MockServer::start_async().await;
-    let mock = server
-        .mock_async(|when, then| {
-            when.method(POST)
-                .is_true(|request| variable(request, "id") == Some(json!(PRODUCT_ID)));
-            then.status(200)
-                .json_body(json!({ "data": { "updateSkuGroup": updated() } }));
-        })
-        .await;
-    let mut given = args(&format!("  {}  ", PRODUCT_ID.to_uppercase()));
-    given.label = Some("L".to_owned());
-
-    run(&server, &given).await.expect("updated");
-
-    mock.assert_async().await;
-}
-
 /// An update that names nothing to change is refused with what to give, and
 /// reaches neither the API nor a sign-in.
 #[tokio::test]
@@ -169,33 +149,6 @@ async fn naming_nothing_to_change_is_refused_before_the_api_is_reached() {
     let text = text_of(&error);
     assert_eq!(code_of(&error), codes::VALIDATION_ERROR);
     assert!(text.contains("--label"), "{text}");
-    assert!(!connected.get(), "the API was connected to");
-    assert_eq!(mock.calls_async().await, 0);
-}
-
-#[tokio::test]
-async fn a_malformed_id_never_reaches_the_api() {
-    let server = MockServer::start_async().await;
-    let mock = server
-        .mock_async(|when, then| {
-            when.method(POST);
-            then.status(200)
-                .json_body(json!({ "data": { "updateSkuGroup": updated() } }));
-        })
-        .await;
-    let connected = Cell::new(false);
-    let mut given = args("not-a-uuid");
-    given.label = Some("L".to_owned());
-
-    let error = update(&given, "ote", false, || {
-        connected.set(true);
-        let client = client_for(&server);
-        async move { Ok(client) }
-    })
-    .await
-    .expect_err("malformed");
-
-    assert_eq!(code_of(&error), codes::VALIDATION_ERROR);
     assert!(!connected.get(), "the API was connected to");
     assert_eq!(mock.calls_async().await, 0);
 }
