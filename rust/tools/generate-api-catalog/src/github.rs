@@ -38,6 +38,9 @@ pub(crate) struct SpecSource {
     /// Where a GraphQL-only source is served; always set when `graphql_only`.
     pub(crate) graphql_base_url: Option<String>,
     pub(crate) graphql_endpoint_path: Option<String>,
+    /// Full commit SHA the spec was read from — anchors the generated catalog
+    /// JSON to a reproducible point in the source repo.
+    pub(crate) commit_sha: String,
 }
 
 fn github_client() -> Result<reqwest::blocking::Client> {
@@ -254,6 +257,20 @@ fn git_short_sha(repo_dir: &Path) -> String {
         .unwrap_or_else(|| "HEAD".to_owned())
 }
 
+/// Full commit SHA `repo_dir` is checked out at — anchors the generated
+/// catalog output to a reproducible commit in the source repo.
+fn git_full_sha(repo_dir: &Path) -> String {
+    git_command()
+        .args(["-C", &repo_dir.to_string_lossy(), "rev-parse", "HEAD"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown".to_owned())
+}
+
 fn parse_repo_overrides() -> Option<Vec<String>> {
     let raw = std::env::var("API_CATALOG_REPOS").ok()?;
     let repos: Vec<String> = raw
@@ -417,6 +434,8 @@ pub(crate) fn discover_spec_sources(
         clone_repo(&clone_url, &repo_dir, git_ref)
             .with_context(|| format!("failed to clone declared catalog source '{repo_name}'"))?;
 
+        let commit_sha = git_full_sha(&repo_dir);
+
         let (version, spec_file, graphql_only) = match &source.spec_path {
             Some(explicit) => {
                 let path = repo_dir.join(explicit);
@@ -448,6 +467,7 @@ pub(crate) fn discover_spec_sources(
             catalog: source.catalog,
             graphql_base_url: source.base_url.clone(),
             graphql_endpoint_path: source.endpoint_path.clone(),
+            commit_sha,
         });
     }
 
@@ -485,6 +505,7 @@ pub(crate) fn local_spec_sources(manifest: &CatalogSourceManifest) -> Result<Vec
             catalog: true,
             graphql_base_url: None,
             graphql_endpoint_path: None,
+            commit_sha: "local".to_owned(),
         });
     }
     Ok(sources)
