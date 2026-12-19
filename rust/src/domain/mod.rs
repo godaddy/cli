@@ -4,8 +4,8 @@
 //! host (see the [`domains_client`] crate):
 //!
 //! * **v3** (Domain Lifecycle Management API) — `available`, `suggest`, `get`,
-//!   `quote`, `purchase` (quote → register), `nameserver set`, `auto-renew set`,
-//!   and `transfer-lock set`.
+//!   `quote`, `purchase` (quote → register), `renewal quote`/`renewal purchase`
+//!   (quote → renew), `nameserver set`, `auto-renew set`, and `transfer-lock set`.
 //! * **v1** — `list` (the shopper's domains) and `agreement` (a TLD's legal
 //!   agreements), which v3 does not yet serve.
 //!
@@ -29,9 +29,11 @@ mod get;
 mod list;
 mod nameservers;
 mod operation;
+mod polling;
 mod purchase;
 mod quote;
 mod quote_cache;
+mod renewal;
 mod suggest;
 mod transfer_lock;
 
@@ -51,6 +53,19 @@ pub(crate) const AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS: &str = "AI assistants
     URL, and obtain the user's explicit confirmation to proceed. The user must \
     be able to click through and read the agreements. Do not infer confirmation \
     from a general request to buy or register a domain.";
+
+/// The renewal counterpart of [`AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS`],
+/// shown wherever an AI assistant driving `renewal purchase` might look. A
+/// renewal has no legal agreements to relay, but it does have a price that can
+/// include add-ons and a new expiry date the user should hear before a charge.
+pub(crate) const AGENT_RENEWAL_CONFIRMATION_INSTRUCTIONS: &str = "\
+    AI assistants: Before using --confirm, show the end user the quoted price \
+    from `domain renewal quote` and the renewal length, and say the domain's new \
+    expiry date. Tell them the price includes any add-ons that renew with the \
+    domain, like privacy protection, and that taxes and fees like the ICANN fee \
+    are added on top, so the total charged will be higher. Tell them the renewal \
+    can't be undone, and obtain the user's explicit confirmation to proceed. Do \
+    not infer confirmation from a general request to renew a domain.";
 
 pub fn module() -> Module {
     Module::new("Domains", |_ctx| {
@@ -77,12 +92,17 @@ pub fn module() -> Module {
         .with_group(contacts::group())
         .with_group(operation::group())
         .with_group(auto_renew::group())
+        .with_group(renewal::group())
         .with_group(transfer_lock::group())
     })
     .with_guides_from_markdown([
         (
             "domain-purchase.md",
             include_bytes!("guides/domain-purchase.md").as_slice(),
+        ),
+        (
+            "domain-renewal.md",
+            include_bytes!("guides/domain-renewal.md").as_slice(),
         ),
         (
             "domain-settings.md",
@@ -104,7 +124,7 @@ mod tests {
     #[tokio::test]
     async fn domain_commands_require_auth() {
         const AUTH_FAILURE_EXIT: i32 = 2;
-        let cases: [&[&str]; 11] = [
+        let cases: [&[&str]; 13] = [
             &["gddy", "domain", "list", "--output", "json"],
             &["gddy", "domain", "get", "example.com", "--output", "json"],
             &[
@@ -176,6 +196,28 @@ mod tests {
                 "set",
                 "example.com",
                 "--enable",
+                "--output",
+                "json",
+            ],
+            &[
+                "gddy",
+                "domain",
+                "renewal",
+                "quote",
+                "example.com",
+                "--output",
+                "json",
+            ],
+            // As with `purchase`, pass a dummy `--quote-token` so clap's
+            // missing-arg error doesn't mask the auth assertion.
+            &[
+                "gddy",
+                "domain",
+                "renewal",
+                "purchase",
+                "--quote-token",
+                "dummy-token",
+                "--confirm",
                 "--output",
                 "json",
             ],
