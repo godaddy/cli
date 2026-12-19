@@ -210,9 +210,6 @@ pub(super) fn command() -> RuntimeCommandSpec {
         .with_tier(Tier::Destructive)
         .mutates(true)
         .handles_dry_run(true)
-        .with_default_fields(
-            "action,domain,period,status,expiresAt,operationId,orderId,price,currency,note",
-        )
         .with_output_schema::<DomainRenewalPurchaseResult>()
         .with_scopes(&[DOMAINS_READ, DOMAINS_DOMAIN_UPDATE]),
         |ctx, args: PurchaseArgs| async move {
@@ -441,11 +438,13 @@ mod tests {
         assert_eq!(done["operationId"], "op-1");
     }
 
-    // The engine projects every result, a preview included, onto the default
-    // fields, so a field missing from that list silently disappears from what
-    // users see. Runs the engine's own projection on both outputs.
+    // With a default field list the engine would project every result, a
+    // preview included, onto it: dropping the fields it lacks and printing blank
+    // lines for the fields the result doesn't have. With none, a real run and a
+    // preview each show exactly what they report. Runs the engine's own
+    // projection, as an unprojected command gets it, on both outputs.
     #[test]
-    fn the_default_fields_keep_everything_a_real_run_and_a_preview_report() {
+    fn a_real_run_and_a_preview_show_everything_they_report_and_nothing_else() {
         let mut done = progress("COMPLETED");
         done.order_id = Some("order-1".to_owned());
         done.expires_at = Some("2029-03-15T00:00:00Z".to_owned());
@@ -459,25 +458,24 @@ mod tests {
                 .keys()
                 .cloned()
                 .collect();
+            assert!(
+                command().spec.default_fields.is_none(),
+                "a default field list would add blank lines for the fields {what} lacks"
+            );
             let mut projected = output.clone();
-            apply_pipeline(
-                &mut projected,
-                &PipelineOpts {
-                    fields: command()
-                        .spec
-                        .default_fields
-                        .expect("default fields are set"),
-                    fields_are_default: true,
-                    ..PipelineOpts::default()
-                },
-            )
-            .expect("the default projection applies");
+            apply_pipeline(&mut projected, &PipelineOpts::default())
+                .expect("the projection applies");
             for field in &emitted {
                 assert!(
                     projected.get(field).is_some(),
-                    "{what}: {field} is reported but dropped by the default fields: {projected}"
+                    "{what}: {field} is reported but missing from the output: {projected}"
                 );
             }
+            assert_eq!(
+                projected.as_object().map(|o| o.len()),
+                Some(emitted.len()),
+                "{what}: the output has fields the result doesn't report"
+            );
         }
     }
 

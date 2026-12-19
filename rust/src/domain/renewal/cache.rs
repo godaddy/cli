@@ -135,11 +135,14 @@ pub(super) fn lookup_error(lookup: &Lookup<CachedRenewalQuote>) -> Option<GddyEr
         Lookup::Missing => Some(
             GddyError::validation(
                 "\
-                no saved renewal quote for that token. Quotes are saved on the \
-                machine that ran `domain renewal quote`, so quote and purchase \
-                must run on the same machine within about 10 minutes.",
+                no saved renewal quote for that token. It might be expired or \
+                already used to renew the domain.",
             )
-            .with_fix("Get a quote with: gddy domain renewal quote <domain>"),
+            .with_fix(
+                "Check whether the domain already renewed with \
+                `gddy domain list`. If it hasn't, get a new quote with \
+                `gddy domain renewal quote <domain>`",
+            ),
         ),
         Lookup::NoConfigDir => Some(
             GddyError::config(
@@ -246,12 +249,12 @@ mod tests {
         ] {
             let error = lookup_error(&lookup).expect("an error");
             assert_eq!(error.error_code(), code);
-            assert!(
-                error
-                    .error_fix()
-                    .expect("fix")
-                    .contains("domain renewal quote"),
-            );
+            let fix = error.error_fix().expect("fix");
+            assert!(fix.contains("domain renewal quote"), "{fix}");
+            // A stray line break in a string literal would print mid-sentence.
+            for text in [fix.to_string(), error.to_string()] {
+                assert!(!text.contains('\n'), "line break in: {text:?}");
+            }
         }
     }
 }
