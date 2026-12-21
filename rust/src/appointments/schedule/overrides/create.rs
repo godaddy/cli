@@ -1,8 +1,11 @@
 use appointments_client::types;
-use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
+use cli_engine::{
+    CliCoreError, CommandResult, CommandSpec, NextActionParam, RuntimeCommandSpec, Tier,
+};
 
 use crate::appointments::common::{
-    IdempotencyKeyArg, TenantIdArg, client_err, make_client, read_json_input, resolve_tenant_id,
+    IdempotencyKeyArg, TenantIdArg, client_err, follow_up, make_client, read_json_input,
+    resolve_tenant_id,
 };
 use crate::scopes::APPOINTMENTS_SCHEDULE_WRITE;
 
@@ -44,9 +47,16 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 )
                 .await
                 .map_err(client_err)?;
+            let next = follow_up(
+                "appointments schedule overrides get --schedule-id <schedule-id> --override-id <override-id>",
+                "Inspect the new schedule override",
+                args.tenant.tenant_id.as_deref(),
+            )
+            .with_param("schedule-id", NextActionParam::value(args.schedule_id.clone()))
+            .with_param("override-id", NextActionParam::value(item.id.to_string()));
             let value = serde_json::to_value(&item)
                 .map_err(|e| CliCoreError::message(format!("failed to serialize override: {e}")))?;
-            Ok(CommandResult::new(value))
+            Ok(CommandResult::new(value).with_next_actions(vec![next]))
         },
     )
 }

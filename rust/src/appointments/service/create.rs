@@ -1,8 +1,11 @@
 use appointments_client::types;
-use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
+use cli_engine::{
+    CliCoreError, CommandResult, CommandSpec, NextActionParam, RuntimeCommandSpec, Tier,
+};
 
 use crate::appointments::common::{
-    IdempotencyKeyArg, TenantIdArg, client_err, make_client, read_json_input, resolve_tenant_id,
+    IdempotencyKeyArg, TenantIdArg, client_err, follow_up, make_client, read_json_input,
+    resolve_tenant_id,
 };
 use crate::scopes::APPOINTMENTS_SCHEDULE_WRITE;
 
@@ -37,9 +40,15 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .create_service(&tenant_id, body, &args.idempotency.resolve())
                 .await
                 .map_err(client_err)?;
+            let next = follow_up(
+                "appointments service get --service-id <service-id>",
+                "Inspect the new service",
+                args.tenant.tenant_id.as_deref(),
+            )
+            .with_param("service-id", NextActionParam::value(service.id.to_string()));
             let value = serde_json::to_value(&service)
                 .map_err(|e| CliCoreError::message(format!("failed to serialize service: {e}")))?;
-            Ok(CommandResult::new(value))
+            Ok(CommandResult::new(value).with_next_actions(vec![next]))
         },
     )
 }

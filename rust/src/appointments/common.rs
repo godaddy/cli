@@ -2,13 +2,15 @@
 
 use std::path::Path;
 
-use cli_engine::{CliCoreError, CommandContext, Result};
+use appointments_client::types::{Booking, ServiceSnapshotApprovalMode};
+use cli_engine::{CliCoreError, CommandContext, NextAction, NextActionParam, Result};
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::appointments::client::{AppointmentsClient, ClientError};
 use crate::appointments::context::{self, TenantIdInput};
 use crate::error::GddyError;
+use crate::next_action::{next_action, required_value};
 
 /// `--tenant-id`, shared by commands that operate inside a tenant.
 #[derive(Debug, Clone, clap::Args)]
@@ -152,6 +154,65 @@ pub(crate) fn read_text_input(path: &str) -> Result<String> {
     })
 }
 
+/// Prefills `--tenant-id` on a follow-up only when the caller passed it.
+/// Otherwise the follow-up reuses the saved/env tenant the same way the
+/// original command did.
+pub(crate) fn follow_up(
+    command: impl Into<String>,
+    description: impl Into<String>,
+    tenant_flag: Option<&str>,
+) -> NextAction {
+    let command = command.into();
+    match tenant_flag {
+        Some(tenant_id) => next_action(format!("{command} --tenant-id <tenant-id>"), description)
+            .with_param("tenant-id", required_value(tenant_id)),
+        None => next_action(command, description),
+    }
+}
+
+/// Suggests the next booking lifecycle command that is valid for `booking`.
+pub(crate) fn booking_follow_ups(booking: &Booking, tenant_flag: Option<&str>) -> Vec<NextAction> {
+    let booking_id = booking.id.to_string();
+    let mut actions = Vec::new();
+    match booking.status.as_str() {
+        "RESERVED" => match booking.service_snapshot.approval_mode {
+            ServiceSnapshotApprovalMode::Automatic => {
+                actions.push(
+                    follow_up(
+                        "appointments booking confirm --booking-id <booking-id>",
+                        "Confirm this automatic reservation",
+                        tenant_flag,
+                    )
+                    .with_param("booking-id", NextActionParam::value(booking_id)),
+                );
+            }
+            ServiceSnapshotApprovalMode::Manual => {
+                actions.push(
+                    follow_up(
+                        "appointments booking submit --booking-id <booking-id>",
+                        "Submit this reservation for approval",
+                        tenant_flag,
+                    )
+                    .with_param("booking-id", NextActionParam::value(booking_id)),
+                );
+            }
+        },
+        "PENDING_APPROVAL" => {
+            actions.push(
+                follow_up(
+                    "appointments booking approve --booking-id <booking-id> --if-match <if-match>",
+                    "Approve this pending booking",
+                    tenant_flag,
+                )
+                .with_param("booking-id", NextActionParam::value(booking_id))
+                .with_param("if-match", NextActionParam::value(booking.etag.to_string())),
+            );
+        }
+        _ => {}
+    }
+    actions
+}
+
 /// Builds a JSON Patch document that replaces `/status` (and optionally
 /// `/participants`) for booking status transitions.
 pub(crate) fn booking_status_patch(status: &str, participants: Option<Value>) -> Result<Value> {
@@ -231,5 +292,38 @@ mod tests {
     fn format_api_error_body_uses_message() {
         let rendered = format_api_error_body(r#"{"code":"NOT_FOUND","message":"missing"}"#);
         assert_eq!(rendered, "missing");
+    }
+
+    #[test]
+    fn follow_up_omits_tenant_when_not_passed() {
+        let action = follow_up(
+            "appointments service get --service-id <service-id>",
+            "Inspect the service",
+            None,
+        );
+        assert_eq!(
+            action.command,
+            "gddy appointments service get --service-id <service-id>"
+        );
+        assert!(!action.params.contains_key("tenant-id"));
+    }
+
+    #[test]
+    fn follow_up_repeats_tenant_when_passed() {
+        let action = follow_up(
+            "appointments service get --service-id <service-id>",
+            "Inspect the service",
+            Some("6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b"),
+        );
+        assert_eq!(
+            action.command,
+            "gddy appointments service get --service-id <service-id> --tenant-id <tenant-id>"
+        );
+        let tenant = &action.params["tenant-id"];
+        assert_eq!(
+            tenant.value.as_deref(),
+            Some("6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b")
+        );
+        assert!(tenant.required);
     }
 }

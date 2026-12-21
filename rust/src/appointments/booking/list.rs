@@ -26,14 +26,14 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_tier(Tier::Read)
             .with_json_schema::<appointments_client::types::BookingPage>()
             .with_scopes(&[APPOINTMENTS_BOOKING_READ])
-            .with_view(vec![
+            .with_view(vec![TableColumn::new("items", "Bookings").nested(vec![
                 TableColumn::new("id", "Booking ID"),
                 TableColumn::new("status", "Status"),
                 TableColumn::new("startTime", "Start"),
                 TableColumn::new("endTime", "End"),
                 TableColumn::new("etag", "ETag"),
-            ])
-            .with_default_fields("id,status,startTime,endTime,etag"),
+            ])])
+            .with_default_fields("items"),
         |ctx, args: ListArgs| async move {
             let tenant_id =
                 resolve_tenant_id(&ctx.middleware.env, args.tenant.tenant_id.as_deref())?;

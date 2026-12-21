@@ -1,12 +1,10 @@
 use appointments_client::types;
-use cli_engine::{
-    CliCoreError, CommandResult, CommandSpec, NextActionParam, RuntimeCommandSpec, Tier,
-};
+use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
 
 use crate::appointments::common::{
-    IdempotencyKeyArg, TenantIdArg, client_err, make_client, read_json_input, resolve_tenant_id,
+    IdempotencyKeyArg, TenantIdArg, booking_follow_ups, client_err, make_client, read_json_input,
+    resolve_tenant_id,
 };
-use crate::next_action::next_action;
 use crate::scopes::APPOINTMENTS_BOOKING_WRITE;
 
 #[derive(Debug, Clone, clap::Args)]
@@ -39,15 +37,10 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .reserve_booking(&tenant_id, body, &args.idempotency.resolve())
                 .await
                 .map_err(client_err)?;
-            let booking_id = booking.id.to_string();
-            let next = next_action(
-                "appointments booking get --booking-id <booking-id>",
-                "Inspect the reserved booking",
-            )
-            .with_param("booking-id", NextActionParam::value(booking_id));
+            let next = booking_follow_ups(&booking, args.tenant.tenant_id.as_deref());
             let value = serde_json::to_value(&booking)
                 .map_err(|e| CliCoreError::message(format!("failed to serialize booking: {e}")))?;
-            Ok(CommandResult::new(value).with_next_actions(vec![next]))
+            Ok(CommandResult::new(value).with_next_actions(next))
         },
     )
 }

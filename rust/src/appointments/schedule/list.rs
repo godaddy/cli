@@ -20,12 +20,12 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_tier(Tier::Read)
             .with_json_schema::<appointments_client::types::SchedulePage>()
             .with_scopes(&[APPOINTMENTS_SCHEDULE_READ])
-            .with_view(vec![
+            .with_view(vec![TableColumn::new("items", "Schedules").nested(vec![
                 TableColumn::new("id", "Schedule ID"),
                 TableColumn::new("etag", "ETag"),
                 TableColumn::new("createdAt", "Created"),
-            ])
-            .with_default_fields("id,etag,createdAt"),
+            ])])
+            .with_default_fields("items"),
         |ctx, args: ListArgs| async move {
             let tenant_id =
                 resolve_tenant_id(&ctx.middleware.env, args.tenant.tenant_id.as_deref())?;

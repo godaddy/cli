@@ -76,3 +76,46 @@ pub fn client_with_builder(
     )?;
     Ok(Client::new_with_client(base_url, http))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::types::Tenant;
+
+    /// Regression: OpenAPI 3.0 `$ref` + sibling `nullable` used to generate a
+    /// non-`Option` `contact`, so create/list responses with `"contact": null`
+    /// failed to decode.
+    #[test]
+    fn tenant_deserializes_null_contact_and_deleted_at() {
+        let tenant: Tenant = serde_json::from_value(serde_json::json!({
+            "id": "aba676ba-cc15-4d5a-9678-881fc71e71af",
+            "contact": null,
+            "status": "ACTIVE",
+            "externalReferences": [],
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z",
+            "deletedAt": null,
+            "etag": "\"1\""
+        }))
+        .expect("tenant with null contact/deletedAt should decode");
+        assert!(tenant.contact.is_none());
+        assert!(tenant.deleted_at.is_none());
+    }
+
+    #[test]
+    fn contact_deserializes_email_with_null_phone() {
+        let tenant: Tenant = serde_json::from_value(serde_json::json!({
+            "id": "aba676ba-cc15-4d5a-9678-881fc71e71af",
+            "contact": { "email": "reception@example.com", "phone": null },
+            "status": "ACTIVE",
+            "externalReferences": [],
+            "createdAt": "2026-12-01T12:00:00Z",
+            "updatedAt": "2026-12-01T12:00:00Z",
+            "deletedAt": null,
+            "etag": "\"1\""
+        }))
+        .expect("contact with null phone should decode");
+        let contact = tenant.contact.expect("contact present");
+        assert!(contact.email.is_some());
+        assert!(contact.phone.is_none());
+    }
+}

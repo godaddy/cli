@@ -4,6 +4,7 @@ use serde_json::json;
 use crate::appointments::common::{client_err, make_client};
 use crate::appointments::context::{self, TenantEntry, TenantIdInput};
 use crate::error::GddyError;
+use crate::next_action::next_action;
 use crate::scopes::APPOINTMENTS_TENANT_READ;
 
 #[derive(Debug, Clone, clap::Args)]
@@ -48,7 +49,11 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 "status": tenant.status.to_string(),
                 "environment": env,
                 "action": "selected",
-            })))
+            }))
+            .with_next_actions(vec![next_action(
+                "appointments tenant current",
+                "Confirm the selected tenant",
+            )]))
         },
     )
 }
