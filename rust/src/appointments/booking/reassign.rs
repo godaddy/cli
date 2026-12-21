@@ -38,9 +38,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
             let tenant_id =
                 resolve_tenant_id(&ctx.middleware.env, args.tenant.tenant_id.as_deref())?;
             let body: types::ReassignBookingRequest =
-                serde_json::from_value(read_json_input(&args.input)?).map_err(|e| {
-                    CliCoreError::message(format!("invalid reassign body: {e}"))
-                })?;
+                serde_json::from_value(read_json_input(&args.input)?)
+                    .map_err(|e| CliCoreError::message(format!("invalid reassign body: {e}")))?;
             let client = make_client(&ctx, &[APPOINTMENTS_BOOKING_EXECUTE]).await?;
             let booking = client
                 .reassign_booking_resources(
@@ -62,9 +61,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
                     ),
                     _ => client_err(e),
                 })?;
-            let value = serde_json::to_value(&booking).map_err(|e| {
-                CliCoreError::message(format!("failed to serialize booking: {e}"))
-            })?;
+            let value = serde_json::to_value(&booking)
+                .map_err(|e| CliCoreError::message(format!("failed to serialize booking: {e}")))?;
             Ok(CommandResult::new(value))
         },
     )

@@ -1,10 +1,10 @@
 use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
 
+use crate::appointments::client::ClientError;
 use crate::appointments::common::{
     IdempotencyKeyArg, IfMatchArg, TenantIdArg, client_err, client_err_with_fix, make_client,
     read_json_input, resolve_tenant_id,
 };
-use crate::appointments::client::ClientError;
 use crate::scopes::APPOINTMENTS_TENANT_WRITE;
 
 #[derive(Debug, Clone, clap::Args)]
@@ -51,9 +51,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
                     ),
                     _ => client_err(e),
                 })?;
-            let value = serde_json::to_value(&tenant).map_err(|e| {
-                CliCoreError::message(format!("failed to serialize tenant: {e}"))
-            })?;
+            let value = serde_json::to_value(&tenant)
+                .map_err(|e| CliCoreError::message(format!("failed to serialize tenant: {e}")))?;
             Ok(CommandResult::new(value))
         },
     )

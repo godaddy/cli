@@ -285,7 +285,11 @@ mod tests {
             "prod",
             Some("6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b"),
             TenantIdInput::Flag,
-            |_| Some(std::ffi::OsString::from("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")),
+            |_| {
+                Some(std::ffi::OsString::from(
+                    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                ))
+            },
             || Ok(TenantRegistry::default()),
         )
         .expect("resolve")

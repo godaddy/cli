@@ -41,9 +41,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 )
                 .await
                 .map_err(client_err)?;
-            let value = serde_json::to_value(&page).map_err(|e| {
-                CliCoreError::message(format!("failed to serialize slots: {e}"))
-            })?;
+            let value = serde_json::to_value(&page)
+                .map_err(|e| CliCoreError::message(format!("failed to serialize slots: {e}")))?;
             Ok(CommandResult::new(value))
         },
     )

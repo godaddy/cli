@@ -25,10 +25,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             let env = ctx.middleware.env.clone();
             let tenant_id = context::lookup(&env, Some(&args.tenant_id), TenantIdInput::Argument)?
                 .map(|resolved| resolved.tenant_id)
-                .ok_or_else(|| {
-                    GddyError::validation("tenant id is required")
-                        .into_cli_error()
-                })?;
+                .ok_or_else(|| GddyError::validation("tenant id is required").into_cli_error())?;
             let client = make_client(&ctx, &[APPOINTMENTS_TENANT_READ]).await?;
             let tenant = client.get_tenant(&tenant_id).await.map_err(client_err)?;
             if ctx.dry_run() {

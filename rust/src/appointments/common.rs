@@ -140,9 +140,9 @@ pub(crate) fn read_text_input(path: &str) -> Result<String> {
     if path == "-" {
         use std::io::Read as _;
         let mut buf = String::new();
-        std::io::stdin().read_to_string(&mut buf).map_err(|error| {
-            CliCoreError::message(format!("failed to read stdin: {error}"))
-        })?;
+        std::io::stdin()
+            .read_to_string(&mut buf)
+            .map_err(|error| CliCoreError::message(format!("failed to read stdin: {error}")))?;
         return Ok(buf);
     }
     std::fs::read_to_string(Path::new(path)).map_err(|error| {
@@ -154,10 +154,7 @@ pub(crate) fn read_text_input(path: &str) -> Result<String> {
 
 /// Builds a JSON Patch document that replaces `/status` (and optionally
 /// `/participants`) for booking status transitions.
-pub(crate) fn booking_status_patch(
-    status: &str,
-    participants: Option<Value>,
-) -> Result<Value> {
+pub(crate) fn booking_status_patch(status: &str, participants: Option<Value>) -> Result<Value> {
     let mut ops = vec![serde_json::json!({
         "op": "replace",
         "path": "/status",

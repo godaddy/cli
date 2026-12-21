@@ -1,11 +1,11 @@
 use cli_engine::{CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
 use serde_json::json;
 
+use crate::appointments::client::ClientError;
 use crate::appointments::common::{
     IdempotencyKeyArg, IfMatchArg, TenantIdArg, client_err, client_err_with_fix, make_client,
     resolve_tenant_id,
 };
-use crate::appointments::client::ClientError;
 use crate::scopes::APPOINTMENTS_TENANT_DELETE;
 
 #[derive(Debug, Clone, clap::Args)]

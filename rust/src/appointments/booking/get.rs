@@ -1,6 +1,4 @@
-use cli_engine::{
-    CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, TableColumn, Tier,
-};
+use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, TableColumn, Tier};
 
 use crate::appointments::common::{TenantIdArg, client_err, make_client, resolve_tenant_id};
 use crate::scopes::APPOINTMENTS_BOOKING_READ;
@@ -36,9 +34,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .get_booking(&tenant_id, &args.booking_id)
                 .await
                 .map_err(client_err)?;
-            let value = serde_json::to_value(&booking).map_err(|e| {
-                CliCoreError::message(format!("failed to serialize booking: {e}"))
-            })?;
+            let value = serde_json::to_value(&booking)
+                .map_err(|e| CliCoreError::message(format!("failed to serialize booking: {e}")))?;
             Ok(CommandResult::new(value))
         },
     )

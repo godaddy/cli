@@ -45,12 +45,11 @@ pub(super) fn replace_command() -> RuntimeCommandSpec {
                     participants: vec![],
                 }
             } else {
-                let path = args.input.ok_or_else(|| {
-                    CliCoreError::message("pass --input <file> or --clear")
-                })?;
-                serde_json::from_value(read_json_input(&path)?).map_err(|e| {
-                    CliCoreError::message(format!("invalid participants body: {e}"))
-                })?
+                let path = args
+                    .input
+                    .ok_or_else(|| CliCoreError::message("pass --input <file> or --clear"))?;
+                serde_json::from_value(read_json_input(&path)?)
+                    .map_err(|e| CliCoreError::message(format!("invalid participants body: {e}")))?
             };
             let client = make_client(&ctx, &[APPOINTMENTS_BOOKING_WRITE]).await?;
             let booking = client
@@ -73,9 +72,8 @@ pub(super) fn replace_command() -> RuntimeCommandSpec {
                     ),
                     _ => client_err(e),
                 })?;
-            let value = serde_json::to_value(&booking).map_err(|e| {
-                CliCoreError::message(format!("failed to serialize booking: {e}"))
-            })?;
+            let value = serde_json::to_value(&booking)
+                .map_err(|e| CliCoreError::message(format!("failed to serialize booking: {e}")))?;
             Ok(CommandResult::new(value))
         },
     )

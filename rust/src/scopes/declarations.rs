@@ -101,8 +101,18 @@ declare_scopes! {
             APPOINTMENTS_TENANT_WRITE => "appointments.tenant:write",
             /// Delete appointments tenants
             APPOINTMENTS_TENANT_DELETE => "appointments.tenant:delete",
-            /// Read schedules and discover bookable slots
+            /// Read schedules, services, and discover bookable slots
             APPOINTMENTS_SCHEDULE_READ => "appointments.schedule:read",
+            /// Create or update schedules, overrides, and services
+            APPOINTMENTS_SCHEDULE_WRITE => "appointments.schedule:write",
+            /// Delete schedules, overrides, and services
+            APPOINTMENTS_SCHEDULE_DELETE => "appointments.schedule:delete",
+            /// Read bookable resources
+            APPOINTMENTS_RESOURCE_READ => "appointments.resource:read",
+            /// Create or update resources
+            APPOINTMENTS_RESOURCE_WRITE => "appointments.resource:write",
+            /// Delete resources
+            APPOINTMENTS_RESOURCE_DELETE => "appointments.resource:delete",
             /// Read appointments bookings
             APPOINTMENTS_BOOKING_READ => "appointments.booking:read",
             /// Create and requester-manage appointments bookings

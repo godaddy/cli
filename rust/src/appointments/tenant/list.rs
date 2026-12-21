@@ -1,6 +1,4 @@
-use cli_engine::{
-    CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, TableColumn, Tier,
-};
+use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, TableColumn, Tier};
 
 use crate::appointments::common::{PageArgs, client_err, make_client};
 use crate::scopes::APPOINTMENTS_TENANT_READ;
@@ -39,9 +37,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 )
                 .await
                 .map_err(client_err)?;
-            let value = serde_json::to_value(&page).map_err(|e| {
-                CliCoreError::message(format!("failed to serialize tenants: {e}"))
-            })?;
+            let value = serde_json::to_value(&page)
+                .map_err(|e| CliCoreError::message(format!("failed to serialize tenants: {e}")))?;
             Ok(CommandResult::new(value))
         },
     )

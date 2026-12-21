@@ -1,10 +1,10 @@
 use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
 
+use crate::appointments::client::ClientError;
 use crate::appointments::common::{
     IdempotencyKeyArg, OptionalIfMatchArg, TenantIdArg, booking_status_patch, client_err,
     client_err_with_fix, make_client, read_json_input, resolve_tenant_id,
 };
-use crate::appointments::client::ClientError;
 use crate::scopes::{APPOINTMENTS_BOOKING_EXECUTE, APPOINTMENTS_BOOKING_WRITE};
 
 #[derive(Debug, Clone, clap::Args)]
@@ -64,9 +64,8 @@ fn transition_command(
                     ),
                     _ => client_err(e),
                 })?;
-            let value = serde_json::to_value(&booking).map_err(|e| {
-                CliCoreError::message(format!("failed to serialize booking: {e}"))
-            })?;
+            let value = serde_json::to_value(&booking)
+                .map_err(|e| CliCoreError::message(format!("failed to serialize booking: {e}")))?;
             Ok(CommandResult::new(value))
         },
     )

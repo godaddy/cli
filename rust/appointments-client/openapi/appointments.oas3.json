@@ -3194,6 +3194,2616 @@
           "Bookings"
         ]
       }
+    },
+    "/v2/appointments/tenants/{tenantId}/resources": {
+      "get": {
+        "description": "List non-deleted resources with optional status and type filters. Each item includes its own read-only opaque strong etag for subsequent conditional mutations. Cursor pagination uses `pageSize` and `pageToken` (token only via HATEOAS `links`); offset `page` is not supported. When `totalRequired=true`, include `totalItems` and `totalPages`.\n\n**Required OAuth scope:** `appointments.resource:read`. Requires an active OWNER or STAFF membership. Customer OAuth token required.",
+        "operationId": "listResources",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "description": "Items per page (default 50, max 100). Offset page is not supported.",
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "$ref": "#/components/schemas/PageSize"
+            }
+          },
+          {
+            "description": "Opaque cursor from links[rel=next].",
+            "in": "query",
+            "name": "pageToken",
+            "schema": {
+              "$ref": "#/components/schemas/PageToken"
+            }
+          },
+          {
+            "description": "When true, include totalItems and totalPages.",
+            "in": "query",
+            "name": "totalRequired",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "ACTIVE",
+                "INACTIVE"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "allocationMode": "EXCLUSIVE",
+                      "capacity": 1,
+                      "contact": {
+                        "email": "alice@example.com",
+                        "phone": null
+                      },
+                      "createdAt": "2026-12-01T00:00:00Z",
+                      "deletedAt": null,
+                      "etag": "\"1\"",
+                      "id": "778c0c8e-7af1-4ec9-b2fd-824a7d1f9318",
+                      "name": "Alice",
+                      "status": "ACTIVE",
+                      "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                      "type": "PERSON",
+                      "updatedAt": "2026-12-01T00:00:00Z"
+                    },
+                    {
+                      "allocationMode": "EXCLUSIVE",
+                      "capacity": 12,
+                      "contact": {
+                        "email": "facilities@example.com",
+                        "phone": "+12025550102"
+                      },
+                      "createdAt": "2026-12-01T00:00:00Z",
+                      "deletedAt": null,
+                      "etag": "\"1\"",
+                      "id": "ebe1eeee-dad7-4c84-a0f8-20d9e0b55e27",
+                      "name": "Conference Room A",
+                      "status": "ACTIVE",
+                      "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                      "type": "ROOM",
+                      "updatedAt": "2026-12-01T00:00:00Z"
+                    },
+                    {
+                      "allocationMode": "SHARED",
+                      "capacity": 20,
+                      "contact": null,
+                      "createdAt": "2026-12-01T00:00:00Z",
+                      "deletedAt": null,
+                      "etag": "\"1\"",
+                      "id": "78f48822-6660-4b91-9787-22b934a88cea",
+                      "name": "Shared Workspace",
+                      "status": "ACTIVE",
+                      "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                      "type": "WORKSPACE",
+                      "updatedAt": "2026-12-01T00:00:00Z"
+                    }
+                  ],
+                  "links": [
+                    {
+                      "href": "/v2/appointments/tenants/57d5e0f1-ef48-4a87-aa1f-e083fe936801/resources",
+                      "rel": "self"
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ResourcePage"
+                }
+              }
+            },
+            "description": "Successful response.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.resource:read"
+            ]
+          }
+        ],
+        "summary": "List resources",
+        "tags": [
+          "Resources"
+        ]
+      },
+      "post": {
+        "description": "Create resource with capacity default 1, allocationMode default SHARED, status default ACTIVE. INACTIVE is allowed for staged onboarding. Resource type is classification only. Optional contact information identifies how to reach the resource or responsible person and may be omitted or null.\n\n**Required OAuth scope:** `appointments.resource:write`. Requires an active OWNER membership. Customer OAuth token required.",
+        "operationId": "createResource",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "allocationMode": "EXCLUSIVE",
+                "capacity": 12,
+                "contact": {
+                  "email": "facilities@example.com",
+                  "phone": "+12025550102"
+                },
+                "name": "Conference Room A",
+                "status": "ACTIVE",
+                "type": "ROOM"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/CreateResourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "allocationMode": "EXCLUSIVE",
+                  "capacity": 12,
+                  "contact": {
+                    "email": "facilities@example.com",
+                    "phone": "+12025550102"
+                  },
+                  "createdAt": "2026-12-01T00:00:00Z",
+                  "deletedAt": null,
+                  "etag": "\"1\"",
+                  "id": "ebe1eeee-dad7-4c84-a0f8-20d9e0b55e27",
+                  "name": "Conference Room A",
+                  "status": "ACTIVE",
+                  "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                  "type": "ROOM",
+                  "updatedAt": "2026-12-01T00:00:00Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Resource"
+                }
+              }
+            },
+            "description": "Created.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.resource:write"
+            ]
+          }
+        ],
+        "summary": "Create resource",
+        "tags": [
+          "Resources"
+        ]
+      }
+    },
+    "/v2/appointments/tenants/{tenantId}/resources/{resourceId}": {
+      "delete": {
+        "description": "Logically delete a live resource. Return `204` if the resource is already soft-deleted or absent (same pattern as tenant DELETE): supply valid `If-Match` and `Idempotency-Key`; the tag must match the current version when deleting a live resource. After key-reuse checks, a strongly consistent read that finds the resource soft-deleted or absent returns `204` before claiming or comparing `If-Match` to a live version. Ordinary reads/lists exclude deleted records. Historical snapshots are retained. Reject if active holds (unexpired RESERVED or PENDING_APPROVAL) or confirmed bookings have ongoing/future allocations; fence against new allocations. Existing service definitions may still reference the deleted resource, but it is no longer eligible.\n\n**Required OAuth scope:** `appointments.resource:delete`. Requires an active OWNER membership. Customer OAuth token required.",
+        "operationId": "deleteResource",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredIfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted or already gone; no response body.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "IDEMPOTENCY_KEY_REUSED": {
+                    "summary": "The key has already been used for a different request.",
+                    "value": {
+                      "correlationId": "0193b8a4-5c2e-7d41-8f3a-6b9c2d1e4f70",
+                      "message": "The key has already been used for a different request.",
+                      "name": "IDEMPOTENCY_KEY_REUSED"
+                    }
+                  },
+                  "OPERATION_IN_PROGRESS": {
+                    "summary": "An identical request with the same key is still in progress.",
+                    "value": {
+                      "correlationId": "0193b8a4-5c2e-7d41-8f3a-6b9c2d1e4f70",
+                      "message": "An identical request with the same key is still in progress. Retry later with the same key.",
+                      "name": "OPERATION_IN_PROGRESS"
+                    }
+                  },
+                  "RESOURCE_HAS_ACTIVE_ALLOCATIONS": {
+                    "summary": "Resolve active future or ongoing allocations before deleting this resource.",
+                    "value": {
+                      "correlationId": "0193b8a4-5c2e-7d41-8f3a-6b9c2d1e4f70",
+                      "message": "Resolve active future or ongoing allocations before deleting this resource.",
+                      "name": "RESOURCE_HAS_ACTIVE_ALLOCATIONS"
+                    }
+                  },
+                  "WRITE_CONFLICT": {
+                    "summary": "Another Region wrote the same item at the same moment; nothing was written.",
+                    "value": {
+                      "correlationId": "0193b8a4-5c2e-7d41-8f3a-6b9c2d1e4f70",
+                      "message": "The request conflicted with a concurrent change and was not applied. Retry with the same Idempotency-Key.",
+                      "name": "WRITE_CONFLICT"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Domain or idempotency conflict.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.resource:delete"
+            ]
+          }
+        ],
+        "summary": "Delete resource",
+        "tags": [
+          "Resources"
+        ]
+      },
+      "get": {
+        "description": "Retrieve resource configuration; authorized sensitive names and contact information returned as plaintext over TLS.\n\n**Required OAuth scope:** `appointments.resource:read`. Requires an active OWNER or STAFF membership. Customer OAuth token required.",
+        "operationId": "getResource",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "allocationMode": "EXCLUSIVE",
+                  "capacity": 12,
+                  "contact": {
+                    "email": "facilities@example.com",
+                    "phone": "+12025550102"
+                  },
+                  "createdAt": "2026-12-01T00:00:00Z",
+                  "deletedAt": null,
+                  "etag": "\"1\"",
+                  "id": "ebe1eeee-dad7-4c84-a0f8-20d9e0b55e27",
+                  "name": "Conference Room A",
+                  "status": "ACTIVE",
+                  "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                  "type": "ROOM",
+                  "updatedAt": "2026-12-01T00:00:00Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Resource"
+                }
+              }
+            },
+            "description": "Successful response.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.resource:read"
+            ]
+          }
+        ],
+        "summary": "Get resource",
+        "tags": [
+          "Resources"
+        ]
+      },
+      "patch": {
+        "description": "PATCH uses RFC 6902 JSON Patch (`application/json-patch+json`). Paths target Resource fields (`/type`, `/name`, `/capacity`, `/allocationMode`, `/status`, `/contact`, `/contact/email`, `/contact/phone`). Wrong or missing Content-Type returns 415. The target must exist (404; no upsert). All mutations are atomic within the owning service. Deactivation prevents new allocations without releasing current claims. Capacity decreases and allocation-mode changes must be atomically fenced against booking creation and rejected if they invalidate any active allocation. Resource type and name changes do not rewrite booking snapshots. A replace of `/contact` replaces the entire Contact; remove clears it. Nested `/contact/email` and `/contact/phone` update individual fields on the existing contact. Contact updates do not rewrite booking snapshots.\n\n**Required OAuth scope:** `appointments.resource:write`. Requires an active OWNER membership. Customer OAuth token required.",
+        "operationId": "updateResource",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredIfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "clearContact": {
+                  "summary": "Clear stored contact information",
+                  "value": [
+                    {
+                      "op": "remove",
+                      "path": "/contact"
+                    }
+                  ]
+                },
+                "updateExistingFields": {
+                  "summary": "Update existing configuration fields",
+                  "value": [
+                    {
+                      "op": "replace",
+                      "path": "/name",
+                      "value": "Conference Room A"
+                    },
+                    {
+                      "op": "replace",
+                      "path": "/capacity",
+                      "value": 12
+                    },
+                    {
+                      "op": "replace",
+                      "path": "/allocationMode",
+                      "value": "EXCLUSIVE"
+                    }
+                  ]
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/JsonPatchDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "allocationMode": "EXCLUSIVE",
+                  "capacity": 12,
+                  "contact": {
+                    "email": "facilities@example.com",
+                    "phone": "+12025550102"
+                  },
+                  "createdAt": "2026-12-01T00:00:00Z",
+                  "deletedAt": null,
+                  "etag": "\"2\"",
+                  "id": "ebe1eeee-dad7-4c84-a0f8-20d9e0b55e27",
+                  "name": "Conference Room A",
+                  "status": "ACTIVE",
+                  "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                  "type": "ROOM",
+                  "updatedAt": "2026-12-01T00:00:00Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Resource"
+                }
+              }
+            },
+            "description": "Successful response.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ALLOCATION_MODE_CONFLICT": {
+                    "summary": "The requested allocation mode would invalidate active bookings.",
+                    "value": {
+                      "correlationId": "0193b8a4-5c2e-7d41-8f3a-6b9c2d1e4f70",
+                      "message": "The requested allocation mode would invalidate active bookings.",
+                      "name": "ALLOCATION_MODE_CONFLICT"
+                    }
+                  },
+                  "IDEMPOTENCY_KEY_REUSED": {
+                    "summary": "The key has already been used for a different request.",
+                    "value": {
+                      "correlationId": "0193b8a4-5c2e-7d41-8f3a-6b9c2d1e4f70",
+                      "message": "The key has already been used for a different request.",
+                      "name": "IDEMPOTENCY_KEY_REUSED"
+                    }
+                  },
+                  "OPERATION_IN_PROGRESS": {
+                    "summary": "An identical request with the same key is still in progress.",
+                    "value": {
+                      "correlationId": "0193b8a4-5c2e-7d41-8f3a-6b9c2d1e4f70",
+                      "message": "An identical request with the same key is still in progress. Retry later with the same key.",
+                      "name": "OPERATION_IN_PROGRESS"
+                    }
+                  },
+                  "RESOURCE_CAPACITY_CONFLICT": {
+                    "summary": "The requested capacity is below active overlapping allocations.",
+                    "value": {
+                      "correlationId": "0193b8a4-5c2e-7d41-8f3a-6b9c2d1e4f70",
+                      "message": "The requested capacity is below active overlapping allocations.",
+                      "name": "RESOURCE_CAPACITY_CONFLICT"
+                    }
+                  },
+                  "WRITE_CONFLICT": {
+                    "summary": "Another Region wrote the same item at the same moment; nothing was written.",
+                    "value": {
+                      "correlationId": "0193b8a4-5c2e-7d41-8f3a-6b9c2d1e4f70",
+                      "message": "The request conflicted with a concurrent change and was not applied. Retry with the same Idempotency-Key.",
+                      "name": "WRITE_CONFLICT"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Domain or idempotency conflict.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.resource:write"
+            ]
+          }
+        ],
+        "summary": "Update resource",
+        "tags": [
+          "Resources"
+        ]
+      }
+    },
+    "/v2/appointments/tenants/{tenantId}/schedules": {
+      "get": {
+        "description": "List non-deleted schedules. ownerId, if provided, requires ownerType. ownerType alone filters by type. Each item includes its own read-only opaque strong etag for subsequent conditional mutations. Pagination uses `pageSize` and `pageToken` (token only via HATEOAS `links`); when `totalRequired=true`, include `totalItems` and `totalPages`.\n\n**Required OAuth scope:** `appointments.schedule:read`. Requires an active OWNER or STAFF membership. Customer OAuth token required.",
+        "operationId": "listSchedules",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          },
+          {
+            "$ref": "#/components/parameters/PageToken"
+          },
+          {
+            "$ref": "#/components/parameters/TotalRequired"
+          },
+          {
+            "in": "query",
+            "name": "ownerType",
+            "schema": {
+              "enum": [
+                "TENANT",
+                "SERVICE",
+                "RESOURCE"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ownerId",
+            "schema": {
+              "$ref": "#/components/schemas/ID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "createdAt": "2026-12-01T00:00:00Z",
+                      "deletedAt": null,
+                      "etag": "\"1\"",
+                      "id": "f1e5794c-3261-41e1-b305-1bf7ae36648e",
+                      "owner": {
+                        "id": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                        "type": "TENANT"
+                      },
+                      "recurrenceRules": [
+                        {
+                          "duration": "PT8H",
+                          "recurrence": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+                          "startTime": "2026-12-01T09:00:00Z"
+                        }
+                      ],
+                      "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                      "updatedAt": "2026-12-01T00:00:00Z"
+                    },
+                    {
+                      "createdAt": "2026-12-01T00:00:00Z",
+                      "deletedAt": null,
+                      "etag": "\"1\"",
+                      "id": "bf7a63cc-e446-480f-a259-f555a28ab9dc",
+                      "owner": {
+                        "id": "778c0c8e-7af1-4ec9-b2fd-824a7d1f9318",
+                        "type": "RESOURCE"
+                      },
+                      "recurrenceRules": [
+                        {
+                          "duration": "PT3H",
+                          "recurrence": "FREQ=WEEKLY;BYDAY=MO,WE,FR",
+                          "startTime": "2026-12-02T09:00:00Z"
+                        },
+                        {
+                          "duration": "PT4H",
+                          "recurrence": "FREQ=WEEKLY;BYDAY=MO,WE,FR",
+                          "startTime": "2026-12-02T13:00:00Z"
+                        }
+                      ],
+                      "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                      "updatedAt": "2026-12-01T00:00:00Z"
+                    }
+                  ],
+                  "links": [
+                    {
+                      "href": "/v2/appointments/tenants/57d5e0f1-ef48-4a87-aa1f-e083fe936801/schedules?pageSize=50",
+                      "rel": "self"
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SchedulePage"
+                }
+              }
+            },
+            "description": "Successful response.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:read"
+            ]
+          }
+        ],
+        "summary": "List schedules",
+        "tags": [
+          "Schedules"
+        ]
+      },
+      "post": {
+        "description": "The owner is immutable. A new create requires an owner in the tenant, and a missing or deleted owner returns `404`. An authorized same-key retry replays the original success before rechecking owner existence. At most one non-deleted schedule per owner. Empty recurrenceRules is an explicit empty schedule. Validate supported recurrence components, anchor and ISO duration before accepting.\n\n**Required OAuth scope:** `appointments.schedule:write`. Requires an active OWNER membership. Customer OAuth token required.",
+        "operationId": "createSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "monthly": {
+                  "summary": "First Saturday and last Friday of each month",
+                  "value": {
+                    "owner": {
+                      "id": "bd6032b2-2480-47ac-a4b2-9a248b342782",
+                      "type": "RESOURCE"
+                    },
+                    "recurrenceRules": [
+                      {
+                        "duration": "PT4H",
+                        "recurrence": "FREQ=MONTHLY;BYDAY=1SA",
+                        "startTime": "2026-12-05T09:00:00Z"
+                      },
+                      {
+                        "duration": "PT3H",
+                        "recurrence": "FREQ=MONTHLY;BYDAY=-1FR",
+                        "startTime": "2026-12-25T13:00:00Z"
+                      }
+                    ]
+                  }
+                },
+                "noRecurrence": {
+                  "summary": "No recurring availability",
+                  "value": {
+                    "owner": {
+                      "id": "fbc32ea8-11f9-4be5-9a12-7c8f33120a9e",
+                      "type": "RESOURCE"
+                    },
+                    "recurrenceRules": []
+                  }
+                },
+                "oneTime": {
+                  "summary": "One-time corporate training",
+                  "value": {
+                    "owner": {
+                      "id": "3cb3e8b7-acdd-4f03-a546-a61d9f6a0055",
+                      "type": "SERVICE"
+                    },
+                    "recurrenceRules": [
+                      {
+                        "duration": "PT3H",
+                        "recurrence": "FREQ=DAILY;COUNT=1",
+                        "startTime": "2026-12-18T09:00:00Z"
+                      }
+                    ]
+                  }
+                },
+                "weekly": {
+                  "summary": "Weekday tenant availability",
+                  "value": {
+                    "owner": {
+                      "id": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                      "type": "TENANT"
+                    },
+                    "recurrenceRules": [
+                      {
+                        "duration": "PT8H",
+                        "recurrence": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+                        "startTime": "2026-12-01T09:00:00Z"
+                      }
+                    ]
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/CreateScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "oneTime": {
+                    "summary": "One-time service schedule",
+                    "value": {
+                      "createdAt": "2026-12-02T00:00:00Z",
+                      "deletedAt": null,
+                      "etag": "\"1\"",
+                      "id": "7e438b6a-b74c-4dc8-905f-64a0a127ac2e",
+                      "owner": {
+                        "id": "3cb3e8b7-acdd-4f03-a546-a61d9f6a0055",
+                        "type": "SERVICE"
+                      },
+                      "recurrenceRules": [
+                        {
+                          "duration": "PT3H",
+                          "recurrence": "FREQ=DAILY;COUNT=1",
+                          "startTime": "2026-12-18T09:00:00Z"
+                        }
+                      ],
+                      "tenantId": "8c23da7f-ee37-49ba-ba79-a6b5e6bc4b6e",
+                      "updatedAt": "2026-12-02T00:00:00Z"
+                    }
+                  },
+                  "weekly": {
+                    "summary": "Weekday tenant schedule",
+                    "value": {
+                      "createdAt": "2026-12-01T00:00:00Z",
+                      "deletedAt": null,
+                      "etag": "\"1\"",
+                      "id": "f1e5794c-3261-41e1-b305-1bf7ae36648e",
+                      "owner": {
+                        "id": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                        "type": "TENANT"
+                      },
+                      "recurrenceRules": [
+                        {
+                          "duration": "PT8H",
+                          "recurrence": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+                          "startTime": "2026-12-01T09:00:00Z"
+                        }
+                      ],
+                      "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                      "updatedAt": "2026-12-01T00:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            },
+            "description": "Created.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "IDEMPOTENCY_KEY_REUSED": {
+                    "summary": "The key has already been used for a different request.",
+                    "value": {
+                      "correlationId": "0193b8a4-5c2e-7d41-8f3a-6b9c2d1e4f70",
+                      "message": "The key has already been used for a different request.",
+                      "name": "IDEMPOTENCY_KEY_REUSED"
+                    }
+                  },
+                  "OPERATION_IN_PROGRESS": {
+                    "summary": "An identical request with the same key is still in progress.",
+                    "value": {
+                      "correlationId": "0193b8a4-5c2e-7d41-8f3a-6b9c2d1e4f70",
+                      "message": "An identical request with the same key is still in progress. Retry later with the same key.",
+                      "name": "OPERATION_IN_PROGRESS"
+                    }
+                  },
+                  "SCHEDULE_ALREADY_EXISTS": {
+                    "summary": "A non-deleted schedule already exists for this owner.",
+                    "value": {
+                      "correlationId": "0193b8a4-5c2e-7d41-8f3a-6b9c2d1e4f70",
+                      "message": "A non-deleted schedule already exists for this owner.",
+                      "name": "SCHEDULE_ALREADY_EXISTS"
+                    }
+                  },
+                  "WRITE_CONFLICT": {
+                    "summary": "Another Region wrote the same item at the same moment; nothing was written.",
+                    "value": {
+                      "correlationId": "0193b8a4-5c2e-7d41-8f3a-6b9c2d1e4f70",
+                      "message": "The request conflicted with a concurrent change and was not applied. Retry with the same Idempotency-Key.",
+                      "name": "WRITE_CONFLICT"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Domain or idempotency conflict.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:write"
+            ]
+          }
+        ],
+        "summary": "Create schedule",
+        "tags": [
+          "Schedules"
+        ]
+      }
+    },
+    "/v2/appointments/tenants/{tenantId}/schedules/{scheduleId}": {
+      "delete": {
+        "description": "Logically delete; ordinary reads/lists exclude deleted records. Historical snapshots are retained. Its overrides no longer contribute to availability. No automatic cancellation of existing bookings.\n\nIdempotent delete: a strongly consistent read that finds the target absent or already deleted returns `204` before `If-Match` is compared, because such a record has no live version to match. `If-Match` and `Idempotency-Key` remain required headers; reuse of a retained key with a different request fingerprint (including `If-Match`) returns `409 IDEMPOTENCY_KEY_REUSED`.\n\n**Required OAuth scope:** `appointments.schedule:delete`. Requires an active OWNER membership. Customer OAuth token required.",
+        "operationId": "deleteSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/ScheduleId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredIfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted; no response body.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:delete"
+            ]
+          }
+        ],
+        "summary": "Delete schedule",
+        "tags": [
+          "Schedules"
+        ]
+      },
+      "get": {
+        "description": "Retrieve recurring schedule configuration, excluding separately stored overrides.\n\n**Required OAuth scope:** `appointments.schedule:read`. Requires an active OWNER or STAFF membership. Customer OAuth token required.",
+        "operationId": "getSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/ScheduleId"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "createdAt": "2026-12-01T00:00:00Z",
+                  "deletedAt": null,
+                  "etag": "\"1\"",
+                  "id": "f1e5794c-3261-41e1-b305-1bf7ae36648e",
+                  "owner": {
+                    "id": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                    "type": "TENANT"
+                  },
+                  "recurrenceRules": [
+                    {
+                      "duration": "PT8H",
+                      "recurrence": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+                      "startTime": "2026-12-01T09:00:00Z"
+                    }
+                  ],
+                  "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                  "updatedAt": "2026-12-01T00:00:00Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            },
+            "description": "Successful response.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:read"
+            ]
+          }
+        ],
+        "summary": "Get schedule",
+        "tags": [
+          "Schedules"
+        ]
+      },
+      "patch": {
+        "description": "PATCH uses RFC 6902 JSON Patch (`Content-Type: application/json-patch+json`; otherwise 415). All mutations are atomic within the owning service. Replace the entire recurrenceRules list with a `replace` (or `add`) of `/recurrenceRules`; any other path or operation returns 422. Existing bookings are not silently cancelled. Configuration revision must become effective for subsequent allocations according to the booking coordination protocol.\n\n**Required OAuth scope:** `appointments.schedule:write`. Requires an active OWNER membership. Customer OAuth token required.",
+        "operationId": "updateSchedule",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/ScheduleId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredIfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": [
+                {
+                  "op": "replace",
+                  "path": "/recurrenceRules",
+                  "value": [
+                    {
+                      "duration": "PT8H",
+                      "recurrence": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+                      "startTime": "2026-12-01T09:00:00Z"
+                    }
+                  ]
+                }
+              ],
+              "schema": {
+                "$ref": "#/components/schemas/JsonPatchDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "createdAt": "2026-12-01T00:00:00Z",
+                  "deletedAt": null,
+                  "etag": "\"2\"",
+                  "id": "f1e5794c-3261-41e1-b305-1bf7ae36648e",
+                  "owner": {
+                    "id": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                    "type": "TENANT"
+                  },
+                  "recurrenceRules": [
+                    {
+                      "duration": "PT8H",
+                      "recurrence": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+                      "startTime": "2026-12-01T09:00:00Z"
+                    }
+                  ],
+                  "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                  "updatedAt": "2026-12-01T00:00:00Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            },
+            "description": "Successful response.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:write"
+            ]
+          }
+        ],
+        "summary": "Replace recurrence rules",
+        "tags": [
+          "Schedules"
+        ]
+      }
+    },
+    "/v2/appointments/tenants/{tenantId}/schedules/{scheduleId}/overrides": {
+      "get": {
+        "description": "List non-deleted override records under the parent schedule. Supply both startTime and endTime or neither. Return intervals overlapping [startTime,endTime); intervals are not clipped, combined or evaluated. Optional type filter. Each item includes its own read-only opaque strong etag for subsequent conditional mutations. Pagination uses `pageSize` and `pageToken` (token only via HATEOAS `links`); when `totalRequired=true`, include `totalItems` and `totalPages`.\n\n**Required OAuth scope:** `appointments.schedule:read`. Requires an active OWNER or STAFF membership. Customer OAuth token required.",
+        "operationId": "listScheduleOverrides",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/ScheduleId"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          },
+          {
+            "$ref": "#/components/parameters/PageToken"
+          },
+          {
+            "$ref": "#/components/parameters/TotalRequired"
+          },
+          {
+            "$ref": "#/components/parameters/StartTime"
+          },
+          {
+            "$ref": "#/components/parameters/EndTime"
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "enum": [
+                "AVAILABLE",
+                "UNAVAILABLE"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "createdAt": "2026-12-01T00:00:00Z",
+                      "deletedAt": null,
+                      "endTime": "2026-12-26T00:00:00Z",
+                      "etag": "\"1\"",
+                      "id": "6ac2d199-4cb9-4919-a495-b21edc79d5d5",
+                      "scheduleId": "f1e5794c-3261-41e1-b305-1bf7ae36648e",
+                      "startTime": "2026-12-24T00:00:00Z",
+                      "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                      "type": "UNAVAILABLE",
+                      "updatedAt": "2026-12-01T00:00:00Z"
+                    }
+                  ],
+                  "links": [
+                    {
+                      "href": "/v2/appointments/tenants/57d5e0f1-ef48-4a87-aa1f-e083fe936801/schedules/f1e5794c-3261-41e1-b305-1bf7ae36648e/overrides?pageSize=50",
+                      "rel": "self"
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleOverridePage"
+                }
+              }
+            },
+            "description": "Successful response.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:read"
+            ]
+          }
+        ],
+        "summary": "List schedule overrides",
+        "tags": [
+          "Schedules"
+        ]
+      },
+      "post": {
+        "description": "Create an independently stored absolute interval for the non-deleted parent schedule. startTime < endTime. A schedule may have at most 500 non-deleted overrides whose endTime is in the future; creating another returns 422. The limit is checked before the write, so concurrent creates can exceed it by a few overrides. UNAVAILABLE takes precedence within the same schedule; existing bookings are preserved.\n\n**Required OAuth scope:** `appointments.schedule:write`. Requires an active OWNER membership. Customer OAuth token required.",
+        "operationId": "createScheduleOverride",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/ScheduleId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "endTime": "2026-12-26T00:00:00Z",
+                "startTime": "2026-12-24T00:00:00Z",
+                "type": "UNAVAILABLE"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/CreateScheduleOverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "createdAt": "2026-12-01T00:00:00Z",
+                  "deletedAt": null,
+                  "endTime": "2026-12-26T00:00:00Z",
+                  "etag": "\"1\"",
+                  "id": "6ac2d199-4cb9-4919-a495-b21edc79d5d5",
+                  "scheduleId": "f1e5794c-3261-41e1-b305-1bf7ae36648e",
+                  "startTime": "2026-12-24T00:00:00Z",
+                  "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                  "type": "UNAVAILABLE",
+                  "updatedAt": "2026-12-01T00:00:00Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleOverride"
+                }
+              }
+            },
+            "description": "Created.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:write"
+            ]
+          }
+        ],
+        "summary": "Create schedule override",
+        "tags": [
+          "Schedules"
+        ]
+      }
+    },
+    "/v2/appointments/tenants/{tenantId}/schedules/{scheduleId}/overrides/{overrideId}": {
+      "delete": {
+        "description": "Logically delete; ordinary reads/lists exclude deleted records. Historical snapshots are retained. Its interval is excluded from future availability evaluation.\n\nIdempotent delete: a strongly consistent read that finds the target absent or already deleted, or its parent schedule absent or deleted, returns `204` before `If-Match` is compared, because such a record has no live version to match. `If-Match` and `Idempotency-Key` remain required headers; reuse of a retained key with a different request fingerprint (including `If-Match`) returns `409 IDEMPOTENCY_KEY_REUSED`.\n\n**Required OAuth scope:** `appointments.schedule:delete`. Requires an active OWNER membership. Customer OAuth token required.",
+        "operationId": "deleteScheduleOverride",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/ScheduleId"
+          },
+          {
+            "$ref": "#/components/parameters/OverrideId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredIfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted; no response body.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:delete"
+            ]
+          }
+        ],
+        "summary": "Delete schedule override",
+        "tags": [
+          "Schedules"
+        ]
+      },
+      "get": {
+        "description": "Retrieve an override of the specified parent schedule.\n\n**Required OAuth scope:** `appointments.schedule:read`. Requires an active OWNER or STAFF membership. Customer OAuth token required.",
+        "operationId": "getScheduleOverride",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/ScheduleId"
+          },
+          {
+            "$ref": "#/components/parameters/OverrideId"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "createdAt": "2026-12-01T00:00:00Z",
+                  "deletedAt": null,
+                  "endTime": "2026-12-26T00:00:00Z",
+                  "etag": "\"1\"",
+                  "id": "6ac2d199-4cb9-4919-a495-b21edc79d5d5",
+                  "scheduleId": "f1e5794c-3261-41e1-b305-1bf7ae36648e",
+                  "startTime": "2026-12-24T00:00:00Z",
+                  "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                  "type": "UNAVAILABLE",
+                  "updatedAt": "2026-12-01T00:00:00Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleOverride"
+                }
+              }
+            },
+            "description": "Successful response.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:read"
+            ]
+          }
+        ],
+        "summary": "Get schedule override",
+        "tags": [
+          "Schedules"
+        ]
+      },
+      "patch": {
+        "description": "PATCH uses RFC 6902 JSON Patch (`Content-Type: application/json-patch+json`; otherwise 415) with `replace` (or `add`) operations on `/startTime`, `/endTime` and `/type`; any other path or operation, or a path patched twice, returns 422. All mutations are atomic within the owning service. Parent and ownership are immutable. Validate the resulting interval and type; existing bookings are preserved.\n\n**Required OAuth scope:** `appointments.schedule:write`. Requires an active OWNER membership. Customer OAuth token required.",
+        "operationId": "updateScheduleOverride",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/ScheduleId"
+          },
+          {
+            "$ref": "#/components/parameters/OverrideId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredIfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": [
+                {
+                  "op": "replace",
+                  "path": "/type",
+                  "value": "UNAVAILABLE"
+                }
+              ],
+              "schema": {
+                "$ref": "#/components/schemas/JsonPatchDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "createdAt": "2026-12-01T00:00:00Z",
+                  "deletedAt": null,
+                  "endTime": "2026-12-26T00:00:00Z",
+                  "etag": "\"2\"",
+                  "id": "6ac2d199-4cb9-4919-a495-b21edc79d5d5",
+                  "scheduleId": "f1e5794c-3261-41e1-b305-1bf7ae36648e",
+                  "startTime": "2026-12-24T00:00:00Z",
+                  "tenantId": "57d5e0f1-ef48-4a87-aa1f-e083fe936801",
+                  "type": "UNAVAILABLE",
+                  "updatedAt": "2026-12-01T00:00:00Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleOverride"
+                }
+              }
+            },
+            "description": "Successful response.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:write"
+            ]
+          }
+        ],
+        "summary": "Update schedule override",
+        "tags": [
+          "Schedules"
+        ]
+      }
+    },
+    "/v2/appointments/tenants/{tenantId}/services": {
+      "get": {
+        "description": "List non-deleted service definitions, including ACTIVE and INACTIVE by default. Optional status filter selects either state. The optional comma-separated resourceIds filter returns only services that reference every supplied resource ID across the union of their resource requirements (AND semantics). The IDs need not occur in the same requirement or be simultaneously selectable. This is a reference filter, not an availability or allocation-feasibility check. Omission disables resource filtering; one ID matches services referencing that ID. Empty lists, duplicate IDs and malformed UUID values are invalid and return 400. A valid ID not referenced by any matching service yields an empty page when no service satisfies all filters. Do not independently resolve resource records for this filter; retained references to logically deleted resources may still match. Apply all filters conjunctively before pagination, return each matching service once, and sort the supplied IDs when normalizing filters for the page token; input order is immaterial. Each item includes its own read-only opaque strong etag for subsequent conditional mutations.\n\nPagination uses `pageSize` and opaque `pageToken` (cursor pagination). Do not send `limit`, `offset`, `cursor`, or `page`. Continuation tokens appear only in HATEOAS `links` (`rel=self`, `rel=next`, and `rel=prev` when applicable) via the `href` property — never as a standalone `pageToken` / `nextCursor` response field. When `totalRequired=true`, the response includes `totalItems` and `totalPages`.\n\n**Required OAuth scope:** `appointments.schedule:read`. Requires an active OWNER or STAFF membership. Customer OAuth token required.",
+        "operationId": "listServices",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          },
+          {
+            "$ref": "#/components/parameters/PageToken"
+          },
+          {
+            "$ref": "#/components/parameters/TotalRequired"
+          },
+          {
+            "description": "Filter by service availability status. Omit to return both ACTIVE and INACTIVE services. Deleted services are excluded regardless of status.",
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "ACTIVE",
+                "INACTIVE"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated list of distinct resource UUID identifiers. Return services referencing all supplied IDs across their resource requirements (AND). Order is immaterial; omit for no resource filtering. This does not imply joint feasibility or availability.",
+            "example": [
+              "7dcd1307-dc41-4ac5-b6d6-0ebba0367343",
+              "70b852b2-b114-4f1d-832f-b78817323853"
+            ],
+            "explode": false,
+            "in": "query",
+            "name": "resourceIds",
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/ID"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "approvalMode": "MANUAL",
+                      "createdAt": "2026-12-01T00:00:00Z",
+                      "deletedAt": null,
+                      "duration": "PT30M",
+                      "etag": "\"1\"",
+                      "id": "f4fc5f76-fe20-485e-a03d-e8c0fab9bb33",
+                      "name": "Medical Consultation",
+                      "resourceRequirements": [
+                        {
+                          "capacityUnits": 1,
+                          "id": "0cdf0ea4-2f26-499d-9de9-800cd6f73d41",
+                          "maxQuantity": 1,
+                          "minQuantity": 1,
+                          "resourceIds": [
+                            "7dcd1307-dc41-4ac5-b6d6-0ebba0367343",
+                            "262928f7-fcee-450f-9d3f-edcdff9f4f0b"
+                          ]
+                        },
+                        {
+                          "capacityUnits": 1,
+                          "id": "bbf10333-351e-4a3a-b229-c248b2d387f9",
+                          "maxQuantity": 3,
+                          "minQuantity": 2,
+                          "resourceIds": [
+                            "70b852b2-b114-4f1d-832f-b78817323853",
+                            "5c2c00ea-a662-4f26-9f6b-f723fbb6126e",
+                            "1616edb9-06a9-4dd1-9059-dac756f0a5cf"
+                          ]
+                        },
+                        {
+                          "capacityUnits": 1,
+                          "id": "5febf7e8-6835-4f8d-83ab-856771bdecfb",
+                          "maxQuantity": 1,
+                          "minQuantity": 1,
+                          "resourceIds": [
+                            "fc960e1f-4655-4008-9b42-f01b1913f82f",
+                            "1e8acfa9-127a-4b93-b847-6f5492767efd"
+                          ]
+                        }
+                      ],
+                      "status": "ACTIVE",
+                      "tenantId": "f04b3a48-82d9-46d7-904e-e97cc065af20",
+                      "updatedAt": "2026-12-01T00:00:00Z"
+                    }
+                  ],
+                  "links": [
+                    {
+                      "href": "/v2/appointments/tenants/f04b3a48-82d9-46d7-904e-e97cc065af20/services?pageSize=50",
+                      "rel": "self"
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ServicePage"
+                }
+              }
+            },
+            "description": "Successful response.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:read"
+            ]
+          }
+        ],
+        "summary": "List services",
+        "tags": [
+          "Services"
+        ]
+      },
+      "post": {
+        "description": "Assign stable UUID requirement IDs server-side. Validate all eligible resources belong to the tenant and are non-deleted, distinct within a requirement, min <= max <= eligible count, and requirements are jointly satisfiable at configuration level. Actual temporal availability is not a configuration invariant. Defaults: status ACTIVE (INACTIVE may be supplied for staged onboarding), approvalMode AUTOMATIC, minQuantity 1, maxQuantity=minQuantity, capacityUnits 1.\n\n**Required OAuth scope:** `appointments.schedule:write`. Requires an active OWNER membership. Customer OAuth token required.",
+        "operationId": "createService",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "exclusiveRoom": {
+                  "summary": "Ten units of an exclusive resource",
+                  "value": {
+                    "approvalMode": "AUTOMATIC",
+                    "duration": "PT1H",
+                    "name": "Private Meeting for 10",
+                    "resourceRequirements": [
+                      {
+                        "capacityUnits": 10,
+                        "maxQuantity": 1,
+                        "minQuantity": 1,
+                        "resourceIds": [
+                          "ebe1eeee-dad7-4c84-a0f8-20d9e0b55e27"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "multiDay": {
+                  "summary": "Multi-day service",
+                  "value": {
+                    "approvalMode": "AUTOMATIC",
+                    "duration": "P3D",
+                    "name": "Three-day private room reservation",
+                    "resourceRequirements": [
+                      {
+                        "capacityUnits": 10,
+                        "maxQuantity": 1,
+                        "minQuantity": 1,
+                        "resourceIds": [
+                          "ebe1eeee-dad7-4c84-a0f8-20d9e0b55e27"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "variableResources": {
+                  "summary": "Medical consultation with two or three nurses",
+                  "value": {
+                    "approvalMode": "MANUAL",
+                    "duration": "PT30M",
+                    "name": "Medical Consultation",
+                    "resourceRequirements": [
+                      {
+                        "capacityUnits": 1,
+                        "maxQuantity": 1,
+                        "minQuantity": 1,
+                        "resourceIds": [
+                          "7dcd1307-dc41-4ac5-b6d6-0ebba0367343",
+                          "262928f7-fcee-450f-9d3f-edcdff9f4f0b"
+                        ]
+                      },
+                      {
+                        "capacityUnits": 1,
+                        "maxQuantity": 3,
+                        "minQuantity": 2,
+                        "resourceIds": [
+                          "70b852b2-b114-4f1d-832f-b78817323853",
+                          "5c2c00ea-a662-4f26-9f6b-f723fbb6126e",
+                          "1616edb9-06a9-4dd1-9059-dac756f0a5cf"
+                        ]
+                      },
+                      {
+                        "capacityUnits": 1,
+                        "maxQuantity": 1,
+                        "minQuantity": 1,
+                        "resourceIds": [
+                          "fc960e1f-4655-4008-9b42-f01b1913f82f",
+                          "1e8acfa9-127a-4b93-b847-6f5492767efd"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/CreateServiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "approvalMode": "MANUAL",
+                  "createdAt": "2026-12-01T00:00:00Z",
+                  "deletedAt": null,
+                  "duration": "PT30M",
+                  "etag": "\"1\"",
+                  "id": "f4fc5f76-fe20-485e-a03d-e8c0fab9bb33",
+                  "name": "Medical Consultation",
+                  "resourceRequirements": [
+                    {
+                      "capacityUnits": 1,
+                      "id": "0cdf0ea4-2f26-499d-9de9-800cd6f73d41",
+                      "maxQuantity": 1,
+                      "minQuantity": 1,
+                      "resourceIds": [
+                        "7dcd1307-dc41-4ac5-b6d6-0ebba0367343",
+                        "262928f7-fcee-450f-9d3f-edcdff9f4f0b"
+                      ]
+                    },
+                    {
+                      "capacityUnits": 1,
+                      "id": "bbf10333-351e-4a3a-b229-c248b2d387f9",
+                      "maxQuantity": 3,
+                      "minQuantity": 2,
+                      "resourceIds": [
+                        "70b852b2-b114-4f1d-832f-b78817323853",
+                        "5c2c00ea-a662-4f26-9f6b-f723fbb6126e",
+                        "1616edb9-06a9-4dd1-9059-dac756f0a5cf"
+                      ]
+                    },
+                    {
+                      "capacityUnits": 1,
+                      "id": "5febf7e8-6835-4f8d-83ab-856771bdecfb",
+                      "maxQuantity": 1,
+                      "minQuantity": 1,
+                      "resourceIds": [
+                        "fc960e1f-4655-4008-9b42-f01b1913f82f",
+                        "1e8acfa9-127a-4b93-b847-6f5492767efd"
+                      ]
+                    }
+                  ],
+                  "status": "ACTIVE",
+                  "tenantId": "f04b3a48-82d9-46d7-904e-e97cc065af20",
+                  "updatedAt": "2026-12-01T00:00:00Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Service"
+                }
+              }
+            },
+            "description": "Created.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:write"
+            ]
+          }
+        ],
+        "summary": "Create service",
+        "tags": [
+          "Services"
+        ]
+      }
+    },
+    "/v2/appointments/tenants/{tenantId}/services/{serviceId}": {
+      "delete": {
+        "description": "Logically delete an ACTIVE or INACTIVE service by atomically setting deletedAt and updatedAt and advancing its ETag, preserving the previous status. A non-null deletedAt is the sole deletion indicator. Ordinary reads/lists exclude deleted records; deleted services cannot be updated or reactivated. No new slot discovery or reservations can use the deleted service; a reservation already in progress when deletion is acknowledged may still complete, and any reservation that starts afterwards is rejected. Existing holds and bookings retain their capacity claims and snapshots and can be submitted, approved, confirmed, rescheduled or otherwise managed according to the existing booking rules.\n\nIdempotent delete (Accounts `deleteTenant` stance): a strongly consistent read that finds the Service absent or already soft-deleted returns `204` before comparing `If-Match` to a live version — an already-deleted record has no live version to match. `If-Match` and `Idempotency-Key` remain required headers; reuse of a retained key with a different request fingerprint (including `If-Match`) returns `409 IDEMPOTENCY_KEY_REUSED`.\n\n**Required OAuth scope:** `appointments.schedule:delete`. Requires an active OWNER membership. Customer OAuth token required.",
+        "operationId": "deleteService",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredIfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted, or already soft-deleted / absent; no response body.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:delete"
+            ]
+          }
+        ],
+        "summary": "Delete service",
+        "tags": [
+          "Services"
+        ]
+      },
+      "get": {
+        "description": "Retrieve a non-deleted service, whether ACTIVE or INACTIVE, including its status and stable requirement IDs. The ETag header or etag property may be supplied to Booking as expectedServiceRevision.\n\n**Required OAuth scope:** `appointments.schedule:read`. Requires an active OWNER or STAFF membership. Customer OAuth token required.",
+        "operationId": "getService",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceId"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "approvalMode": "MANUAL",
+                  "createdAt": "2026-12-01T00:00:00Z",
+                  "deletedAt": null,
+                  "duration": "PT30M",
+                  "etag": "\"1\"",
+                  "id": "f4fc5f76-fe20-485e-a03d-e8c0fab9bb33",
+                  "name": "Medical Consultation",
+                  "resourceRequirements": [
+                    {
+                      "capacityUnits": 1,
+                      "id": "0cdf0ea4-2f26-499d-9de9-800cd6f73d41",
+                      "maxQuantity": 1,
+                      "minQuantity": 1,
+                      "resourceIds": [
+                        "7dcd1307-dc41-4ac5-b6d6-0ebba0367343",
+                        "262928f7-fcee-450f-9d3f-edcdff9f4f0b"
+                      ]
+                    },
+                    {
+                      "capacityUnits": 1,
+                      "id": "bbf10333-351e-4a3a-b229-c248b2d387f9",
+                      "maxQuantity": 3,
+                      "minQuantity": 2,
+                      "resourceIds": [
+                        "70b852b2-b114-4f1d-832f-b78817323853",
+                        "5c2c00ea-a662-4f26-9f6b-f723fbb6126e",
+                        "1616edb9-06a9-4dd1-9059-dac756f0a5cf"
+                      ]
+                    },
+                    {
+                      "capacityUnits": 1,
+                      "id": "5febf7e8-6835-4f8d-83ab-856771bdecfb",
+                      "maxQuantity": 1,
+                      "minQuantity": 1,
+                      "resourceIds": [
+                        "fc960e1f-4655-4008-9b42-f01b1913f82f",
+                        "1e8acfa9-127a-4b93-b847-6f5492767efd"
+                      ]
+                    }
+                  ],
+                  "status": "ACTIVE",
+                  "tenantId": "f04b3a48-82d9-46d7-904e-e97cc065af20",
+                  "updatedAt": "2026-12-01T00:00:00Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Service"
+                }
+              }
+            },
+            "description": "Successful response.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:read"
+            ]
+          }
+        ],
+        "summary": "Get service",
+        "tags": [
+          "Services"
+        ]
+      },
+      "patch": {
+        "description": "Partial update via JSON Patch ([RFC 6902](https://www.rfc-editor.org/rfc/rfc6902)) with `Content-Type: application/json-patch+json`. Supported paths: `/name` (replace or remove/clear), `/status` (`ACTIVE`|`INACTIVE`), `/duration`, `/approvalMode`, and `/resourceRequirements` (replace the whole list). A `/resourceRequirements` value entry with `id` keeps that existing requirement's identity (the ID must belong to this service and appear once); an entry without `id` is a new requirement with a server-assigned ID; omitted requirements are removed. The same validation as Create applies to the full replacement list. Status may change between ACTIVE and INACTIVE. Absent or soft-deleted services return `404` (PATCH does not upsert). Changes, including `approvalMode`, never modify existing booking snapshots, holds or allocations. Deactivation blocks new slot discovery and reservations, but preserves all existing holds and bookings. Reservations read the service status with a strongly consistent read before they commit; a reservation already in progress when deactivation is acknowledged may still complete, and any reservation that starts afterwards is rejected. Absent or mismatched `Content-Type` returns `415`.\n\n**Required OAuth scope:** `appointments.schedule:write`. Requires an active OWNER membership. Customer OAuth token required.",
+        "operationId": "updateService",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/RequiredIfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "deactivate": {
+                  "summary": "Deactivate the service",
+                  "value": [
+                    {
+                      "op": "replace",
+                      "path": "/status",
+                      "value": "INACTIVE"
+                    }
+                  ]
+                },
+                "replaceRequirements": {
+                  "summary": "Replace requirements, keeping existing requirement IDs",
+                  "value": [
+                    {
+                      "op": "replace",
+                      "path": "/resourceRequirements",
+                      "value": [
+                        {
+                          "capacityUnits": 1,
+                          "id": "0cdf0ea4-2f26-499d-9de9-800cd6f73d41",
+                          "maxQuantity": 1,
+                          "minQuantity": 1,
+                          "resourceIds": [
+                            "7dcd1307-dc41-4ac5-b6d6-0ebba0367343",
+                            "262928f7-fcee-450f-9d3f-edcdff9f4f0b"
+                          ]
+                        },
+                        {
+                          "capacityUnits": 1,
+                          "id": "bbf10333-351e-4a3a-b229-c248b2d387f9",
+                          "maxQuantity": 3,
+                          "minQuantity": 2,
+                          "resourceIds": [
+                            "70b852b2-b114-4f1d-832f-b78817323853",
+                            "5c2c00ea-a662-4f26-9f6b-f723fbb6126e",
+                            "1616edb9-06a9-4dd1-9059-dac756f0a5cf"
+                          ]
+                        },
+                        {
+                          "capacityUnits": 1,
+                          "id": "5febf7e8-6835-4f8d-83ab-856771bdecfb",
+                          "maxQuantity": 1,
+                          "minQuantity": 1,
+                          "resourceIds": [
+                            "fc960e1f-4655-4008-9b42-f01b1913f82f",
+                            "1e8acfa9-127a-4b93-b847-6f5492767efd"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "op": "replace",
+                      "path": "/approvalMode",
+                      "value": "MANUAL"
+                    }
+                  ]
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/JsonPatchDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "approvalMode": "MANUAL",
+                  "createdAt": "2026-12-01T00:00:00Z",
+                  "deletedAt": null,
+                  "duration": "PT30M",
+                  "etag": "\"2\"",
+                  "id": "f4fc5f76-fe20-485e-a03d-e8c0fab9bb33",
+                  "name": "Medical Consultation",
+                  "resourceRequirements": [
+                    {
+                      "capacityUnits": 1,
+                      "id": "0cdf0ea4-2f26-499d-9de9-800cd6f73d41",
+                      "maxQuantity": 1,
+                      "minQuantity": 1,
+                      "resourceIds": [
+                        "7dcd1307-dc41-4ac5-b6d6-0ebba0367343",
+                        "262928f7-fcee-450f-9d3f-edcdff9f4f0b"
+                      ]
+                    },
+                    {
+                      "capacityUnits": 1,
+                      "id": "bbf10333-351e-4a3a-b229-c248b2d387f9",
+                      "maxQuantity": 3,
+                      "minQuantity": 2,
+                      "resourceIds": [
+                        "70b852b2-b114-4f1d-832f-b78817323853",
+                        "5c2c00ea-a662-4f26-9f6b-f723fbb6126e",
+                        "1616edb9-06a9-4dd1-9059-dac756f0a5cf"
+                      ]
+                    },
+                    {
+                      "capacityUnits": 1,
+                      "id": "5febf7e8-6835-4f8d-83ab-856771bdecfb",
+                      "maxQuantity": 1,
+                      "minQuantity": 1,
+                      "resourceIds": [
+                        "fc960e1f-4655-4008-9b42-f01b1913f82f",
+                        "1e8acfa9-127a-4b93-b847-6f5492767efd"
+                      ]
+                    }
+                  ],
+                  "status": "ACTIVE",
+                  "tenantId": "f04b3a48-82d9-46d7-904e-e97cc065af20",
+                  "updatedAt": "2026-12-01T00:00:00Z"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Service"
+                }
+              }
+            },
+            "description": "Successful response.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "CustomerOAuth": [
+              "appointments.schedule:write"
+            ]
+          }
+        ],
+        "summary": "Update service",
+        "tags": [
+          "Services"
+        ]
+      }
     }
   },
   "components": {

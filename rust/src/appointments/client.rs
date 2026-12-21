@@ -327,13 +327,428 @@ impl AppointmentsClient {
         )
         .await
     }
+
+    pub async fn list_schedules(
+        &self,
+        tenant_id: &str,
+        page_size: Option<u32>,
+        page_token: Option<&str>,
+        total_required: bool,
+    ) -> Result<types::SchedulePage, ClientError> {
+        let mut request = self.client.list_schedules().tenant_id(tenant_id.to_owned());
+        if let Some(page_size) = page_size.and_then(|n| NonZeroU64::new(u64::from(n))) {
+            request = request.page_size(page_size);
+        }
+        if let Some(page_token) = page_token {
+            request = request.page_token(page_token.to_owned());
+        }
+        if total_required {
+            request = request.total_required(true);
+        }
+        response(request.send().await).await
+    }
+
+    pub async fn create_schedule(
+        &self,
+        tenant_id: &str,
+        body: types::CreateScheduleRequest,
+        idempotency_key: &str,
+    ) -> Result<types::Schedule, ClientError> {
+        response(
+            self.client
+                .create_schedule()
+                .tenant_id(tenant_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .body(body)
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn get_schedule(
+        &self,
+        tenant_id: &str,
+        schedule_id: &str,
+    ) -> Result<types::Schedule, ClientError> {
+        response(
+            self.client
+                .get_schedule()
+                .tenant_id(tenant_id.to_owned())
+                .schedule_id(schedule_id.to_owned())
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn update_schedule(
+        &self,
+        tenant_id: &str,
+        schedule_id: &str,
+        patch: Value,
+        idempotency_key: &str,
+        if_match: &str,
+    ) -> Result<types::Schedule, ClientError> {
+        let body: types::JsonPatchDocument = serde_json::from_value(patch)?;
+        response(
+            self.client
+                .update_schedule()
+                .tenant_id(tenant_id.to_owned())
+                .schedule_id(schedule_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .if_match(if_match.to_owned())
+                .body(body)
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn delete_schedule(
+        &self,
+        tenant_id: &str,
+        schedule_id: &str,
+        idempotency_key: &str,
+        if_match: &str,
+    ) -> Result<(), ClientError> {
+        response_empty(
+            self.client
+                .delete_schedule()
+                .tenant_id(tenant_id.to_owned())
+                .schedule_id(schedule_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .if_match(if_match.to_owned())
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn list_schedule_overrides(
+        &self,
+        tenant_id: &str,
+        schedule_id: &str,
+        page_size: Option<u32>,
+        page_token: Option<&str>,
+        total_required: bool,
+        start_time: Option<&str>,
+        end_time: Option<&str>,
+    ) -> Result<types::ScheduleOverridePage, ClientError> {
+        let mut request = self
+            .client
+            .list_schedule_overrides()
+            .tenant_id(tenant_id.to_owned())
+            .schedule_id(schedule_id.to_owned());
+        if let Some(page_size) = page_size.and_then(|n| NonZeroU64::new(u64::from(n))) {
+            request = request.page_size(page_size);
+        }
+        if let Some(page_token) = page_token {
+            request = request.page_token(page_token.to_owned());
+        }
+        if total_required {
+            request = request.total_required(true);
+        }
+        if let Some(start_time) = start_time {
+            request = request.start_time(start_time.to_owned());
+        }
+        if let Some(end_time) = end_time {
+            request = request.end_time(end_time.to_owned());
+        }
+        response(request.send().await).await
+    }
+
+    pub async fn create_schedule_override(
+        &self,
+        tenant_id: &str,
+        schedule_id: &str,
+        body: types::CreateScheduleOverrideRequest,
+        idempotency_key: &str,
+    ) -> Result<types::ScheduleOverride, ClientError> {
+        response(
+            self.client
+                .create_schedule_override()
+                .tenant_id(tenant_id.to_owned())
+                .schedule_id(schedule_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .body(body)
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn get_schedule_override(
+        &self,
+        tenant_id: &str,
+        schedule_id: &str,
+        override_id: &str,
+    ) -> Result<types::ScheduleOverride, ClientError> {
+        response(
+            self.client
+                .get_schedule_override()
+                .tenant_id(tenant_id.to_owned())
+                .schedule_id(schedule_id.to_owned())
+                .override_id(override_id.to_owned())
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn update_schedule_override(
+        &self,
+        tenant_id: &str,
+        schedule_id: &str,
+        override_id: &str,
+        patch: Value,
+        idempotency_key: &str,
+        if_match: &str,
+    ) -> Result<types::ScheduleOverride, ClientError> {
+        let body: types::JsonPatchDocument = serde_json::from_value(patch)?;
+        response(
+            self.client
+                .update_schedule_override()
+                .tenant_id(tenant_id.to_owned())
+                .schedule_id(schedule_id.to_owned())
+                .override_id(override_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .if_match(if_match.to_owned())
+                .body(body)
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn delete_schedule_override(
+        &self,
+        tenant_id: &str,
+        schedule_id: &str,
+        override_id: &str,
+        idempotency_key: &str,
+        if_match: &str,
+    ) -> Result<(), ClientError> {
+        response_empty(
+            self.client
+                .delete_schedule_override()
+                .tenant_id(tenant_id.to_owned())
+                .schedule_id(schedule_id.to_owned())
+                .override_id(override_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .if_match(if_match.to_owned())
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn list_resources(
+        &self,
+        tenant_id: &str,
+        page_size: Option<u32>,
+        page_token: Option<&str>,
+        total_required: bool,
+        status: Option<&str>,
+        type_: Option<&str>,
+    ) -> Result<types::ResourcePage, ClientError> {
+        let mut request = self.client.list_resources().tenant_id(tenant_id.to_owned());
+        if let Some(page_size) = page_size.and_then(|n| NonZeroU64::new(u64::from(n))) {
+            request = request.page_size(page_size);
+        }
+        if let Some(page_token) = page_token {
+            request = request.page_token(page_token.to_owned());
+        }
+        if total_required {
+            request = request.total_required(true);
+        }
+        if let Some(status) = status {
+            request = request.status(status.to_owned());
+        }
+        if let Some(type_) = type_ {
+            request = request.type_(type_.to_owned());
+        }
+        response(request.send().await).await
+    }
+
+    pub async fn create_resource(
+        &self,
+        tenant_id: &str,
+        body: types::CreateResourceRequest,
+        idempotency_key: &str,
+    ) -> Result<types::Resource, ClientError> {
+        response(
+            self.client
+                .create_resource()
+                .tenant_id(tenant_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .body(body)
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn get_resource(
+        &self,
+        tenant_id: &str,
+        resource_id: &str,
+    ) -> Result<types::Resource, ClientError> {
+        response(
+            self.client
+                .get_resource()
+                .tenant_id(tenant_id.to_owned())
+                .resource_id(resource_id.to_owned())
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn update_resource(
+        &self,
+        tenant_id: &str,
+        resource_id: &str,
+        patch: Value,
+        idempotency_key: &str,
+        if_match: &str,
+    ) -> Result<types::Resource, ClientError> {
+        let body: types::JsonPatchDocument = serde_json::from_value(patch)?;
+        response(
+            self.client
+                .update_resource()
+                .tenant_id(tenant_id.to_owned())
+                .resource_id(resource_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .if_match(if_match.to_owned())
+                .body(body)
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn delete_resource(
+        &self,
+        tenant_id: &str,
+        resource_id: &str,
+        idempotency_key: &str,
+        if_match: &str,
+    ) -> Result<(), ClientError> {
+        response_empty(
+            self.client
+                .delete_resource()
+                .tenant_id(tenant_id.to_owned())
+                .resource_id(resource_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .if_match(if_match.to_owned())
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn list_services(
+        &self,
+        tenant_id: &str,
+        page_size: Option<u32>,
+        page_token: Option<&str>,
+        total_required: bool,
+    ) -> Result<types::ServicePage, ClientError> {
+        let mut request = self.client.list_services().tenant_id(tenant_id.to_owned());
+        if let Some(page_size) = page_size.and_then(|n| NonZeroU64::new(u64::from(n))) {
+            request = request.page_size(page_size);
+        }
+        if let Some(page_token) = page_token {
+            request = request.page_token(page_token.to_owned());
+        }
+        if total_required {
+            request = request.total_required(true);
+        }
+        response(request.send().await).await
+    }
+
+    pub async fn create_service(
+        &self,
+        tenant_id: &str,
+        body: types::CreateServiceRequest,
+        idempotency_key: &str,
+    ) -> Result<types::Service, ClientError> {
+        response(
+            self.client
+                .create_service()
+                .tenant_id(tenant_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .body(body)
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn get_service(
+        &self,
+        tenant_id: &str,
+        service_id: &str,
+    ) -> Result<types::Service, ClientError> {
+        response(
+            self.client
+                .get_service()
+                .tenant_id(tenant_id.to_owned())
+                .service_id(service_id.to_owned())
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn update_service(
+        &self,
+        tenant_id: &str,
+        service_id: &str,
+        patch: Value,
+        idempotency_key: &str,
+        if_match: &str,
+    ) -> Result<types::Service, ClientError> {
+        let body: types::JsonPatchDocument = serde_json::from_value(patch)?;
+        response(
+            self.client
+                .update_service()
+                .tenant_id(tenant_id.to_owned())
+                .service_id(service_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .if_match(if_match.to_owned())
+                .body(body)
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn delete_service(
+        &self,
+        tenant_id: &str,
+        service_id: &str,
+        idempotency_key: &str,
+        if_match: &str,
+    ) -> Result<(), ClientError> {
+        response_empty(
+            self.client
+                .delete_service()
+                .tenant_id(tenant_id.to_owned())
+                .service_id(service_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .if_match(if_match.to_owned())
+                .send()
+                .await,
+        )
+        .await
+    }
 }
 
 async fn response<T>(
-    result: Result<
-        progenitor_client::ResponseValue<T>,
-        appointments_client::Error<types::Error>,
-    >,
+    result: Result<progenitor_client::ResponseValue<T>, appointments_client::Error<types::Error>>,
 ) -> Result<T, ClientError> {
     match result {
         Ok(response) => Ok(response.into_inner()),
@@ -358,10 +773,7 @@ async fn response<T>(
 }
 
 async fn response_empty(
-    result: Result<
-        progenitor_client::ResponseValue<()>,
-        appointments_client::Error<types::Error>,
-    >,
+    result: Result<progenitor_client::ResponseValue<()>, appointments_client::Error<types::Error>>,
 ) -> Result<(), ClientError> {
     response(result).await.map(|_| ())
 }

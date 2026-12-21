@@ -1,0 +1,45 @@
+use appointments_client::types;
+use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
+
+use crate::appointments::common::{
+    IdempotencyKeyArg, TenantIdArg, client_err, make_client, read_json_input, resolve_tenant_id,
+};
+use crate::scopes::APPOINTMENTS_SCHEDULE_WRITE;
+
+#[derive(Debug, Clone, clap::Args)]
+struct CreateArgs {
+    #[command(flatten)]
+    tenant: TenantIdArg,
+    #[command(flatten)]
+    idempotency: IdempotencyKeyArg,
+    /// JSON file (or `-`) with CreateScheduleRequest body.
+    #[arg(long = "input", value_name = "FILE")]
+    input: String,
+}
+
+pub(super) fn command() -> RuntimeCommandSpec {
+    RuntimeCommandSpec::new_typed_with_context::<CreateArgs, _, _, _>(
+        CommandSpec::from_args::<CreateArgs>("create", "Create a schedule")
+            .with_system("appointments")
+            .with_tier(Tier::Mutate)
+            .mutates(true)
+            .with_json_schema::<types::Schedule>()
+            .with_scopes(&[APPOINTMENTS_SCHEDULE_WRITE]),
+        |ctx, args: CreateArgs| async move {
+            let tenant_id =
+                resolve_tenant_id(&ctx.middleware.env, args.tenant.tenant_id.as_deref())?;
+            let body: types::CreateScheduleRequest =
+                serde_json::from_value(read_json_input(&args.input)?).map_err(|e| {
+                    CliCoreError::message(format!("invalid create-schedule body: {e}"))
+                })?;
+            let client = make_client(&ctx, &[APPOINTMENTS_SCHEDULE_WRITE]).await?;
+            let schedule = client
+                .create_schedule(&tenant_id, body, &args.idempotency.resolve())
+                .await
+                .map_err(client_err)?;
+            let value = serde_json::to_value(&schedule)
+                .map_err(|e| CliCoreError::message(format!("failed to serialize schedule: {e}")))?;
+            Ok(CommandResult::new(value))
+        },
+    )
+}
