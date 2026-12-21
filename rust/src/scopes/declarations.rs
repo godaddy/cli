@@ -92,6 +92,26 @@ declare_scopes! {
             DOMAIN_CONNECT_TEMPLATE_READ => "domains.domain-connect-template:read",
             /// Submit a Domain Connect template for publication
             DOMAIN_CONNECT_TEMPLATE_WRITE => "domains.domain-connect-template:write",
+
+            // Appointments scopes are step-up until registered on the CLI OAuth
+            // client in every environment. Move to `default` after registration.
+            /// Read appointments tenants
+            APPOINTMENTS_TENANT_READ => "appointments.tenant:read",
+            /// Create or update appointments tenants
+            APPOINTMENTS_TENANT_WRITE => "appointments.tenant:write",
+            /// Delete appointments tenants
+            APPOINTMENTS_TENANT_DELETE => "appointments.tenant:delete",
+            /// Read schedules and discover bookable slots
+            APPOINTMENTS_SCHEDULE_READ => "appointments.schedule:read",
+            /// Read appointments bookings
+            APPOINTMENTS_BOOKING_READ => "appointments.booking:read",
+            /// Create and requester-manage appointments bookings
+            APPOINTMENTS_BOOKING_WRITE => "appointments.booking:write",
+            /// Provider actions on appointments bookings
+            APPOINTMENTS_BOOKING_EXECUTE => "appointments.booking:execute",
+            /// Delete appointments bookings
+            APPOINTMENTS_BOOKING_DELETE => "appointments.booking:delete",
+
             // Spends money.
             /// Register a domain
             DOMAINS_CREATE => "domains.domain:create",

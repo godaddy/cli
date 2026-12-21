@@ -125,6 +125,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
+name = "appointments-client"
+version = "0.4.1"
+dependencies = [
+ "bytes",
+ "generated-client-support",
+ "httpmock",
+ "openapiv3",
+ "prettyplease",
+ "progenitor",
+ "progenitor-client",
+ "reqwest 0.13.4",
+ "schemars 1.2.2",
+ "serde",
+ "serde_json",
+ "syn 2.0.119",
+ "thiserror 2.0.19",
+ "tokio",
+]
+
+[[package]]
 name = "arraydeque"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1557,6 +1577,7 @@ dependencies = [
 name = "godaddy-cli"
 version = "0.4.3"
 dependencies = [
+ "appointments-client",
  "async-trait",
  "bytes",
  "chrono",

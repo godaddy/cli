@@ -1,0 +1,367 @@
+use std::num::NonZeroU64;
+
+use appointments_client::types;
+use serde_json::Value;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ClientError {
+    #[error("HTTP error {status}: {body}")]
+    Http { status: u16, body: String },
+    #[error("network error: {0}")]
+    Network(String),
+    #[error("request error: {0}")]
+    Request(String),
+    #[error("failed to decode Appointments API response: {0}")]
+    Response(#[from] serde_json::Error),
+    #[error("failed to construct Appointments API client: {0}")]
+    Build(#[from] appointments_client::BuildError),
+}
+
+impl From<ClientError> for crate::error::GddyError {
+    fn from(value: ClientError) -> Self {
+        match value {
+            ClientError::Http { status, body } => Self::from_http(status, body, "appointments"),
+            ClientError::Network(error) | ClientError::Request(error) => {
+                Self::network(error).with_system("appointments")
+            }
+            ClientError::Response(error) => Self::unexpected(format!(
+                "failed to decode Appointments API response: {error}"
+            ))
+            .with_system("appointments"),
+            ClientError::Build(error) => Self::config(format!(
+                "failed to construct Appointments API client: {error}"
+            ))
+            .with_system("appointments"),
+        }
+    }
+}
+
+pub struct AppointmentsClient {
+    client: appointments_client::Client,
+}
+
+impl AppointmentsClient {
+    pub fn new(base_url: impl AsRef<str>, token: impl AsRef<str>) -> Result<Self, ClientError> {
+        let client = appointments_client::client_with_builder(
+            crate::http::api_client_builder(),
+            base_url.as_ref(),
+            &format!("Bearer {}", token.as_ref()),
+            &uuid::Uuid::new_v4().to_string(),
+        )
+        .map_err(ClientError::Build)?;
+        Ok(Self { client })
+    }
+
+    pub async fn list_tenants(
+        &self,
+        page_size: Option<u32>,
+        page_token: Option<&str>,
+        total_required: bool,
+        status: Option<&str>,
+    ) -> Result<types::TenantPage, ClientError> {
+        let mut request = self.client.list_tenants();
+        if let Some(page_size) = page_size.and_then(|n| NonZeroU64::new(u64::from(n))) {
+            request = request.page_size(page_size);
+        }
+        if let Some(page_token) = page_token {
+            request = request.page_token(page_token.to_owned());
+        }
+        if total_required {
+            request = request.total_required(true);
+        }
+        if let Some(status) = status {
+            request = request.status(status.to_owned());
+        }
+        response(request.send().await).await
+    }
+
+    pub async fn create_tenant(
+        &self,
+        body: types::CreateTenantRequest,
+        idempotency_key: &str,
+    ) -> Result<types::Tenant, ClientError> {
+        response(
+            self.client
+                .create_tenant()
+                .idempotency_key(idempotency_key.to_owned())
+                .body(body)
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn get_tenant(&self, tenant_id: &str) -> Result<types::Tenant, ClientError> {
+        response(
+            self.client
+                .get_tenant()
+                .tenant_id(tenant_id.to_owned())
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn update_tenant(
+        &self,
+        tenant_id: &str,
+        patch: Value,
+        idempotency_key: &str,
+        if_match: &str,
+    ) -> Result<types::Tenant, ClientError> {
+        let body: types::JsonPatchDocument = serde_json::from_value(patch)?;
+        response(
+            self.client
+                .update_tenant()
+                .tenant_id(tenant_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .if_match(if_match.to_owned())
+                .body(body)
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn delete_tenant(
+        &self,
+        tenant_id: &str,
+        idempotency_key: &str,
+        if_match: &str,
+    ) -> Result<(), ClientError> {
+        response_empty(
+            self.client
+                .delete_tenant()
+                .tenant_id(tenant_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .if_match(if_match.to_owned())
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn list_bookings(
+        &self,
+        tenant_id: &str,
+        page_size: Option<u32>,
+        page_token: Option<&str>,
+        start_time: Option<&str>,
+        end_time: Option<&str>,
+    ) -> Result<types::BookingPage, ClientError> {
+        let mut request = self.client.list_bookings().tenant_id(tenant_id.to_owned());
+        if let Some(page_size) = page_size.and_then(|n| NonZeroU64::new(u64::from(n))) {
+            request = request.page_size(page_size);
+        }
+        if let Some(page_token) = page_token {
+            request = request.page_token(page_token.to_owned());
+        }
+        if let Some(start_time) = start_time {
+            request = request.start_time(start_time.to_owned());
+        }
+        if let Some(end_time) = end_time {
+            request = request.end_time(end_time.to_owned());
+        }
+        response(request.send().await).await
+    }
+
+    pub async fn get_booking(
+        &self,
+        tenant_id: &str,
+        booking_id: &str,
+    ) -> Result<types::Booking, ClientError> {
+        response(
+            self.client
+                .get_booking()
+                .tenant_id(tenant_id.to_owned())
+                .booking_id(booking_id.to_owned())
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn reserve_booking(
+        &self,
+        tenant_id: &str,
+        body: types::ReserveBookingRequest,
+        idempotency_key: &str,
+    ) -> Result<types::Booking, ClientError> {
+        response(
+            self.client
+                .reserve_booking()
+                .tenant_id(tenant_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .body(body)
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn find_available_slots(
+        &self,
+        tenant_id: &str,
+        body: types::FindAvailableSlotsRequest,
+        page_size: Option<u32>,
+        page_token: Option<&str>,
+    ) -> Result<types::AvailableSlotsPage, ClientError> {
+        let mut request = self
+            .client
+            .find_available_slots()
+            .tenant_id(tenant_id.to_owned())
+            .body(body);
+        if let Some(page_size) = page_size.and_then(|n| NonZeroU64::new(u64::from(n))) {
+            request = request.page_size(page_size);
+        }
+        if let Some(page_token) = page_token {
+            request = request.page_token(page_token.to_owned());
+        }
+        response(request.send().await).await
+    }
+
+    pub async fn update_booking_status(
+        &self,
+        tenant_id: &str,
+        booking_id: &str,
+        patch: Value,
+        idempotency_key: &str,
+        if_match: Option<&str>,
+    ) -> Result<types::Booking, ClientError> {
+        let body: types::JsonPatchDocument = serde_json::from_value(patch)?;
+        let mut request = self
+            .client
+            .update_booking_status()
+            .tenant_id(tenant_id.to_owned())
+            .booking_id(booking_id.to_owned())
+            .idempotency_key(idempotency_key.to_owned())
+            .body(body);
+        if let Some(if_match) = if_match {
+            request = request.if_match(if_match.to_owned());
+        }
+        response(request.send().await).await
+    }
+
+    pub async fn delete_booking(
+        &self,
+        tenant_id: &str,
+        booking_id: &str,
+        idempotency_key: &str,
+        if_match: &str,
+    ) -> Result<(), ClientError> {
+        response_empty(
+            self.client
+                .delete_booking()
+                .tenant_id(tenant_id.to_owned())
+                .booking_id(booking_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .if_match(if_match.to_owned())
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn reschedule_booking(
+        &self,
+        tenant_id: &str,
+        booking_id: &str,
+        body: types::RescheduleBookingRequest,
+        idempotency_key: &str,
+        if_match: &str,
+    ) -> Result<types::Booking, ClientError> {
+        response(
+            self.client
+                .reschedule_booking()
+                .tenant_id(tenant_id.to_owned())
+                .booking_id(booking_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .if_match(if_match.to_owned())
+                .body(body)
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn reassign_booking_resources(
+        &self,
+        tenant_id: &str,
+        booking_id: &str,
+        body: types::ReassignBookingRequest,
+        idempotency_key: &str,
+        if_match: &str,
+    ) -> Result<types::Booking, ClientError> {
+        response(
+            self.client
+                .reassign_booking_resources()
+                .tenant_id(tenant_id.to_owned())
+                .booking_id(booking_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .if_match(if_match.to_owned())
+                .body(body)
+                .send()
+                .await,
+        )
+        .await
+    }
+
+    pub async fn replace_booking_participants(
+        &self,
+        tenant_id: &str,
+        booking_id: &str,
+        body: types::UpdateBookingParticipantsRequest,
+        idempotency_key: &str,
+        if_match: &str,
+    ) -> Result<types::Booking, ClientError> {
+        response(
+            self.client
+                .replace_booking_participants()
+                .tenant_id(tenant_id.to_owned())
+                .booking_id(booking_id.to_owned())
+                .idempotency_key(idempotency_key.to_owned())
+                .if_match(if_match.to_owned())
+                .body(body)
+                .send()
+                .await,
+        )
+        .await
+    }
+}
+
+async fn response<T>(
+    result: Result<
+        progenitor_client::ResponseValue<T>,
+        appointments_client::Error<types::Error>,
+    >,
+) -> Result<T, ClientError> {
+    match result {
+        Ok(response) => Ok(response.into_inner()),
+        Err(appointments_client::Error::ErrorResponse(response)) => {
+            let status = response.status().as_u16();
+            let body = serde_json::to_string(response.as_ref()).unwrap_or_default();
+            Err(ClientError::Http { status, body })
+        }
+        Err(appointments_client::Error::UnexpectedResponse(response)) => {
+            let status = response.status().as_u16();
+            let body = response.text().await.unwrap_or_default();
+            Err(ClientError::Http { status, body })
+        }
+        Err(appointments_client::Error::CommunicationError(error)) => {
+            Err(ClientError::Network(error.to_string()))
+        }
+        Err(appointments_client::Error::InvalidResponsePayload(_, error)) => {
+            Err(ClientError::Response(error))
+        }
+        Err(error) => Err(ClientError::Request(error.to_string())),
+    }
+}
+
+async fn response_empty(
+    result: Result<
+        progenitor_client::ResponseValue<()>,
+        appointments_client::Error<types::Error>,
+    >,
+) -> Result<(), ClientError> {
+    response(result).await.map(|_| ())
+}
