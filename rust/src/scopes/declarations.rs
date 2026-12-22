@@ -98,9 +98,10 @@ declare_scopes! {
             // Can take a live site offline.
             /// Replace a domain's nameservers
             DOMAINS_NAMESERVER_UPDATE => "domains.nameserver:update",
-            // Mutates domain-level settings (auto-renew, transfer lock). Security-sensitive:
-            // disabling transfer-lock allows outbound transfer; disabling auto-renew risks expiry.
-            /// Update domain settings (auto-renew, transfer lock)
+            // Mutates domain-level settings (auto-renew, transfer lock) and renews domains,
+            // which spends money. Security-sensitive: disabling transfer-lock allows outbound
+            // transfer; disabling auto-renew risks expiry.
+            /// Update domain settings (auto-renew, transfer lock) and renew domains
             DOMAINS_DOMAIN_UPDATE => "domains.domain:update",
 
             // Can take a live site offline.

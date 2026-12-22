@@ -10,7 +10,7 @@ tags: [godaddy, gddy, cli, domains, dns, email, hosting, orders, platform]
 
 `gddy` is GoDaddy's CLI for:
 
-- domain search/registration
+- domain search/registration/renewal
 - DNS management
 - hosting
 - email
@@ -61,6 +61,10 @@ Always pause and obtain explicit consent from the user before performing any of 
 ## Domain purchase
 
 Run `gddy guide domain-purchase` for a detailed walkthrough of the multi-step domain purchase flow.
+
+## Domain renewal
+
+Run `gddy guide domain-renewal` for a detailed walkthrough of renewing a domain.
 
 ## DNS management
 

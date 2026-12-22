@@ -27,7 +27,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::error::GddyError;
 
@@ -76,11 +76,25 @@ pub struct CachedQuote {
     pub fees: Option<serde_json::Value>,
 }
 
+/// What the shared cache plumbing needs to know about an entry, so renewal
+/// quotes can reuse it (see `renewal::cache`) without sharing a file or shape
+/// with registration quotes.
+pub(super) trait Cacheable: Serialize + DeserializeOwned + Clone {
+    /// RFC 3339 expiry of the entry's quote token, if the API returned one.
+    fn expires_at(&self) -> Option<&str>;
+}
+
+impl Cacheable for CachedQuote {
+    fn expires_at(&self) -> Option<&str> {
+        self.expires_at.as_deref()
+    }
+}
+
 /// The result of looking a token up in the cache.
-pub enum Lookup {
+pub enum Lookup<Q = CachedQuote> {
     /// The quote was found. Not consumed here — [`get`] is read-only; the entry
     /// is removed (via [`remove`]) only once the registration succeeds.
-    Found(Box<CachedQuote>),
+    Found(Box<Q>),
     /// The token was present but its quote had expired.
     Expired,
     /// No quote for this token on this machine.
@@ -90,10 +104,19 @@ pub enum Lookup {
     NoConfigDir,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct QuoteFile {
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(bound(serialize = "Q: Serialize", deserialize = "Q: Deserialize<'de>"))]
+struct QuoteFile<Q> {
     #[serde(default)]
-    quotes: BTreeMap<String, CachedQuote>,
+    quotes: BTreeMap<String, Q>,
+}
+
+impl<Q> Default for QuoteFile<Q> {
+    fn default() -> Self {
+        Self {
+            quotes: BTreeMap::new(),
+        }
+    }
 }
 
 /// Path to the local quotes cache, if a config dir can be resolved. Mirrors
@@ -108,8 +131,8 @@ pub fn quotes_path() -> Option<PathBuf> {
 /// a malformed timestamp only arises from corruption, a manual edit, or an older
 /// format, so the entry is already suspect — expiring it avoids keeping its
 /// serialized profile (potential PII) on disk indefinitely.
-fn is_expired(quote: &CachedQuote, now: chrono::DateTime<chrono::Utc>) -> bool {
-    match quote.expires_at.as_deref() {
+fn is_expired(quote: &impl Cacheable, now: chrono::DateTime<chrono::Utc>) -> bool {
+    match quote.expires_at() {
         Some(ts) => chrono::DateTime::parse_from_rfc3339(ts)
             .map(|exp| exp.with_timezone(&chrono::Utc) <= now)
             .unwrap_or(true),
@@ -119,14 +142,14 @@ fn is_expired(quote: &CachedQuote, now: chrono::DateTime<chrono::Utc>) -> bool {
 
 /// Load the cache file. A missing or unparseable file yields an empty cache — it
 /// is only a best-effort bridge, so a corrupt file must never brick `quote`/`purchase`.
-fn load(path: &Path) -> QuoteFile {
+fn load<Q: Cacheable>(path: &Path) -> QuoteFile<Q> {
     match std::fs::read_to_string(path) {
         Ok(contents) => serde_json::from_str(&contents).unwrap_or_default(),
         Err(_) => QuoteFile::default(),
     }
 }
 
-fn write(path: &Path, file: &QuoteFile) -> cli_engine::Result<()> {
+fn write<Q: Cacheable>(path: &Path, file: &QuoteFile<Q>) -> cli_engine::Result<()> {
     let json = serde_json::to_string_pretty(file).map_err(|e| {
         cli_engine::CliCoreError::message(format!("failed to serialize quotes: {e}"))
     })?;
@@ -158,7 +181,7 @@ fn save_to(
 /// Only Linux honors an environment variable: macOS and Windows resolve the
 /// config folder from the account's home or known-folder settings, which a
 /// process-level variable doesn't change.
-fn relocation_hint() -> Option<&'static str> {
+pub(super) fn relocation_hint() -> Option<&'static str> {
     if cfg!(any(windows, target_os = "macos")) {
         None
     } else {
@@ -206,11 +229,11 @@ fn no_config_dir_error(domain: &str) -> GddyError {
     ))
 }
 
-fn save_at(
+pub(super) fn save_at<Q: Cacheable>(
     path: &Path,
     now: chrono::DateTime<chrono::Utc>,
     token: &str,
-    quote: CachedQuote,
+    quote: Q,
 ) -> cli_engine::Result<()> {
     let mut file = load(path);
     file.quotes.retain(|_, q| !is_expired(q, now));
@@ -224,21 +247,29 @@ fn save_at(
 /// agreements (the `--agree` gate) and only [`remove`]s it once the registration
 /// actually succeeds, so an aborted/gated attempt leaves the quote reusable.
 pub fn get(token: &str) -> Lookup {
-    let Some(path) = quotes_path() else {
+    lookup(quotes_path().as_deref(), token)
+}
+
+/// [`get`] for any cache file; `None` means no config directory resolved.
+pub(super) fn lookup<Q: Cacheable>(path: Option<&Path>, token: &str) -> Lookup<Q> {
+    let Some(path) = path else {
         return Lookup::NoConfigDir;
     };
     let now = chrono::Utc::now();
+    // Read first: pruning drops the requested token when it has expired, which
+    // would turn "that quote expired" into "no such quote".
+    let found = get_at(path, now, token);
     // Best-effort: drop any expired entries (whose serialized profile may hold
     // contact PII) so an abandoned quote doesn't linger on disk past its expiry.
-    prune_expired(&path, now);
-    get_at(&path, now, token)
+    prune_expired::<Q>(path, now);
+    found
 }
 
 /// Remove every expired entry from the cache file, rewriting it only if any were
 /// dropped. Best-effort — a write failure just leaves stale entries (which are
 /// still treated as expired on read and pruned on the next successful write).
-fn prune_expired(path: &Path, now: chrono::DateTime<chrono::Utc>) {
-    let mut file = load(path);
+fn prune_expired<Q: Cacheable>(path: &Path, now: chrono::DateTime<chrono::Utc>) {
+    let mut file = load::<Q>(path);
     let before = file.quotes.len();
     file.quotes.retain(|_, q| !is_expired(q, now));
     if file.quotes.len() != before
@@ -248,8 +279,12 @@ fn prune_expired(path: &Path, now: chrono::DateTime<chrono::Utc>) {
     }
 }
 
-fn get_at(path: &Path, now: chrono::DateTime<chrono::Utc>, token: &str) -> Lookup {
-    let file = load(path);
+pub(super) fn get_at<Q: Cacheable>(
+    path: &Path,
+    now: chrono::DateTime<chrono::Utc>,
+    token: &str,
+) -> Lookup<Q> {
+    let file: QuoteFile<Q> = load(path);
     match file.quotes.get(token) {
         None => Lookup::Missing,
         Some(q) if is_expired(q, now) => Lookup::Expired,
@@ -261,12 +296,17 @@ fn get_at(path: &Path, now: chrono::DateTime<chrono::Utc>, token: &str) -> Looku
 /// a write failure only risks a stale entry (which expires shortly anyway), so it
 /// warns rather than failing the completed purchase. A no-op if the token is absent.
 pub fn remove(token: &str) {
-    let Some(path) = quotes_path() else {
+    discard::<CachedQuote>(quotes_path().as_deref(), token);
+}
+
+/// [`remove`] for any cache file.
+pub(super) fn discard<Q: Cacheable>(path: Option<&Path>, token: &str) {
+    let Some(path) = path else {
         return;
     };
-    let mut file = load(&path);
+    let mut file = load::<Q>(path);
     if file.quotes.remove(token).is_some()
-        && let Err(e) = write(&path, &file)
+        && let Err(e) = write(path, &file)
     {
         tracing::warn!(error = %e, "could not update the quote cache after a purchase");
     }
@@ -300,7 +340,7 @@ mod tests {
     }
 
     fn remove_at(path: &Path, token: &str) {
-        let mut file = load(path);
+        let mut file = load::<CachedQuote>(path);
         if file.quotes.remove(token).is_some() {
             write(path, &file).expect("write");
         }
@@ -324,7 +364,7 @@ mod tests {
         // gate reads it before the user confirms), so two reads both succeed.
         let mut found = 0;
         for _ in 0..2 {
-            if let Lookup::Found(q) = get_at(&path, now, "tok-1") {
+            if let Lookup::Found(q) = get_at::<CachedQuote>(&path, now, "tok-1") {
                 assert_eq!(q.domain, "example.com");
                 assert_eq!(q.agreement_types, vec!["DNRA".to_owned()]);
                 found += 1;
@@ -337,7 +377,41 @@ mod tests {
 
         // remove consumes it (single-use, on successful purchase).
         remove_at(&path, "tok-1");
-        assert!(matches!(get_at(&path, now, "tok-1"), Lookup::Missing));
+        assert!(matches!(
+            get_at::<CachedQuote>(&path, now, "tok-1"),
+            Lookup::Missing
+        ));
+    }
+
+    #[test]
+    fn lookup_reports_an_expired_token_as_expired_then_prunes_it() {
+        // `lookup` prunes expired entries, which removes the very token being
+        // asked about: it must read the entry first, or "that quote expired"
+        // would come back as "no such quote".
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("quotes.json");
+        save_at(
+            &path,
+            at(2020, 1, 1, 12),
+            "old",
+            quote("old.com", Some("2020-01-01T12:09:00Z")),
+        )
+        .expect("save");
+
+        assert!(matches!(
+            lookup::<CachedQuote>(Some(&path), "old"),
+            Lookup::Expired
+        ));
+        // The stale entry is gone afterwards, so the next ask can't see it.
+        assert!(!load::<CachedQuote>(&path).quotes.contains_key("old"));
+        assert!(matches!(
+            lookup::<CachedQuote>(Some(&path), "old"),
+            Lookup::Missing
+        ));
+        assert!(matches!(
+            lookup::<CachedQuote>(None, "old"),
+            Lookup::NoConfigDir
+        ));
     }
 
     #[test]
@@ -353,7 +427,7 @@ mod tests {
         )
         .expect("save");
         assert!(matches!(
-            get_at(&path, at(2026, 7, 1, 13), "tok-1"),
+            get_at::<CachedQuote>(&path, at(2026, 7, 1, 13), "tok-1"),
             Lookup::Expired
         ));
     }
@@ -374,7 +448,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("quotes.json");
         assert!(matches!(
-            get_at(&path, at(2026, 7, 1, 12), "nope"),
+            get_at::<CachedQuote>(&path, at(2026, 7, 1, 12), "nope"),
             Lookup::Missing
         ));
     }
@@ -401,8 +475,14 @@ mod tests {
         )
         .expect("save");
 
-        assert!(matches!(get_at(&path, later, "old"), Lookup::Missing));
-        assert!(matches!(get_at(&path, later, "new"), Lookup::Found(_)));
+        assert!(matches!(
+            get_at::<CachedQuote>(&path, later, "old"),
+            Lookup::Missing
+        ));
+        assert!(matches!(
+            get_at::<CachedQuote>(&path, later, "new"),
+            Lookup::Found(_)
+        ));
     }
 
     #[test]
@@ -443,7 +523,7 @@ mod tests {
             "relocation advice (and the reminder to reuse it at purchase) is platform-specific: {fix}"
         );
         assert!(matches!(
-            get_at(&path, at(2026, 7, 1, 12), "tok-1"),
+            get_at::<CachedQuote>(&path, at(2026, 7, 1, 12), "tok-1"),
             Lookup::Missing
         ));
     }
@@ -482,9 +562,9 @@ mod tests {
         .expect("save");
 
         // At 13:00 "old" (expires 12:30) is stale; "live" (expires 14:00) isn't.
-        prune_expired(&path, at(2026, 7, 1, 13));
+        prune_expired::<CachedQuote>(&path, at(2026, 7, 1, 13));
 
-        let remaining = load(&path).quotes;
+        let remaining = load::<CachedQuote>(&path).quotes;
         assert!(
             !remaining.contains_key("old"),
             "expired entry must be pruned from disk"

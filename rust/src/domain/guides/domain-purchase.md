@@ -141,5 +141,6 @@ country     = "US"
 
 ## Related
 
+- `gddy guide domain-renewal`: renew a domain you own before it expires
 - `gddy guide domain-settings`: change settings on a domain you already own
 - `gddy guide shopping`: buy a domain together with other GoDaddy products

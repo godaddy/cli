@@ -10,6 +10,7 @@ use domains_client::types;
 use super::common::{
     api_error, format_operation_error, is_terminal_status, make_client_with_cred, order_next_action,
 };
+use super::polling::{OperationProgress, poll_operation};
 use crate::domain::AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS;
 use crate::error::GddyError;
 use crate::idn::DomainFormArgs;
@@ -72,7 +73,7 @@ fn purchase_result(
 
 /// Format a UTC instant as the API's consent timestamp: RFC 3339 with a literal
 /// trailing `Z` (e.g. `2026-06-30T22:34:43Z`), sub-second digits dropped.
-fn iso_datetime(now: chrono::DateTime<chrono::Utc>) -> String {
+pub(super) fn iso_datetime(now: chrono::DateTime<chrono::Utc>) -> String {
     now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
@@ -367,42 +368,26 @@ pub(super) fn command() -> RuntimeCommandSpec {
             let currency = cached.currency.clone();
 
             // Poll the async operation to a terminal state (best-effort, bounded).
-            let mut status = accepted
-                .status
-                .as_ref()
-                .map(|s| s.to_string())
-                .unwrap_or_else(|| "SUBMITTED".to_string());
             let operation_id = accepted.operation_id.clone();
-            let mut order_id = accepted.order_id.clone();
-            let mut operation_error: Option<types::Error> = None;
+            let mut progress = OperationProgress {
+                status: accepted
+                    .status
+                    .as_ref()
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| "SUBMITTED".to_string()),
+                order_id: accepted.order_id.clone(),
+                expires_at: None,
+                error: None,
+            };
             if let Some(op_id) = operation_id.as_ref() {
-                for _ in 0..20 {
-                    if is_terminal_status(&status) {
-                        break;
-                    }
-                    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-                    match client
-                        .get_operation()
-                        .operation_id(op_id.clone())
-                        .send()
-                        .await
-                    {
-                        Ok(r) => {
-                            let op = r.into_inner();
-                            if let Some(s) = op.status {
-                                status = s.to_string();
-                            }
-                            operation_error = op.error;
-                            if let Some(id) = op.result.and_then(|r| r.order_id) {
-                                order_id = Some(id);
-                            }
-                        }
-                        // A transient poll failure shouldn't fail the purchase —
-                        // it already succeeded; report the last-known status.
-                        Err(_) => break,
-                    }
-                }
+                progress = poll_operation(&client, op_id, progress).await;
             }
+            let OperationProgress {
+                status,
+                order_id,
+                error: operation_error,
+                ..
+            } = progress;
 
             // A terminal FAILED status means the registration did not complete —
             // report it as an error (non-zero exit), not a success payload. No
