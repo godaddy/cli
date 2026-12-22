@@ -27,6 +27,10 @@ The following terms and concepts are relevant to hosting apps with `gddy hosting
 
 A virtual private server is a separate resource from an app. It has no `--app-type`, and `hosting app list` doesn't list it. Start with `hosting vps list`, and go to `gddy guide hosting-vps` for the full walkthrough.
 
+## Web Hosting accounts
+
+A Web Hosting account is one Web Hosting plan with its primary domain. It's a separate resource from an app, and several accounts can share a server. To see an account's status, region and IP address, run `hosting account get --account-id <account-id>`. The account ID is the ID in the address of the account's page in your GoDaddy hosting dashboard.
+
 ## Commands for any product
 
 | Command | Purpose |

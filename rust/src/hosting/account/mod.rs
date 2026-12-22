@@ -16,7 +16,7 @@ pub(super) fn group() -> RuntimeGroupSpec {
 
 #[cfg(test)]
 mod tests {
-    use crate::hosting::test_support::{cli, run_hosting};
+    use crate::hosting::test_support::{cli, run_guide, run_hosting};
 
     /// The subcommand list in `hosting --help` (after "Commands:").
     fn commands_section(help: &str) -> &str {
@@ -31,5 +31,11 @@ mod tests {
         assert!(help.contains("get"), "{help}");
         let hosting = run_hosting(&cli, &["--help"]).await;
         assert!(commands_section(&hosting).contains("account"), "{hosting}");
+    }
+
+    #[tokio::test]
+    async fn the_hosting_index_introduces_accounts_once() {
+        let index = run_guide(&cli(), Some("hosting")).await;
+        assert_eq!(index.matches("hosting account get").count(), 1, "{index}");
     }
 }

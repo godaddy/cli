@@ -106,6 +106,10 @@ Run `gddy guide hosting-wordpress` for a walkthrough of creating a WordPress sit
 
 Run `gddy guide hosting-vps` for how to list, inspect, start, stop and restart a virtual private server (`gddy hosting vps`). Servers are separate from apps and have no `--app-type`.
 
+### Web Hosting accounts
+
+Use `gddy hosting account get --account-id <uuid>` to read one Web Hosting account: its primary domain, status, region and IP address. Accounts are separate from apps and servers. There is no list command; the user finds the account ID in the address of the account's page in their GoDaddy hosting dashboard. A `NOT_FOUND` error means the ID is wrong or the account belongs to someone else.
+
 ## Global flags
 
 Use the `--debug` flag for verbose output, including the full HTTP request/response. Use `--dry-run` to see what would happen without making any changes. Humans see human-formatted output; use `--human` to see what they see in an interactive TTY. Non-TTY output uses `--json` formatting by default. Use `--toon` if you understand that format to save tokens. Use `--env` to override the default `prod` environment, or set it permanently with `gddy env set <env>`.
