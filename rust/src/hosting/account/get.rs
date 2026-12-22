@@ -12,24 +12,8 @@ pub(super) struct AccountIdArgs {
     /// Account ID, a UUID like 3f2a9c4e-1111-4a5b-8c6d-000000000001. It's the
     /// ID in the address of the account's page in your GoDaddy hosting
     /// dashboard.
-    #[arg(long = "account-id", value_name = "ACCOUNT_ID", value_parser = parse_account_id)]
+    #[arg(long = "account-id", value_name = "ACCOUNT_ID", value_parser = super::input::account_id)]
     pub account_id: String,
-}
-
-/// Accepts any UUID spelling and sends the hyphenated lowercase form, so a
-/// mistyped ID fails here instead of as a `404` from the service.
-fn parse_account_id(value: &str) -> Result<String, String> {
-    if value.trim().is_empty() {
-        return Err("--account-id can't be empty.".to_owned());
-    }
-    uuid::Uuid::parse_str(value.trim())
-        .map(|id| id.hyphenated().to_string())
-        .map_err(|_| {
-            format!(
-                "\"{value}\" is not an account ID. IDs are UUIDs, for example \
-                 3f2a9c4e-1111-4a5b-8c6d-000000000001."
-            )
-        })
 }
 
 pub(super) fn command() -> RuntimeCommandSpec {
@@ -40,7 +24,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
                  IP address and creation date. `status` is ACTIVE, PROVISIONING, \
                  SUSPENDED, REMOVING or UNKNOWN. `region` is NORTH_AMERICA, EUROPE \
                  or ASIA. The service can add more values later. Point DNS records \
-                 at the IP address. Other accounts can share it.",
+                 at the IP address. Other accounts can share it. While the account \
+                 is still being set up, primaryDomain, region and ipAddress can be \
+                 missing.",
             )
             .with_system("hosting")
             .with_tier(Tier::Read)
@@ -74,12 +60,10 @@ fn account_client_err(e: ClientError, account_id: &str) -> CliCoreError {
         return client_err(e);
     };
     match *status {
-        404 => GddyError::not_found(format!(
-            "No Web Hosting account {account_id} in your account."
-        ))
-        .with_fix(ACCOUNT_ID_HINT)
-        .with_system("hosting")
-        .into_cli_error(),
+        404 => GddyError::not_found(format!("You have no Web Hosting account {account_id}."))
+            .with_fix(ACCOUNT_ID_HINT)
+            .with_system("hosting")
+            .into_cli_error(),
         403 if error_issues(&e)
             .iter()
             .any(|issue| issue == "ACTION_DISABLED") =>
@@ -101,45 +85,12 @@ fn account_client_err(e: ClientError, account_id: &str) -> CliCoreError {
 
 #[cfg(test)]
 mod tests {
-    use super::{ACCOUNT_ID_HINT, account_client_err, parse_account_id};
+    use super::{ACCOUNT_ID_HINT, account_client_err};
     use crate::hosting::client::{ClientError, HostingClient};
     use crate::hosting::test_support::{cli, run_hosting};
     use cli_engine::build_error_envelope;
 
     const ACCOUNT: &str = "3f2a9c4e-1111-4a5b-8c6d-000000000001";
-
-    #[test]
-    fn an_account_id_is_sent_in_hyphenated_lowercase() {
-        for spelling in [
-            "3f2a9c4e-1111-4a5b-8c6d-000000000001",
-            "3F2A9C4E-1111-4A5B-8C6D-000000000001",
-            " 3f2a9c4e11114a5b8c6d000000000001 ",
-        ] {
-            assert_eq!(
-                parse_account_id(spelling).as_deref(),
-                Ok(ACCOUNT),
-                "{spelling:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn an_empty_account_id_is_named_as_empty() {
-        for empty in ["", "  "] {
-            assert_eq!(
-                parse_account_id(empty).expect_err("empty"),
-                "--account-id can't be empty."
-            );
-        }
-    }
-
-    #[test]
-    fn an_account_id_that_is_not_a_uuid_is_refused() {
-        for bad in ["9388049", "example.com", "VPS-phx3-3f2a9c4e"] {
-            let message = parse_account_id(bad).expect_err("not a UUID");
-            assert!(message.contains("is not an account ID"), "{bad}: {message}");
-        }
-    }
 
     fn envelope(status: u16, body: &str) -> cli_engine::Envelope {
         let e = ClientError::Http {
@@ -160,7 +111,7 @@ mod tests {
         assert_eq!(error.code, "NOT_FOUND");
         assert_eq!(
             error.message,
-            format!("No Web Hosting account {ACCOUNT} in your account.")
+            format!("You have no Web Hosting account {ACCOUNT}.")
         );
         assert_eq!(env.fix.as_deref(), Some(ACCOUNT_ID_HINT));
     }
@@ -172,6 +123,7 @@ mod tests {
             r#"{"name":"ACTION_DISABLED","message":"x","details":[{"issue":"ACTION_DISABLED"}]}"#,
         );
         let error = env.error.as_ref().expect("error");
+        assert_eq!(error.code, "NETWORK_ERROR");
         assert!(
             error.message.contains("aren't available"),
             "{}",

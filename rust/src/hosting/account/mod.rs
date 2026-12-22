@@ -1,4 +1,5 @@
 mod get;
+mod input;
 
 use cli_engine::{GroupSpec, RuntimeGroupSpec};
 
@@ -6,9 +7,10 @@ pub(super) fn group() -> RuntimeGroupSpec {
     RuntimeGroupSpec::new(
         GroupSpec::new("account", "Manage Web Hosting accounts").with_long(
             "Work with your Web Hosting accounts. A Web Hosting account is one Web \
-                 Hosting plan with its primary domain. Accounts are separate from \
-                 hosting applications and virtual private servers. Use `hosting \
-                 account get` to see one account's status, region and IP address.",
+                 Hosting plan with its primary domain. It isn't your GoDaddy account, \
+                 and it isn't a virtual private server or a hosting application. Use \
+                 `hosting account get` to see one account's status, region and IP \
+                 address.",
         ),
     )
     .with_command(get::command())

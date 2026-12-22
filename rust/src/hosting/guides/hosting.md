@@ -29,7 +29,7 @@ A virtual private server is a separate resource from an app. It has no `--app-ty
 
 ## Web Hosting accounts
 
-A Web Hosting account is one Web Hosting plan with its primary domain. It's a separate resource from an app, and several accounts can share a server. To see an account's status, region and IP address, run `hosting account get --account-id <account-id>`. The account ID is the ID in the address of the account's page in your GoDaddy hosting dashboard.
+A Web Hosting account is one Web Hosting plan with its primary domain. It's a separate resource from an app. It isn't your GoDaddy account, and it isn't a virtual private server. To see an account's status, region and IP address, run `hosting account get --account-id <account-id>`. The account ID is the ID in the address of the account's page in your GoDaddy hosting dashboard.
 
 ## Commands for any product
 

@@ -108,7 +108,7 @@ Run `gddy guide hosting-vps` for how to list, inspect, start, stop and restart a
 
 ### Web Hosting accounts
 
-Use `gddy hosting account get --account-id <uuid>` to read one Web Hosting account: its primary domain, status, region and IP address. Accounts are separate from apps and servers. There is no list command; the user finds the account ID in the address of the account's page in their GoDaddy hosting dashboard. A `NOT_FOUND` error means the ID is wrong or the account belongs to someone else.
+Use `gddy hosting account get --account-id <uuid>` to read one Web Hosting account: its primary domain, status, region and IP address. Accounts are separate from apps and servers. There is no list command; the user finds the account ID in the address of the account's page in their GoDaddy hosting dashboard. A `NOT_FOUND` error means the ID is wrong or the account belongs to someone else. If it fails with "Web Hosting account details aren't available" (the service's `ACTION_DISABLED`), don't retry or log in again; send the user to their GoDaddy hosting dashboard.
 
 ## Global flags
 
