@@ -151,8 +151,8 @@ and warns about the failed read. A `FAILED` run retains its proposed exit code
 of 10, 11, or 12 even if output retrieval fails.
 
 A submit-time `403` carrying `POLICY_REJECTED` maps to 11. Other submit-time
-`403` responses, including an empty response for a token without the scope,
-get the usual `FORBIDDEN` fix.
+`403` responses, including an empty response when an OAuth token lacks the
+required scope, get the usual `FORBIDDEN` fix.
 
 ## Retries and idempotency
 
@@ -445,16 +445,22 @@ issue code when present, request ID and execution ID.
 - **Flag off.** All five operations on the owned flag-off site return
   `403 EXECUTIONS_NOT_ENABLED` with valid scopes. Verify that these requests
   leave the shared console rate-limit budget intact.
-- **Scopes.** Run the matrix with valid OAuth tokens and again with PATs.
-  A pass means the request clears the scope check. The four GETs list runners,
-  list executions, read details and read output.
+- **Scopes.** Run the public API matrix with valid personal access tokens
+  (PATs) and OAuth access tokens. Submit requires `hosting.execution:execute`.
+  The four GETs list runners, list executions, read details and read output.
+  They all require `hosting.execution:read`. A pass means the request clears
+  the scope check only.
 
-  | Token scopes | Submit | Four GETs |
+  | Token scopes | Submit (POST) | Reads (all four GETs) |
   |---|---|---|
-  | Neither | `403` | `403` |
-  | Read only | `403` | Pass |
-  | Execute only | Pass | `403` |
+  | Neither | PAT `401`, OAuth `403` | PAT `401`, OAuth `403` |
+  | Read only | PAT `401`, OAuth `403` | Pass |
+  | Execute only | Pass | PAT `401`, OAuth `403` |
   | Both | Pass | Pass |
+
+  Scope denials may have an empty body. Clients should not rely on
+  `details[].issue`. The released named CLI commands require OAuth for live
+  submits and refuse PATs locally before sending the POST.
 
 - **Node.js.** All five public API operations return `501 NOT_APPLICABLE`
   with valid inputs and the required scope, for OAuth and PAT. Missing scopes
