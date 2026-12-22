@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.2](https://github.com/godaddy/cli/compare/v0.4.1...v0.4.2) (2026-12-22)
+
+
+### Features
+
+* **commerce:** add the catalog product list and get commands ([#426](https://github.com/godaddy/cli/issues/426)) ([5c0dace](https://github.com/godaddy/cli/commit/5c0dacecfd8069ea65c3431791f2e2f525fdc9bb))
+* **domain:** renew a domain with `domain renewal quote` and `purchase` ([#519](https://github.com/godaddy/cli/issues/519)) ([ee35be4](https://github.com/godaddy/cli/commit/ee35be468f510c14cd6c9b7ee92579c018ffc911))
+
 ## [0.4.1](https://github.com/godaddy/cli/compare/v0.4.0...v0.4.1) (2026-12-17)
 
 
