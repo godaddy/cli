@@ -84,6 +84,8 @@ fn step_up_only_scopes_are_exactly_the_sensitive_ones() {
         .map(|info| info.scope)
         .collect();
     let expected = std::collections::BTreeSet::from([
+        DOMAIN_CONNECT_TEMPLATE_READ,
+        DOMAIN_CONNECT_TEMPLATE_WRITE,
         DOMAINS_CREATE,
         DOMAINS_NAMESERVER_UPDATE,
         DOMAINS_DOMAIN_UPDATE,
