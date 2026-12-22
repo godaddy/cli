@@ -988,7 +988,7 @@
     "HostingAccount": {
       "$id": "https://godaddy.com/schemas/hosting/models/hosting-account.v1",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "One Web Hosting account, as returned by `GET /accounts/{accountId}`. An account is the hosting plan the customer bought, with its primary domain. Several accounts can share one server, so the account, not the server, is the resource.\n",
+      "description": "One Web Hosting account, as returned by `GET /accounts/{accountId}`. An account is the Web Hosting plan the customer bought, with its primary domain. It is not the customer's GoDaddy account, and it is not a virtual private server.\n",
       "properties": {
         "accountId": {
           "description": "Account identifier. It is the value to pass as the `accountId` path parameter.\n",
@@ -1021,7 +1021,7 @@
           "type": "string"
         },
         "region": {
-          "description": "The region the account is hosted in: `NORTH_AMERICA`, `EUROPE` or `ASIA`. Clients must tolerate values not listed here.\n",
+          "description": "The region the account is hosted in: `NORTH_AMERICA`, `EUROPE` or `ASIA`. Clients must tolerate values not listed here. Omitted when not known.\n",
           "examples": [
             "NORTH_AMERICA",
             "EUROPE"
@@ -1030,7 +1030,7 @@
           "type": "string"
         },
         "status": {
-          "description": "The account's state: `ACTIVE` (serving sites), `PROVISIONING` (being set up), `SUSPENDED`, `REMOVING` (being cancelled) or `UNKNOWN`. Clients must tolerate values not listed here.\n",
+          "description": "The account's state: `ACTIVE` (serving sites), `PROVISIONING` (being set up), `SUSPENDED`, `REMOVING` (being cancelled) or `UNKNOWN` (a temporary or unrecognised state; read the account again later). Clients must tolerate values not listed here.\n",
           "examples": [
             "ACTIVE",
             "SUSPENDED"
@@ -2155,10 +2155,10 @@
     }
   },
   "baseUrl": "https://api.godaddy.com/v1/hosting",
-  "description": "Manage hosted applications across GoDaddy hosting products.\n\n## Supported product types\n\n`appType` selects the product. Each value maps to a GoDaddy hosting product:\n- `NODEJS` — Node.js hosted applications. - `MHWP` — Managed Hosting for WordPress applications.\nVirtual private servers (VPS) are a separate resource, listed under `/servers`, not under `/apps`. Their ids are `VPS-{datacenter}-{uuid}`; pass them exactly as returned.\nWeb Hosting accounts are a separate resource too, under `/accounts`. An account is one Web Hosting plan with its primary domain; several accounts can share a server.\nNot every operation applies to every product. An operation a product does not offer, or one not yet offered for a particular kind of application, returns `501` with `details[].issue` `NOT_APPLICABLE`. A `403` means the caller may not perform an operation that is offered. Each operation's description states which products and applications it serves.\n\n## Async operations\n\nAny operation that takes time returns `202 Accepted` with a resource body and a `links[rel=self]` URL. The same URL is also returned in the `Location` response header. Poll that URL until the status field reaches a terminal state.\n\n## Correlation\n\nEvery response carries an `X-Request-Id` header. Include this value when reporting issues so the request can be traced end to end. Clients should send a W3C `traceparent` header on every request so the trace can be correlated across services.\n\n## Rate limiting\n\nA `429 Too Many Requests` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available.\n\n## Forward compatibility\n\nSeveral of the enumerations in this specification are expected to gain members as new products, environments and states come online. Where an enumeration's description says so, clients must not fail on a member they do not recognise — treat it as an unhandled value and continue.\n",
+  "description": "Manage hosted applications across GoDaddy hosting products.\n\n## Supported product types\n\n`appType` selects the product. Each value maps to a GoDaddy hosting product:\n- `NODEJS` — Node.js hosted applications. - `MHWP` — Managed Hosting for WordPress applications.\nVirtual private servers (VPS) are a separate resource, listed under `/servers`, not under `/apps`. Their ids are `VPS-{datacenter}-{uuid}`; pass them exactly as returned.\nWeb Hosting accounts are a separate resource too, under `/accounts`. A Web Hosting account is one Web Hosting plan with its primary domain, not the customer's GoDaddy account. Web Hosting accounts are not virtual private servers and are not listed under `/servers`.\nNot every operation applies to every product. An operation a product does not offer, or one not yet offered for a particular kind of application, returns `501` with `details[].issue` `NOT_APPLICABLE`. A `403` means the caller may not perform an operation that is offered. Each operation's description states which products and applications it serves.\n\n## Async operations\n\nAny operation that takes time returns `202 Accepted` with a resource body and a `links[rel=self]` URL. The same URL is also returned in the `Location` response header. Poll that URL until the status field reaches a terminal state.\n\n## Correlation\n\nEvery response carries an `X-Request-Id` header. Include this value when reporting issues so the request can be traced end to end. Clients should send a W3C `traceparent` header on every request so the trace can be correlated across services.\n\n## Rate limiting\n\nA `429 Too Many Requests` response may come in one of two shapes: an empty body with `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` headers; or a JSON `Error` body with `Retry-After` and `RateLimit-*` headers. Clients should honour whichever headers are present and should not assume a JSON body is available.\n\n## Forward compatibility\n\nSeveral of the enumerations in this specification are expected to gain members as new products, environments and states come online. Where an enumeration's description says so, clients must not fail on a member they do not recognise — treat it as an unhandled value and continue.\n",
   "endpoints": [
     {
-      "description": "Returns one Web Hosting account with its primary domain, status, region, IP address and creation time. `404` with `details[].issue` `NOT_FOUND` when the authenticated user has no account with this id. An account owned by someone else returns the same `404`. `403` with `ACTION_DISABLED` when the operation is switched off for the caller; do not retry it.\n",
+      "description": "Returns one Web Hosting account with its primary domain, status, region, IP address and creation time. The `accountId` is the id in the address of the account's page in the GoDaddy hosting dashboard; a list operation is not offered yet. `404` with `details[].issue` `NOT_FOUND` when the authenticated user has no account with this id. An account owned by someone else, and an id that is not a UUID, return the same `404`. `403` with `ACTION_DISABLED` when the operation is switched off for the caller; do not retry it.\n",
       "method": "GET",
       "operationId": "getHostingAccount",
       "parameters": [
@@ -5555,5 +5555,5 @@
   ],
   "name": "hosting",
   "title": "Hosted Application Lifecycle Management API",
-  "version": "1.3.1"
+  "version": "1.4.0"
 }
