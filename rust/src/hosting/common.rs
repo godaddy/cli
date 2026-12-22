@@ -34,7 +34,7 @@ output_schema!(HostingServer {
     "createdAt": "string", optional;
 });
 
-output_schema!(HostingWebAccount {
+output_schema!(HostingAccount {
     "accountId": "string";
     "status": "string";
     "createdAt": "string";
@@ -259,20 +259,6 @@ pub fn vps_client_err(e: ClientError) -> CliCoreError {
         None => client_err(e),
     }
 }
-
-/// [`client_err`], except that a `404` says where the account ID comes from.
-/// The service answers `404` for an account owned by someone else too.
-pub fn web_account_client_err(e: ClientError) -> CliCoreError {
-    if matches!(e, ClientError::Http { status: 404, .. }) {
-        return client_err_with_fix(e, WEB_ACCOUNT_ID_HINT);
-    }
-    client_err(e)
-}
-
-/// Where a customer finds a Web Hosting account ID.
-pub const WEB_ACCOUNT_ID_HINT: &str = "Check the account ID. It's the ID in the address of the \
-     account's page in your GoDaddy hosting dashboard, for example \
-     3f2a9c4e-1111-4a5b-8c6d-000000000001.";
 
 /// [`client_err`], except that a `503` on a WordPress write says to retry.
 /// The service answers `503` both when another change holds the site and when
@@ -509,10 +495,6 @@ pub(super) fn wordpress_guide(execution_enabled: bool) -> std::borrow::Cow<'stat
 
 /// Markdown for `gddy guide hosting-vps`.
 pub const VPS_GUIDE: &str = include_str!("guides/hosting-vps.md");
-
-/// Feature flag key for the Web Hosting account commands. They stay
-/// Experimental until the accounts API is served.
-pub const WEB_FLAG: &str = "hosting-web";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum HostingProduct {

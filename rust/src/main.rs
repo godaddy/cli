@@ -290,6 +290,24 @@ mod tests {
         );
     }
 
+    /// `hosting account get` is visible at the Ga default with no override.
+    #[tokio::test]
+    async fn hosting_account_is_visible_at_the_default_min_stage() {
+        let cli = Cli::new(
+            CliConfig::new("gddy", "GoDaddy developer CLI", "gddy")
+                .with_min_stage(Stage::Ga)
+                .with_modules(super::all_modules()),
+        );
+        let output = cli
+            .run(["gddy", "hosting", "account", "get", "--help"])
+            .await;
+        assert_eq!(
+            output.exit_code, 0,
+            "hosting account get should be visible at the Ga default: {}",
+            output.rendered
+        );
+    }
+
     /// Managed WordPress (app type, publish/unpublish, guide) is visible at
     /// the Ga default with no override.
     #[tokio::test]
