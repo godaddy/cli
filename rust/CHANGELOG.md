@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.3](https://github.com/godaddy/cli/compare/v0.4.2...v0.4.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **oauth:** downgrade domain connect scopes from defaults ([#530](https://github.com/godaddy/cli/issues/530)) ([ec956c4](https://github.com/godaddy/cli/commit/ec956c4173d2e51dc449eecad50796122bae0d24))
+
 ## [0.4.2](https://github.com/godaddy/cli/compare/v0.4.1...v0.4.2) (2026-12-22)
 
 
