@@ -304,6 +304,18 @@ impl HostingClient {
         response(client.get_server().server_id(server_id).send().await).await
     }
 
+    pub async fn get_hosting_account(&self, account_id: &str) -> Result<Value, ClientError> {
+        let client = self.api()?;
+        response(
+            client
+                .get_hosting_account()
+                .account_id(account_id)
+                .send()
+                .await,
+        )
+        .await
+    }
+
     /// Starts a server power action; `action` is `start`, `stop` or `restart`.
     /// Goes through `post_empty_json` so the POST carries a body: Akamai answers 411 otherwise.
     pub async fn server_action(&self, server_id: &str, action: &str) -> Result<Value, ClientError> {

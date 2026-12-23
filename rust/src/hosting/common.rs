@@ -34,6 +34,15 @@ output_schema!(HostingServer {
     "createdAt": "string", optional;
 });
 
+output_schema!(HostingAccount {
+    "accountId": "string";
+    "status": "string";
+    "createdAt": "string";
+    "primaryDomain": "string", optional;
+    "region": "string", optional;
+    "ipAddress": "string", optional;
+});
+
 output_schema!(HostingServerOperation {
     "operationId": "string";
     "type": "string";
