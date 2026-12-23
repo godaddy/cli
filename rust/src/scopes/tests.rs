@@ -76,6 +76,10 @@ fn default_oauth_scopes_are_the_registry_defaults() {
 /// takes a site offline, deletes a billable resource, or raw data access),
 /// so pin it: flipping a `default` flag either way must be an explicit
 /// change here, not a side effect of editing the registry.
+///
+/// Appointments scopes stay step-up until they are registered on the CLI
+/// OAuth client in every environment; move them to `default` only after
+/// `scopes::allowlist_tests` passes for ote and prod.
 #[test]
 fn step_up_only_scopes_are_exactly_the_sensitive_ones() {
     let non_default: std::collections::BTreeSet<&str> = SCOPE_REGISTRY
@@ -86,6 +90,19 @@ fn step_up_only_scopes_are_exactly_the_sensitive_ones() {
     let expected = std::collections::BTreeSet::from([
         DOMAIN_CONNECT_TEMPLATE_READ,
         DOMAIN_CONNECT_TEMPLATE_WRITE,
+        APPOINTMENTS_TENANT_READ,
+        APPOINTMENTS_TENANT_WRITE,
+        APPOINTMENTS_TENANT_DELETE,
+        APPOINTMENTS_SCHEDULE_READ,
+        APPOINTMENTS_SCHEDULE_WRITE,
+        APPOINTMENTS_SCHEDULE_DELETE,
+        APPOINTMENTS_RESOURCE_READ,
+        APPOINTMENTS_RESOURCE_WRITE,
+        APPOINTMENTS_RESOURCE_DELETE,
+        APPOINTMENTS_BOOKING_READ,
+        APPOINTMENTS_BOOKING_WRITE,
+        APPOINTMENTS_BOOKING_EXECUTE,
+        APPOINTMENTS_BOOKING_DELETE,
         DOMAINS_CREATE,
         DOMAINS_NAMESERVER_UPDATE,
         DOMAINS_DOMAIN_UPDATE,
