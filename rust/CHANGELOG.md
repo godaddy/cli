@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.4](https://github.com/godaddy/cli/compare/v0.4.3...v0.4.4) (2026-12-23)
+
+
+### Features
+
+* **appointments:** add vendored OpenAPI client crate ([#535](https://github.com/godaddy/cli/issues/535)) ([1ebf696](https://github.com/godaddy/cli/commit/1ebf6966dbdaed13e989c13d195a843d8c2df688))
+
+
+### Miscellaneous
+
+* **specs:** refresh API catalog ([#532](https://github.com/godaddy/cli/issues/532)) ([61d4f6a](https://github.com/godaddy/cli/commit/61d4f6a7b1efe59e15bbda28647f6568c3216a06))
+
 ## [0.4.3](https://github.com/godaddy/cli/compare/v0.4.2...v0.4.3) (2026-12-22)
 
 
