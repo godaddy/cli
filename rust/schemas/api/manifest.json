@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-15T19:14:07.267141247+00:00",
+  "generated": "2026-12-22T23:22:46.502283176+00:00",
   "domains": {
     "app-registry": {
       "file": "app-registry.json",
@@ -39,7 +39,7 @@
     "domains": {
       "file": "domains.json",
       "title": "Domain Lifecycle Management API",
-      "endpointCount": 15
+      "endpointCount": 20
     },
     "email": {
       "file": "email.json",
