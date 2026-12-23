@@ -9,6 +9,7 @@ license = "Proprietary"
 members = [
     ".",
     "tools/generate-api-catalog",
+    "appointments-client",
     "domains-client",
     "hosting-client",
     "shopping-client",
