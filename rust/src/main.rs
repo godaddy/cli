@@ -1,4 +1,5 @@
 mod api;
+mod appointments;
 mod auth;
 mod commerce;
 mod config;
@@ -41,6 +42,7 @@ use crate::next_action::next_action;
 pub(crate) fn all_modules() -> Vec<Module> {
     vec![
         api::module(),
+        appointments::module(),
         commerce::module(),
         db::module(),
         dns::module(),
