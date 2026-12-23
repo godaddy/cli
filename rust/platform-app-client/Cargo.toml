@@ -2,7 +2,8 @@
 name = "platform-app-client"
 version = "0.4.3"
 edition = "2024"
-license = "Proprietary"
+license = "Apache-2.0"
+publish = false
 description = "Generated App Registry GraphQL client (application/release/enablement operations), produced from the vendored subgraph schema by graphql_client at build time."
 
 [dependencies]

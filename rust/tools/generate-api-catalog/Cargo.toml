@@ -3,6 +3,7 @@ name = "generate-api-catalog"
 version = "0.4.3"
 edition = "2024"
 publish = false
+license = "Apache-2.0"
 
 [dependencies]
 anyhow = "1"
