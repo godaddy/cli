@@ -3,10 +3,10 @@
 //! default store.
 //!
 //! Only the sandbox path is used: `mock=true` makes Onboarding create a
-//! `TEST_MERCHANT` business on the GoDaddy Payments mock processor, and no
-//! products are requested. The applicant's GoDaddy customer id and email are not
-//! sent: Onboarding takes them from the caller's token, so the new store belongs
-//! to whoever is signed in.
+//! `TEST_MERCHANT` business, and `distributorAgnostic=true` leaves it without a
+//! distributor or payment account. No products are requested. The applicant's
+//! GoDaddy customer id and email are not sent: Onboarding takes them from the
+//! caller's token, so the new store belongs to whoever is signed in.
 
 use cli_engine::{CliCoreError, CommandContext, Result};
 use onboarding_client::{
@@ -68,8 +68,9 @@ fn sandbox_application(name: &str, country_code: &str) -> Application {
     }
 }
 
-/// Creates a sandbox (`mock=true`) business with one store for the caller and
-/// returns the new store's id.
+/// Creates a sandbox (`mock=true`, `distributorAgnostic=true`) business with one
+/// store for the caller and returns the new store's id. The business has no
+/// distributor and no payment account.
 ///
 /// # Errors
 ///
@@ -84,6 +85,7 @@ pub(crate) async fn create_sandbox_store(
         .create_application()
         .mock(true)
         .onboard(true)
+        .distributor_agnostic(true)
         .body(sandbox_application(name, country_code))
         .send()
         .await;
@@ -169,6 +171,7 @@ mod tests {
                     .path("/api/v1/commerce/onboarding-applications")
                     .query_param("mock", "true")
                     .query_param("onboard", "true")
+                    .query_param("distributorAgnostic", "true")
                     .header("authorization", "Bearer tok")
                     .json_body(json!({
                         "intent": "CREATE_BUSINESS",
