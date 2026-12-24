@@ -1,5 +1,6 @@
 use appointments_client::types;
 use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
+use serde_json::json;
 
 use crate::appointments::common::{
     IdempotencyKeyArg, TenantIdArg, booking_follow_ups, client_err, make_client, read_json_input,
@@ -13,7 +14,7 @@ struct ReserveArgs {
     tenant: TenantIdArg,
     #[command(flatten)]
     idempotency: IdempotencyKeyArg,
-    /// JSON file (or `-`) with ReserveBookingRequest body.
+    /// JSON file (or `-`) with the reservation fields. Run `gddy appointments booking example --for reserve` for a starter.
     #[arg(long = "input", value_name = "FILE")]
     input: String,
 }
@@ -24,6 +25,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_system("appointments")
             .with_tier(Tier::Mutate)
             .mutates(true)
+            .handles_dry_run(true)
             .with_json_schema::<types::Booking>()
             .with_scopes(&[APPOINTMENTS_BOOKING_WRITE]),
         |ctx, args: ReserveArgs| async move {
@@ -32,6 +34,13 @@ pub(super) fn command() -> RuntimeCommandSpec {
             let body: types::ReserveBookingRequest =
                 serde_json::from_value(read_json_input(&args.input)?)
                     .map_err(|e| CliCoreError::message(format!("invalid reserve body: {e}")))?;
+            if ctx.dry_run() {
+                return Ok(CommandResult::new(json!({
+                    "tenantId": tenant_id,
+                    "action": "reserve",
+                }))
+                .with_dry_run());
+            }
             let client = make_client(&ctx, &[APPOINTMENTS_BOOKING_WRITE]).await?;
             let booking = client
                 .reserve_booking(&tenant_id, body, &args.idempotency.resolve())

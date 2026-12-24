@@ -1,9 +1,10 @@
-//! `gddy appointments` — manage tenants, bookings, and schedule config on the Appointments API.
+//! `gddy appointments` — manage workspaces, bookings, and schedule config.
 
 mod booking;
 mod client;
 mod common;
 mod context;
+mod examples;
 mod resource;
 mod schedule;
 mod service;
@@ -16,19 +17,19 @@ pub fn module() -> Module {
         RuntimeGroupSpec::new(
             GroupSpec::new(
                 "appointments",
-                "Manage appointments tenants, bookings, and schedule config",
+                "Manage schedules, resources, services, and bookings",
             )
             .with_long(
-                "Work with the GoDaddy Appointments API.\n\
+                "Manage appointment schedules, resources, services, and bookings.\n\
                     \n\
-                    Start with `gddy appointments tenant list`, then \
+                    Start with `gddy appointments tenant list` to see your workspaces, then \
                     `gddy appointments tenant use <tenant-id>` so later commands \
-                    can omit `--tenant-id`. Create bookings with \
-                    `gddy appointments booking reserve --input <file.json>`.\n\
+                    can omit `--tenant-id`.\n\
                     \n\
-                    Configure availability with `schedule`, `resource`, and `service`.\n\
+                    Set up availability with `schedule`, `resource`, and `service`, \
+                    then reserve and confirm bookings.\n\
                     \n\
-                    Go to `gddy guide appointments` for the reserve → confirm/approve flow.",
+                    Go to `gddy guide appointments` for a walkthrough.",
             ),
         )
         .with_group(tenant::group())

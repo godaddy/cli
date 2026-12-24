@@ -1,8 +1,9 @@
 use appointments_client::types;
-use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
+use cli_engine::{CliCoreError, CommandSpec, CursorConfig, RuntimeCommandSpec, Tier};
 
 use crate::appointments::common::{
-    PageArgs, TenantIdArg, client_err, make_client, read_json_input, resolve_tenant_id,
+    CURSOR_DEFAULT_LIMIT, CURSOR_MAX_LIMIT, TenantIdArg, client_err, cursor_page_size, make_client,
+    paged_items_result, read_json_input, resolve_tenant_id,
 };
 use crate::scopes::APPOINTMENTS_SCHEDULE_READ;
 
@@ -10,9 +11,7 @@ use crate::scopes::APPOINTMENTS_SCHEDULE_READ;
 struct SlotsArgs {
     #[command(flatten)]
     tenant: TenantIdArg,
-    #[command(flatten)]
-    page: PageArgs,
-    /// JSON file (or `-`) with FindAvailableSlotsRequest body.
+    /// JSON file (or `-`) with the slots query. Run `gddy appointments booking example --for slots` for a starter.
     #[arg(long = "input", value_name = "FILE")]
     input: String,
 }
@@ -22,8 +21,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
         CommandSpec::from_args::<SlotsArgs>("slots", "Find available booking slots")
             .with_system("appointments")
             .with_tier(Tier::Read)
-            .with_json_schema::<types::AvailableSlotsPage>()
-            .with_scopes(&[APPOINTMENTS_SCHEDULE_READ]),
+            .with_json_schema::<types::AvailableSlot>()
+            .with_scopes(&[APPOINTMENTS_SCHEDULE_READ])
+            .with_cursor(CursorConfig::new(CURSOR_DEFAULT_LIMIT, CURSOR_MAX_LIMIT)),
         |ctx, args: SlotsArgs| async move {
             let tenant_id =
                 resolve_tenant_id(&ctx.middleware.env, args.tenant.tenant_id.as_deref())?;
@@ -32,18 +32,19 @@ pub(super) fn command() -> RuntimeCommandSpec {
                     CliCoreError::message(format!("invalid slots request body: {e}"))
                 })?;
             let client = make_client(&ctx, &[APPOINTMENTS_SCHEDULE_READ]).await?;
+            let page_size = cursor_page_size(ctx.middleware.cursor_limit)?;
             let page = client
                 .find_available_slots(
                     &tenant_id,
                     body,
-                    args.page.page_size,
-                    args.page.page_token.as_deref(),
+                    Some(page_size),
+                    ctx.middleware.continue_token.as_deref(),
                 )
                 .await
                 .map_err(client_err)?;
             let value = serde_json::to_value(&page)
                 .map_err(|e| CliCoreError::message(format!("failed to serialize slots: {e}")))?;
-            Ok(CommandResult::new(value))
+            paged_items_result(value, false)
         },
     )
 }

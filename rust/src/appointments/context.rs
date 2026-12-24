@@ -247,9 +247,23 @@ pub(crate) fn clear_tenant(env: &str) -> Result<Option<TenantEntry>> {
 
 pub(crate) fn check_can_save() -> Result<()> {
     let path = required_registry_path()?;
-    let _lock = RegistryLock::acquire(&path)?;
-    let _ = TenantRegistry::load(&path)?;
-    Ok(())
+    TenantRegistry::load(&path)?;
+    check_lock_is_openable(&path)
+}
+
+/// Fails if the lock file next to `registry` cannot be opened for writing.
+/// A missing lock file is fine (the real save creates it). Nothing is created,
+/// truncated, or locked here — matching `commerce::store::context::check_can_save`.
+fn check_lock_is_openable(registry: &Path) -> Result<()> {
+    let lock_path = registry.with_file_name(format!("{TENANT_FILE_NAME}.lock"));
+    match std::fs::OpenOptions::new().write(true).open(&lock_path) {
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(CliCoreError::message(format!(
+            "failed to open {}: {error}",
+            lock_path.display()
+        ))),
+    }
 }
 
 fn required_registry_path() -> Result<std::path::PathBuf> {

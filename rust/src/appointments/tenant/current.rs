@@ -10,7 +10,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<CurrentArgs, _, _, _>(
         CommandSpec::from_args::<CurrentArgs>(
             "current",
-            "Show the selected appointments tenant for this environment",
+            "Show the selected appointments workspace for this environment",
         )
         .with_system("appointments")
         .with_tier(Tier::Read),

@@ -11,13 +11,13 @@ struct GetArgs {
 
 pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<GetArgs, _, _, _>(
-        CommandSpec::from_args::<GetArgs>("get", "Get an appointments tenant")
+        CommandSpec::from_args::<GetArgs>("get", "Get an appointments workspace")
             .with_system("appointments")
             .with_tier(Tier::Read)
             .with_json_schema::<appointments_client::types::Tenant>()
             .with_scopes(&[APPOINTMENTS_TENANT_READ])
             .with_view(vec![
-                TableColumn::new("id", "Tenant ID"),
+                TableColumn::new("id", "Workspace ID"),
                 TableColumn::new("status", "Status"),
                 TableColumn::new("etag", "ETag"),
                 TableColumn::new("updatedAt", "Updated"),

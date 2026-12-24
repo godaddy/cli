@@ -1,9 +1,11 @@
 use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
+use serde_json::json;
 
 use crate::appointments::client::ClientError;
 use crate::appointments::common::{
     IdempotencyKeyArg, OptionalIfMatchArg, TenantIdArg, booking_status_patch, client_err,
-    client_err_with_fix, make_client, read_json_input, resolve_tenant_id,
+    client_err_with_fix, make_client, read_json_input, resolve_booking_if_match, resolve_tenant_id,
+    stale_version_fix, with_tenant_id,
 };
 use crate::scopes::{APPOINTMENTS_BOOKING_EXECUTE, APPOINTMENTS_BOOKING_WRITE};
 
@@ -27,12 +29,14 @@ fn transition_command(
     summary: &'static str,
     status: &'static str,
     scope: &'static str,
+    auto_if_match: bool,
 ) -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<TransitionArgs, _, _, _>(
         CommandSpec::from_args::<TransitionArgs>(name, summary)
             .with_system("appointments")
             .with_tier(Tier::Mutate)
             .mutates(true)
+            .handles_dry_run(true)
             .with_json_schema::<appointments_client::types::Booking>()
             .with_scopes(&[scope]),
         move |ctx, args: TransitionArgs| async move {
@@ -43,24 +47,48 @@ fn transition_command(
                 None => None,
             };
             let patch = booking_status_patch(status, participants)?;
+            if ctx.dry_run() {
+                return Ok(CommandResult::new(json!({
+                    "tenantId": tenant_id,
+                    "bookingId": args.booking_id,
+                    "action": name,
+                    "status": status,
+                }))
+                .with_dry_run());
+            }
             let client = make_client(&ctx, &[scope]).await?;
+            let if_match = if auto_if_match {
+                Some(
+                    resolve_booking_if_match(
+                        &client,
+                        &tenant_id,
+                        &args.booking_id,
+                        args.if_match.if_match.as_deref(),
+                    )
+                    .await?,
+                )
+            } else {
+                args.if_match.if_match.clone()
+            };
             let booking = client
                 .update_booking_status(
                     &tenant_id,
                     &args.booking_id,
                     patch,
                     &args.idempotency.resolve(),
-                    args.if_match.if_match.as_deref(),
+                    if_match.as_deref(),
                 )
                 .await
                 .map_err(|e| match &e {
                     ClientError::Http { status, .. } if *status == 412 => client_err_with_fix(
                         e,
-                        format!(
-                            "Re-fetch the booking and retry with its current etag: \
-                             gddy appointments booking get --booking-id {}",
-                            args.booking_id
-                        ),
+                        stale_version_fix(with_tenant_id(
+                            format!(
+                                "gddy appointments booking get --booking-id {}",
+                                args.booking_id
+                            ),
+                            &tenant_id,
+                        )),
                     ),
                     _ => client_err(e),
                 })?;
@@ -77,6 +105,7 @@ pub(super) fn submit_command() -> RuntimeCommandSpec {
         "Submit a reserved booking for manual approval",
         "PENDING_APPROVAL",
         APPOINTMENTS_BOOKING_WRITE,
+        false,
     )
 }
 
@@ -86,6 +115,7 @@ pub(super) fn confirm_command() -> RuntimeCommandSpec {
         "Confirm an automatic reservation (or approve pending)",
         "CONFIRMED",
         APPOINTMENTS_BOOKING_EXECUTE,
+        false,
     )
 }
 
@@ -95,6 +125,7 @@ pub(super) fn approve_command() -> RuntimeCommandSpec {
         "Approve a pending manual booking",
         "CONFIRMED",
         APPOINTMENTS_BOOKING_EXECUTE,
+        true,
     )
 }
 
@@ -104,6 +135,7 @@ pub(super) fn decline_command() -> RuntimeCommandSpec {
         "Decline a pending manual booking",
         "DECLINED",
         APPOINTMENTS_BOOKING_EXECUTE,
+        true,
     )
 }
 
@@ -113,6 +145,7 @@ pub(super) fn cancel_command() -> RuntimeCommandSpec {
         "Cancel an active booking",
         "CANCELLED",
         APPOINTMENTS_BOOKING_WRITE,
+        false,
     )
 }
 
@@ -122,6 +155,7 @@ pub(super) fn complete_command() -> RuntimeCommandSpec {
         "Mark a confirmed booking completed",
         "COMPLETED",
         APPOINTMENTS_BOOKING_EXECUTE,
+        false,
     )
 }
 
@@ -131,5 +165,6 @@ pub(super) fn no_show_command() -> RuntimeCommandSpec {
         "Mark a confirmed booking as no-show",
         "NO_SHOW",
         APPOINTMENTS_BOOKING_EXECUTE,
+        false,
     )
 }

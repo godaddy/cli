@@ -17,6 +17,7 @@ pub(super) fn group() -> RuntimeGroupSpec {
     ))
     .with_command(slots::command())
     .with_command(reserve::command())
+    .with_command(crate::appointments::examples::booking_example_command())
     .with_command(list::command())
     .with_command(get::command())
     .with_command(delete::command())

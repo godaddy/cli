@@ -1,10 +1,12 @@
 use appointments_client::types;
 use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
+use serde_json::json;
 
 use crate::appointments::client::ClientError;
 use crate::appointments::common::{
     IdempotencyKeyArg, IfMatchArg, TenantIdArg, client_err, client_err_with_fix, make_client,
-    read_json_input, resolve_tenant_id,
+    read_json_input, resolve_booking_if_match, resolve_tenant_id, stale_version_fix,
+    with_tenant_id,
 };
 use crate::scopes::APPOINTMENTS_BOOKING_WRITE;
 
@@ -18,7 +20,7 @@ struct RescheduleArgs {
     if_match: IfMatchArg,
     #[command(flatten)]
     idempotency: IdempotencyKeyArg,
-    /// JSON file (or `-`) with RescheduleBookingRequest body.
+    /// JSON file (or `-`) with the new start time. Run `gddy appointments booking example --for reschedule` for a starter.
     #[arg(long = "input", value_name = "FILE")]
     input: String,
 }
@@ -29,6 +31,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_system("appointments")
             .with_tier(Tier::Mutate)
             .mutates(true)
+            .handles_dry_run(true)
             .with_json_schema::<types::Booking>()
             .with_scopes(&[APPOINTMENTS_BOOKING_WRITE]),
         |ctx, args: RescheduleArgs| async move {
@@ -37,24 +40,41 @@ pub(super) fn command() -> RuntimeCommandSpec {
             let body: types::RescheduleBookingRequest =
                 serde_json::from_value(read_json_input(&args.input)?)
                     .map_err(|e| CliCoreError::message(format!("invalid reschedule body: {e}")))?;
+            if ctx.dry_run() {
+                return Ok(CommandResult::new(json!({
+                    "tenantId": tenant_id,
+                    "bookingId": args.booking_id,
+                    "action": "reschedule",
+                }))
+                .with_dry_run());
+            }
             let client = make_client(&ctx, &[APPOINTMENTS_BOOKING_WRITE]).await?;
+            let if_match = resolve_booking_if_match(
+                &client,
+                &tenant_id,
+                &args.booking_id,
+                args.if_match.if_match.as_deref(),
+            )
+            .await?;
             let booking = client
                 .reschedule_booking(
                     &tenant_id,
                     &args.booking_id,
                     body,
                     &args.idempotency.resolve(),
-                    &args.if_match.if_match,
+                    &if_match,
                 )
                 .await
                 .map_err(|e| match &e {
                     ClientError::Http { status, .. } if *status == 412 => client_err_with_fix(
                         e,
-                        format!(
-                            "Re-fetch the booking and retry with its current etag: \
-                             gddy appointments booking get --booking-id {}",
-                            args.booking_id
-                        ),
+                        stale_version_fix(with_tenant_id(
+                            format!(
+                                "gddy appointments booking get --booking-id {}",
+                                args.booking_id
+                            ),
+                            &tenant_id,
+                        )),
                     ),
                     _ => client_err(e),
                 })?;
