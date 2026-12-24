@@ -12,7 +12,10 @@ pub enum ClientError {
     #[error("request error: {0}")]
     Request(String),
     #[error("failed to decode Appointments API response: {0}")]
-    Response(#[from] serde_json::Error),
+    Response(serde_json::Error),
+    /// Local request body/patch failed to decode before any HTTP call.
+    #[error("{0}")]
+    InvalidRequest(String),
     #[error("failed to construct Appointments API client: {0}")]
     Build(#[from] appointments_client::BuildError),
 }
@@ -28,12 +31,25 @@ impl From<ClientError> for crate::error::GddyError {
                 "failed to decode Appointments API response: {error}"
             ))
             .with_system("appointments"),
+            ClientError::InvalidRequest(message) => Self::validation(message)
+                .with_fix(
+                    "Provide a valid request body. For JSON Patch updates, use an RFC 6902 array \
+                     such as [{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"...\"}].",
+                )
+                .with_system("appointments"),
             ClientError::Build(error) => Self::config(format!(
                 "failed to construct Appointments API client: {error}"
             ))
             .with_system("appointments"),
         }
     }
+}
+
+/// Decodes a local JSON Patch document without treating failures as API response errors.
+pub(crate) fn parse_json_patch(patch: Value) -> Result<types::JsonPatchDocument, ClientError> {
+    serde_json::from_value(patch).map_err(|error| {
+        ClientError::InvalidRequest(format!("invalid JSON Patch document: {error}"))
+    })
 }
 
 pub struct AppointmentsClient {
@@ -109,7 +125,7 @@ impl AppointmentsClient {
         idempotency_key: &str,
         if_match: &str,
     ) -> Result<types::Tenant, ClientError> {
-        let body: types::JsonPatchDocument = serde_json::from_value(patch)?;
+        let body = parse_json_patch(patch)?;
         response(
             self.client
                 .update_tenant()
@@ -228,7 +244,7 @@ impl AppointmentsClient {
         idempotency_key: &str,
         if_match: Option<&str>,
     ) -> Result<types::Booking, ClientError> {
-        let body: types::JsonPatchDocument = serde_json::from_value(patch)?;
+        let body = parse_json_patch(patch)?;
         let mut request = self
             .client
             .update_booking_status()
@@ -390,7 +406,7 @@ impl AppointmentsClient {
         idempotency_key: &str,
         if_match: &str,
     ) -> Result<types::Schedule, ClientError> {
-        let body: types::JsonPatchDocument = serde_json::from_value(patch)?;
+        let body = parse_json_patch(patch)?;
         response(
             self.client
                 .update_schedule()
@@ -506,7 +522,7 @@ impl AppointmentsClient {
         idempotency_key: &str,
         if_match: &str,
     ) -> Result<types::ScheduleOverride, ClientError> {
-        let body: types::JsonPatchDocument = serde_json::from_value(patch)?;
+        let body = parse_json_patch(patch)?;
         response(
             self.client
                 .update_schedule_override()
@@ -614,7 +630,7 @@ impl AppointmentsClient {
         idempotency_key: &str,
         if_match: &str,
     ) -> Result<types::Resource, ClientError> {
-        let body: types::JsonPatchDocument = serde_json::from_value(patch)?;
+        let body = parse_json_patch(patch)?;
         response(
             self.client
                 .update_resource()
@@ -711,7 +727,7 @@ impl AppointmentsClient {
         idempotency_key: &str,
         if_match: &str,
     ) -> Result<types::Service, ClientError> {
-        let body: types::JsonPatchDocument = serde_json::from_value(patch)?;
+        let body = parse_json_patch(patch)?;
         response(
             self.client
                 .update_service()
@@ -776,4 +792,21 @@ async fn response_empty(
     result: Result<progenitor_client::ResponseValue<()>, appointments_client::Error<types::Error>>,
 ) -> Result<(), ClientError> {
     response(result).await.map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cli_engine::DetailedError;
+
+    #[test]
+    fn object_patch_is_invalid_request() {
+        let err = parse_json_patch(serde_json::json!({})).expect_err("object is not a patch");
+        assert!(
+            matches!(err, ClientError::InvalidRequest(_)),
+            "expected InvalidRequest, got {err:?}"
+        );
+        let mapped = crate::error::GddyError::from(err);
+        assert_eq!(mapped.error_code(), crate::error::codes::VALIDATION_ERROR);
+    }
 }

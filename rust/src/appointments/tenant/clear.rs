@@ -10,7 +10,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<ClearArgs, _, _, _>(
         CommandSpec::from_args::<ClearArgs>(
             "clear",
-            "Clear the saved appointments tenant for this environment",
+            "Clear the saved appointments workspace for this environment",
         )
         .with_system("appointments")
         .with_tier(Tier::Mutate)

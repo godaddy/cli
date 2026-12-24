@@ -2,6 +2,7 @@ use appointments_client::types;
 use cli_engine::{
     CliCoreError, CommandResult, CommandSpec, NextActionParam, RuntimeCommandSpec, Tier,
 };
+use serde_json::json;
 
 use crate::appointments::common::{
     IdempotencyKeyArg, TenantIdArg, client_err, follow_up, make_client, read_json_input,
@@ -17,7 +18,7 @@ struct CreateArgs {
     schedule_id: String,
     #[command(flatten)]
     idempotency: IdempotencyKeyArg,
-    /// JSON file (or `-`) with CreateScheduleOverrideRequest body.
+    /// JSON file (or `-`) with the override fields. Run `gddy appointments schedule overrides example` for a starter.
     #[arg(long = "input", value_name = "FILE")]
     input: String,
 }
@@ -28,6 +29,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_system("appointments")
             .with_tier(Tier::Mutate)
             .mutates(true)
+            .handles_dry_run(true)
             .with_json_schema::<types::ScheduleOverride>()
             .with_scopes(&[APPOINTMENTS_SCHEDULE_WRITE]),
         |ctx, args: CreateArgs| async move {
@@ -37,6 +39,14 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 serde_json::from_value(read_json_input(&args.input)?).map_err(|e| {
                     CliCoreError::message(format!("invalid create-override body: {e}"))
                 })?;
+            if ctx.dry_run() {
+                return Ok(CommandResult::new(json!({
+                    "tenantId": tenant_id,
+                    "scheduleId": args.schedule_id,
+                    "action": "create",
+                }))
+                .with_dry_run());
+            }
             let client = make_client(&ctx, &[APPOINTMENTS_SCHEDULE_WRITE]).await?;
             let item = client
                 .create_schedule_override(

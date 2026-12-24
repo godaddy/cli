@@ -72,7 +72,6 @@ Use `gddy --help` or `gddy tree` to get a comprehensive list of available comman
 - `hosting`
 - `email`
 - `shopping`
-- `appointments` — beta: manage tenants, schedules, resources, services, and bookings (set `min_stage = "beta"` in `environments.toml`, then `gddy flags info appointments`)
 
 We're actively working to expand the CLI to cover additional GoDaddy products.
 

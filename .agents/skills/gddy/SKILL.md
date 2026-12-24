@@ -1,9 +1,9 @@
 ---
 name: gddy
-description: Use GoDaddy's CLI (`gddy`) to manage domains, DNS, hosting, email, appointments (beta), the Developer Platform, and purchase of GoDaddy products.
+description: Use GoDaddy's CLI (`gddy`) to manage domains, DNS, hosting, email, the Developer Platform, and purchase of GoDaddy products.
 version: 0.2.0
 author: GoDaddy
-tags: [godaddy, gddy, cli, domains, dns, email, hosting, appointments, orders, platform]
+tags: [godaddy, gddy, cli, domains, dns, email, hosting, orders, platform]
 ---
 
 # gddy CLI
@@ -14,7 +14,6 @@ tags: [godaddy, gddy, cli, domains, dns, email, hosting, appointments, orders, p
 - DNS management
 - hosting
 - email
-- appointments (beta — set `min_stage = "beta"` in `environments.toml`; run `gddy guide appointments`)
 - purchase of GoDaddy products
 - the GoDaddy Developer Platform (building apps for GoDaddy Commerce products)
 
@@ -110,10 +109,6 @@ Run `gddy guide hosting-wordpress` for a walkthrough of creating a WordPress sit
 ### Virtual private servers
 
 Run `gddy guide hosting-vps` for how to list, inspect, start, stop and restart a virtual private server (`gddy hosting vps`). Servers are separate from apps and have no `--app-type`.
-
-## Appointments
-
-Appointments is beta. If `gddy appointments --help` is missing, set `min_stage = "beta"` for the active environment in `environments.toml`, then confirm with `gddy flags info appointments`. Run `gddy guide appointments` for tenant selection, schedule/resource/service setup, and the reserve → confirm/approve flow.
 
 ## Global flags
 

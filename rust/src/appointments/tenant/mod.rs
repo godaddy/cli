@@ -12,7 +12,7 @@ use cli_engine::{GroupSpec, RuntimeGroupSpec};
 pub(super) fn group() -> RuntimeGroupSpec {
     RuntimeGroupSpec::new(GroupSpec::new(
         "tenant",
-        "Create, list, select, and manage appointments tenants",
+        "Create, list, select, and manage appointments workspaces",
     ))
     .with_command(create::command())
     .with_command(list::command())

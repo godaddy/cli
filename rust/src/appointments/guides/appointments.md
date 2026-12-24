@@ -1,28 +1,28 @@
+---
+summary: Manage appointment schedules, resources, services, and bookings with gddy
+---
+
 # Appointments
 
-Manage appointments tenants, availability, and bookings from the terminal.
+This guide explains how to manage your appointments with the `gddy` CLI, including scheduling, resources, and bookings.
 
 ## Concepts
 
-**Tenant**: the workspace that owns schedules, resources, services, and bookings. Most commands need a tenant id. Select one with `tenant use`, pass `--tenant-id`, or set `GDDY_APPOINTMENTS_TENANT_ID` (or `GDDY_APPOINTMENTS_TENANT_ID_<ENV>`).
+**Workspace**: your appointments account area. It owns schedules, resources, services, and bookings. Most commands need its ID (still passed as `--tenant-id`). List the ones you can access with `tenant list`, then select one with `tenant use`, pass `--tenant-id`, or set `GDDY_APPOINTMENTS_TENANT_ID` (or `GDDY_APPOINTMENTS_TENANT_ID_<ENV>`).
 
-**Schedule**: recurring availability for a tenant, resource, or service. Overrides temporarily open or close time ranges on a schedule.
+**Schedule**: the recurring hours when customers can book appointments. Overrides temporarily open or close specific time ranges on that schedule.
 
 **Resource**: a bookable person, room, or asset. Services declare which resources they need.
 
-**Service**: what customers book, including duration and whether confirmation is automatic or manual.
+**Service**: what customers book.
 
-**Booking**: a reserved interval. Every booking starts as `RESERVED`. Automatic services confirm from `RESERVED` to `CONFIRMED`. Manual services go `RESERVED` → `PENDING_APPROVAL` → `CONFIRMED` (or `DECLINED`).
+**Booking**: a time interval reserved by a customer for a service. Confirmation is automatic or manual, depending on the service's confirmation settings.
 
-Writes send an idempotency key automatically. Pass `--idempotency-key` when you retry the same request. Updates and deletes that require concurrency control need `--if-match` with the entity's current `etag` value, including the quotes.
+## Select a workspace
 
-This group is beta. If `gddy appointments --help` is missing, set `min_stage = "beta"` for your environment in `environments.toml` under your `gddy` config folder, then confirm with `gddy flags info appointments`.
+Pick a workspace once so later commands can omit `--tenant-id`.
 
-## Select a tenant
-
-Pick a tenant once so later commands can omit `--tenant-id`.
-
-1. List the tenants you can access:
+1. List the workspaces you can access:
    ```bash
    gddy appointments tenant list
    ```
@@ -35,44 +35,73 @@ Pick a tenant once so later commands can omit `--tenant-id`.
    gddy appointments tenant current
    ```
 
-## Configure availability
+## Set up schedules and services
 
-Create schedules, resources, and services before you search for slots. Bodies come from JSON files (or `-` for stdin).
+Create the hours you're available, the people or rooms customers can book, and the services you offer. Start from an example file, edit the placeholders, then create.
 
-1. Create a schedule:
+1. Write a starter schedule file, replace the owner ID with your workspace ID, then create the schedule:
    ```bash
+   gddy appointments schedule example --file schedule.json
    gddy appointments schedule create --input schedule.json
    ```
-2. Create a resource:
+2. Write a starter resource file, edit the name and type, then create the resource:
    ```bash
+   gddy appointments resource example --file resource.json
    gddy appointments resource create --input resource.json
    ```
-3. Create a service that references those resources:
+3. Write a starter service file, put your resource ID in `resourceRequirements`, then create the service:
    ```bash
+   gddy appointments service example --file service.json
    gddy appointments service create --input service.json
    ```
-4. (_Optional_) Add a schedule override for a holiday or special hours:
+4. (_Optional_) Add an override for a holiday or special hours:
    ```bash
+   gddy appointments schedule overrides example --file override.json
    gddy appointments schedule overrides create --schedule-id <schedule-id> --input override.json
    ```
 
+A schedule example looks like this (weekday availability owned by the workspace):
+
+```json
+{
+  "owner": {
+    "type": "TENANT",
+    "id": "<tenant-id>"
+  },
+  "recurrenceRules": [
+    {
+      "startTime": "2026-01-05T15:00:00Z",
+      "duration": "PT8H",
+      "recurrence": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"
+    }
+  ]
+}
+```
+
+Use `--request-schema` on any `example` command when you want the full field list instead of a filled starter.
+
 ## Reserve and confirm a booking
 
-Find open capacity, reserve it, then confirm or approve the booking.
+Use these commands when you want to reserve or manage a booking yourself. Customers may also book through GoDaddy products when that's available for your plan.
 
-1. Find open slots (request body in a JSON file):
+1. Find open time slots:
    ```bash
+   gddy appointments booking example --for slots --file slots.json
    gddy appointments booking slots --input slots.json
    ```
-2. Reserve capacity:
+2. Reserve a slot:
    ```bash
+   gddy appointments booking example --for reserve --file reserve.json
    gddy appointments booking reserve --input reserve.json
    ```
-3. Confirm an automatic reservation, or submit then approve a manual one:
+3. For a service that confirms automatically, confirm the reservation:
    ```bash
    gddy appointments booking confirm --booking-id <booking-id>
+   ```
+4. For a service that needs approval, submit it, then approve it:
+   ```bash
    gddy appointments booking submit --booking-id <booking-id>
-   gddy appointments booking approve --booking-id <booking-id> --if-match '"7"'
+   gddy appointments booking approve --booking-id <booking-id>
    ```
 
 ## Related
@@ -82,4 +111,3 @@ Find open capacity, reserve it, then confirm or approve the booking.
 - `gddy appointments resource --help`
 - `gddy appointments service --help`
 - `gddy appointments booking --help`
-- `gddy flags info appointments`

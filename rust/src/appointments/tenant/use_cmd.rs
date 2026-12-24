@@ -9,14 +9,14 @@ use crate::scopes::APPOINTMENTS_TENANT_READ;
 
 #[derive(Debug, Clone, clap::Args)]
 struct UseArgs {
-    /// Tenant to work on from now on for this environment.
+    /// Workspace (tenant ID) to work on from now on for this environment.
     #[arg(value_name = "TENANT_ID")]
     tenant_id: String,
 }
 
 pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<UseArgs, _, _, _>(
-        CommandSpec::from_args::<UseArgs>("use", "Select the default appointments tenant")
+        CommandSpec::from_args::<UseArgs>("use", "Select the default appointments workspace")
             .with_system("appointments")
             .with_tier(Tier::Mutate)
             .mutates(true)

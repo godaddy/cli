@@ -3,7 +3,10 @@
 use std::path::Path;
 
 use appointments_client::types::{Booking, ServiceSnapshotApprovalMode};
-use cli_engine::{CliCoreError, CommandContext, NextAction, NextActionParam, Result};
+use cli_engine::{
+    CliCoreError, CommandContext, CommandResult, CursorContinuation, NextAction, NextActionParam,
+    Result,
+};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -12,12 +15,12 @@ use crate::appointments::context::{self, TenantIdInput};
 use crate::error::GddyError;
 use crate::next_action::{next_action, required_value};
 
-/// `--tenant-id`, shared by commands that operate inside a tenant.
+/// `--tenant-id`, shared by commands that operate inside a workspace.
 #[derive(Debug, Clone, clap::Args)]
 pub(crate) struct TenantIdArg {
-    /// Tenant to operate on. Defaults to the tenant selected with
-    /// `gddy appointments tenant use`, or GDDY_APPOINTMENTS_TENANT_ID /
-    /// GDDY_APPOINTMENTS_TENANT_ID_<ENV>.
+    /// Appointments workspace to operate on (tenant ID). Defaults to the
+    /// workspace selected with `gddy appointments tenant use`, or
+    /// GDDY_APPOINTMENTS_TENANT_ID / GDDY_APPOINTMENTS_TENANT_ID_<ENV>.
     #[arg(long = "tenant-id", value_name = "TENANT_ID")]
     pub(crate) tenant_id: Option<String>,
 }
@@ -26,7 +29,9 @@ pub(crate) struct TenantIdArg {
 /// generated for each invocation.
 #[derive(Debug, Clone, clap::Args)]
 pub(crate) struct IdempotencyKeyArg {
-    /// Idempotency key for safe retries. Defaults to a new UUID.
+    /// Idempotency key for safe retries. Defaults to a new UUID. For a request
+    /// you may need to retry, set this on the first attempt and reuse the same
+    /// key unchanged.
     #[arg(long = "idempotency-key", value_name = "KEY")]
     pub(crate) idempotency_key: Option<String>,
 }
@@ -39,33 +44,190 @@ impl IdempotencyKeyArg {
     }
 }
 
-/// Required `If-Match` ETag for conditional mutations.
+/// Optional `If-Match` for conditional mutations. When omitted, the CLI
+/// fetches the entity and uses its current version.
 #[derive(Debug, Clone, clap::Args)]
 pub(crate) struct IfMatchArg {
-    /// Current entity ETag (include surrounding quotes, e.g. `"7"`).
-    #[arg(long = "if-match", value_name = "ETAG")]
-    pub(crate) if_match: String,
-}
-
-/// Optional `If-Match` for booking status transitions that allow it.
-#[derive(Debug, Clone, clap::Args)]
-pub(crate) struct OptionalIfMatchArg {
-    /// Current entity ETag when required by the transition (include quotes).
+    /// Entity version from a prior get (include surrounding quotes, e.g. `"7"`).
+    /// When omitted, the CLI fetches the current version for you.
     #[arg(long = "if-match", value_name = "ETAG")]
     pub(crate) if_match: Option<String>,
 }
 
+/// Optional `If-Match` for booking status transitions.
 #[derive(Debug, Clone, clap::Args)]
-pub(crate) struct PageArgs {
-    /// Page size (1–100). Defaults to the API default (50).
-    #[arg(long = "page-size", value_name = "N")]
-    pub(crate) page_size: Option<u32>,
-    /// Opaque page token from a previous response's `links[rel=next]`.
-    #[arg(long = "page-token", value_name = "TOKEN")]
-    pub(crate) page_token: Option<String>,
-    /// Request `totalItems` / `totalPages` when the operation supports them.
+pub(crate) struct OptionalIfMatchArg {
+    /// Entity version from a prior get (include surrounding quotes, e.g. `"7"`).
+    /// Approve and decline fetch the current version when this is omitted.
+    #[arg(long = "if-match", value_name = "ETAG")]
+    pub(crate) if_match: Option<String>,
+}
+
+pub(crate) async fn resolve_tenant_if_match(
+    client: &AppointmentsClient,
+    tenant_id: &str,
+    given: Option<&str>,
+) -> Result<String> {
+    if let Some(value) = given {
+        return Ok(value.to_owned());
+    }
+    Ok(client
+        .get_tenant(tenant_id)
+        .await
+        .map_err(client_err)?
+        .etag
+        .to_string())
+}
+
+pub(crate) async fn resolve_booking_if_match(
+    client: &AppointmentsClient,
+    tenant_id: &str,
+    booking_id: &str,
+    given: Option<&str>,
+) -> Result<String> {
+    if let Some(value) = given {
+        return Ok(value.to_owned());
+    }
+    Ok(client
+        .get_booking(tenant_id, booking_id)
+        .await
+        .map_err(client_err)?
+        .etag
+        .to_string())
+}
+
+pub(crate) async fn resolve_schedule_if_match(
+    client: &AppointmentsClient,
+    tenant_id: &str,
+    schedule_id: &str,
+    given: Option<&str>,
+) -> Result<String> {
+    if let Some(value) = given {
+        return Ok(value.to_owned());
+    }
+    Ok(client
+        .get_schedule(tenant_id, schedule_id)
+        .await
+        .map_err(client_err)?
+        .etag
+        .to_string())
+}
+
+pub(crate) async fn resolve_override_if_match(
+    client: &AppointmentsClient,
+    tenant_id: &str,
+    schedule_id: &str,
+    override_id: &str,
+    given: Option<&str>,
+) -> Result<String> {
+    if let Some(value) = given {
+        return Ok(value.to_owned());
+    }
+    Ok(client
+        .get_schedule_override(tenant_id, schedule_id, override_id)
+        .await
+        .map_err(client_err)?
+        .etag
+        .to_string())
+}
+
+pub(crate) async fn resolve_resource_if_match(
+    client: &AppointmentsClient,
+    tenant_id: &str,
+    resource_id: &str,
+    given: Option<&str>,
+) -> Result<String> {
+    if let Some(value) = given {
+        return Ok(value.to_owned());
+    }
+    Ok(client
+        .get_resource(tenant_id, resource_id)
+        .await
+        .map_err(client_err)?
+        .etag
+        .to_string())
+}
+
+pub(crate) async fn resolve_service_if_match(
+    client: &AppointmentsClient,
+    tenant_id: &str,
+    service_id: &str,
+    given: Option<&str>,
+) -> Result<String> {
+    if let Some(value) = given {
+        return Ok(value.to_owned());
+    }
+    Ok(client
+        .get_service(tenant_id, service_id)
+        .await
+        .map_err(client_err)?
+        .etag
+        .to_string())
+}
+
+/// Optional totals for list operations that support `totalRequired`.
+#[derive(Debug, Clone, clap::Args)]
+pub(crate) struct TotalArg {
+    /// Include total item and page counts when the operation supports them.
     #[arg(long = "total")]
     pub(crate) total: bool,
+}
+
+pub(crate) const CURSOR_DEFAULT_LIMIT: i64 = 50;
+pub(crate) const CURSOR_MAX_LIMIT: i64 = 100;
+
+/// Maps the engine cursor `--limit` into the appointments `pageSize` query.
+pub(crate) fn cursor_page_size(limit: i64) -> Result<u32> {
+    u32::try_from(limit).map_err(|_| {
+        CliCoreError::message(format!(
+            "page size {limit} is out of range; use --limit between 1 and {CURSOR_MAX_LIMIT}"
+        ))
+    })
+}
+
+/// Extracts `pageToken` from `links[rel=next].href` in a paged response.
+pub(crate) fn next_page_token(page: &Value) -> Option<String> {
+    let links = page.get("links")?.as_array()?;
+    for link in links {
+        if link.get("rel").and_then(|v| v.as_str()) == Some("next") {
+            let href = link.get("href").and_then(|v| v.as_str())?;
+            return extract_query_param(href, "pageToken");
+        }
+    }
+    None
+}
+
+fn extract_query_param(url: &str, param: &str) -> Option<String> {
+    let query = url.split_once('?')?.1.replace('+', "%2B");
+    url::form_urlencoded::parse(query.as_bytes())
+        .find(|(k, _)| k == param)
+        .map(|(_, v)| v.into_owned())
+}
+
+/// Turns an appointments page object into a cursor-paginated item array result.
+pub(crate) fn paged_items_result(page: Value, include_total: bool) -> Result<CommandResult> {
+    let items = page
+        .get("items")
+        .cloned()
+        .unwrap_or_else(|| Value::Array(Vec::new()));
+    if !items.is_array() {
+        return Err(CliCoreError::message(
+            "appointments list response was missing an items array",
+        ));
+    }
+    let continuation = match next_page_token(&page) {
+        Some(token) => CursorContinuation::more(token),
+        None => CursorContinuation::done(),
+    };
+    let continuation = if include_total {
+        match page.get("totalItems").and_then(|v| v.as_i64()) {
+            Some(total) => continuation.with_total(total),
+            None => continuation,
+        }
+    } else {
+        continuation
+    };
+    Ok(CommandResult::new(items).with_cursor(continuation))
 }
 
 pub(crate) async fn make_client(
@@ -90,11 +252,12 @@ fn require_tenant(
 ) -> Result<context::ResolvedTenant> {
     resolved.ok_or_else(|| {
         GddyError::config(
-            "no tenant selected: pass --tenant-id, set GDDY_APPOINTMENTS_TENANT_ID, or run \
-             `gddy appointments tenant use <tenant-id>` to persist one for this environment",
+            "no appointments workspace selected: pass --tenant-id, set \
+             GDDY_APPOINTMENTS_TENANT_ID, or run `gddy appointments tenant use <tenant-id>` \
+             to persist one for this environment",
         )
         .with_fix(format!(
-            "List tenants with: gddy appointments tenant list. Then pass --tenant-id or run: \
+            "List workspaces with: gddy appointments tenant list. Then pass --tenant-id or run: \
              gddy appointments tenant use <tenant-id> (active environment: {env})"
         ))
         .into_cli_error()
@@ -110,6 +273,7 @@ pub(crate) fn client_err(e: ClientError) -> CliCoreError {
         ClientError::Network(_)
         | ClientError::Request(_)
         | ClientError::Response(_)
+        | ClientError::InvalidRequest(_)
         | ClientError::Build(_) => GddyError::from(e).into_cli_error(),
     }
 }
@@ -124,8 +288,24 @@ pub(crate) fn client_err_with_fix(e: ClientError, fix: impl Into<String>) -> Cli
         ClientError::Network(_)
         | ClientError::Request(_)
         | ClientError::Response(_)
+        | ClientError::InvalidRequest(_)
         | ClientError::Build(_) => GddyError::from(e).into_cli_error(),
     }
+}
+
+/// Recovery hint for HTTP 412. Prefers retry (CLI refreshes the version) over
+/// asking customers to manage concurrency tokens by hand.
+pub(crate) fn stale_version_fix(get_command: impl AsRef<str>) -> String {
+    format!(
+        "Something else changed this resource. Retry the command \
+         (it refreshes the version automatically), or pass --if-match from: {}",
+        get_command.as_ref()
+    )
+}
+
+/// Appends the resolved `--tenant-id` so recovery commands hit the same workspace.
+pub(crate) fn with_tenant_id(command: impl AsRef<str>, tenant_id: &str) -> String {
+    format!("{} --tenant-id {tenant_id}", command.as_ref())
 }
 
 /// Reads JSON from a file path, or stdin when `path` is `-`.
@@ -133,7 +313,11 @@ pub(crate) fn read_json_input(path: &str) -> Result<Value> {
     let text = read_text_input(path)?;
     serde_json::from_str(&text).map_err(|error| {
         GddyError::validation(format!("invalid JSON in {path}: {error}"))
-            .with_fix("Provide a JSON object matching the Appointments API request body.")
+            .with_fix(
+                "Provide a JSON object. Run the matching `gddy appointments … example` command \
+                 for a starter file, or add `--request-schema` to that example command for the \
+                 field list.",
+            )
             .into_cli_error()
     })
 }
@@ -200,12 +384,11 @@ pub(crate) fn booking_follow_ups(booking: &Booking, tenant_flag: Option<&str>) -
         "PENDING_APPROVAL" => {
             actions.push(
                 follow_up(
-                    "appointments booking approve --booking-id <booking-id> --if-match <if-match>",
+                    "appointments booking approve --booking-id <booking-id>",
                     "Approve this pending booking",
                     tenant_flag,
                 )
-                .with_param("booking-id", NextActionParam::value(booking_id))
-                .with_param("if-match", NextActionParam::value(booking.etag.to_string())),
+                .with_param("booking-id", NextActionParam::value(booking_id)),
             );
         }
         _ => {}
@@ -325,5 +508,36 @@ mod tests {
             Some("6d1f0f4c-8a2e-4a52-9a5b-0f6a3c1d2e4b")
         );
         assert!(tenant.required);
+    }
+
+    #[test]
+    fn next_page_token_extracts_from_links() {
+        let page = serde_json::json!({
+            "items": [],
+            "links": [
+                { "rel": "self", "href": "/v2/appointments/tenants?pageSize=50" },
+                { "rel": "next", "href": "/v2/appointments/tenants?pageSize=50&pageToken=tok-2" }
+            ]
+        });
+        assert_eq!(next_page_token(&page).as_deref(), Some("tok-2"));
+    }
+
+    #[test]
+    fn next_page_token_decodes_once() {
+        let page = serde_json::json!({
+            "links": [
+                { "rel": "next", "href": "/v2/appointments/tenants?pageToken=a%2Bb%3D" }
+            ]
+        });
+        assert_eq!(next_page_token(&page).as_deref(), Some("a+b="));
+    }
+
+    #[test]
+    fn next_page_token_none_without_next() {
+        let page = serde_json::json!({
+            "items": [],
+            "links": [{ "rel": "self", "href": "/v2/appointments/tenants" }]
+        });
+        assert!(next_page_token(&page).is_none());
     }
 }

@@ -4,7 +4,7 @@ use serde_json::json;
 use crate::appointments::client::ClientError;
 use crate::appointments::common::{
     IdempotencyKeyArg, IfMatchArg, TenantIdArg, client_err, client_err_with_fix, make_client,
-    resolve_tenant_id,
+    resolve_resource_if_match, resolve_tenant_id, stale_version_fix, with_tenant_id,
 };
 use crate::scopes::APPOINTMENTS_RESOURCE_DELETE;
 
@@ -22,7 +22,7 @@ struct DeleteArgs {
 
 pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<DeleteArgs, _, _, _>(
-        CommandSpec::from_args::<DeleteArgs>("delete", "Soft-delete a resource")
+        CommandSpec::from_args::<DeleteArgs>("delete", "Delete a resource")
             .with_system("appointments")
             .with_tier(Tier::Destructive)
             .mutates(true)
@@ -40,22 +40,31 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .with_dry_run());
             }
             let client = make_client(&ctx, &[APPOINTMENTS_RESOURCE_DELETE]).await?;
+            let if_match = resolve_resource_if_match(
+                &client,
+                &tenant_id,
+                &args.resource_id,
+                args.if_match.if_match.as_deref(),
+            )
+            .await?;
             client
                 .delete_resource(
                     &tenant_id,
                     &args.resource_id,
                     &args.idempotency.resolve(),
-                    &args.if_match.if_match,
+                    &if_match,
                 )
                 .await
                 .map_err(|e| match &e {
                     ClientError::Http { status, .. } if *status == 412 => client_err_with_fix(
                         e,
-                        format!(
-                            "Re-fetch the resource and retry with its current etag: \
-                             gddy appointments resource get --resource-id {}",
-                            args.resource_id
-                        ),
+                        stale_version_fix(with_tenant_id(
+                            format!(
+                                "gddy appointments resource get --resource-id {}",
+                                args.resource_id
+                            ),
+                            &tenant_id,
+                        )),
                     ),
                     _ => client_err(e),
                 })?;
