@@ -1577,6 +1577,7 @@ dependencies = [
 name = "godaddy-cli"
 version = "0.4.3"
 dependencies = [
+ "appointments-client",
  "async-trait",
  "bytes",
  "chrono",
