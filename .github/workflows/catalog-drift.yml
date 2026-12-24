@@ -18,7 +18,7 @@ on:
   push:
     branches:
       - main
-  workflow_dispatch:
+  workflow_dispatch: {}
 
 permissions:
   contents: read
@@ -26,7 +26,6 @@ permissions:
 jobs:
   drift:
     runs-on: ubuntu-latest
-    # Guard against a hung network fetch to the spec repos burning runner minutes.
     timeout-minutes: 20
     defaults:
       run:
@@ -48,7 +47,6 @@ jobs:
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
 
       - name: Regenerate catalog from upstream specs
-        # Runs from the job-default working-directory (rust/) — cargo needs the workspace.
         env:
           GITHUB_TOKEN: ${{ steps.spec-sync-token.outputs.token }}
         run: cargo run -p generate-api-catalog
