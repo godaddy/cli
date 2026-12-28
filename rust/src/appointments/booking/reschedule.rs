@@ -22,9 +22,17 @@ struct RescheduleArgs {
     if_match: IfMatchArg,
     #[command(flatten)]
     idempotency: IdempotencyKeyArg,
-    /// JSON file (or `-`) with the new start time. Run `gddy appointments booking example --for reschedule` for a starter.
-    #[arg(long = "input", value_name = "FILE")]
-    input: String,
+    /// JSON file (or `-`) instead of `--start-time`. Run `gddy appointments booking example --for reschedule` for a starter.
+    #[arg(long = "input", value_name = "FILE", conflicts_with = "start_time")]
+    input: Option<String>,
+    /// New slot start, copied from `gddy appointments booking slots`.
+    #[arg(
+        long = "start-time",
+        value_name = "TIMESTAMP",
+        required_unless_present = "input",
+        conflicts_with = "input"
+    )]
+    start_time: Option<String>,
 }
 
 pub(super) fn command() -> RuntimeCommandSpec {
@@ -39,8 +47,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
         |ctx, args: RescheduleArgs| async move {
             let tenant_id =
                 resolve_tenant_id(&ctx.middleware.env, args.tenant.tenant_id.as_deref())?;
-            let body: types::RescheduleBookingRequest =
-                flags::from_input(&args.input, "reschedule request")?;
+            let body = reschedule_body(&args)?;
             let client = make_client(&ctx, SCOPES).await?;
             require_if_match_for_idempotent_retry(
                 args.if_match.if_match.as_deref(),
@@ -87,4 +94,14 @@ pub(super) fn command() -> RuntimeCommandSpec {
             Ok(CommandResult::new(value))
         },
     )
+}
+
+fn reschedule_body(args: &RescheduleArgs) -> cli_engine::Result<types::RescheduleBookingRequest> {
+    if let Some(path) = args.input.as_deref() {
+        return flags::from_input(path, "reschedule request");
+    }
+    flags::reschedule_request(flags::required_flag(
+        args.start_time.as_deref(),
+        "--start-time",
+    )?)
 }

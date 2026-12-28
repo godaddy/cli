@@ -22,9 +22,36 @@ struct ReassignArgs {
     if_match: IfMatchArg,
     #[command(flatten)]
     idempotency: IdempotencyKeyArg,
-    /// JSON file (or `-`) with the resource selections. Run `gddy appointments booking example --for reassign` for a starter.
-    #[arg(long = "input", value_name = "FILE")]
-    input: String,
+    /// JSON file (or `-`) instead of the field flags. Run `gddy appointments booking example --for reassign` for a starter.
+    #[arg(
+        long = "input",
+        value_name = "FILE",
+        conflicts_with_all = ["requirement_id", "quantity", "resource_ids"]
+    )]
+    input: Option<String>,
+    /// Service requirement to reassign. Copy the id from `gddy appointments service get`.
+    #[arg(
+        long = "requirement-id",
+        value_name = "REQUIREMENT_ID",
+        required_unless_present = "input",
+        conflicts_with = "input"
+    )]
+    requirement_id: Option<String>,
+    /// How many distinct resources to assign. Defaults to the number of `--resource-id` values, or 1 when you omit them.
+    #[arg(
+        long = "quantity",
+        value_name = "N",
+        value_parser = clap::value_parser!(u32).range(1..),
+        conflicts_with = "input"
+    )]
+    quantity: Option<u32>,
+    /// Exact resource to assign. Repeat this flag for another resource. Copy ids from `gddy appointments resource list`. Omit to let Booking choose.
+    #[arg(
+        long = "resource-id",
+        value_name = "RESOURCE_ID",
+        conflicts_with = "input"
+    )]
+    resource_ids: Vec<String>,
 }
 
 pub(super) fn command() -> RuntimeCommandSpec {
@@ -42,8 +69,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
         |ctx, args: ReassignArgs| async move {
             let tenant_id =
                 resolve_tenant_id(&ctx.middleware.env, args.tenant.tenant_id.as_deref())?;
-            let body: types::ReassignBookingRequest =
-                flags::from_input(&args.input, "reassign request")?;
+            let body = reassign_body(&args)?;
             let client = make_client(&ctx, SCOPES).await?;
             require_if_match_for_idempotent_retry(
                 args.if_match.if_match.as_deref(),
@@ -89,5 +115,16 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .map_err(|e| CliCoreError::message(format!("failed to serialize booking: {e}")))?;
             Ok(CommandResult::new(value))
         },
+    )
+}
+
+fn reassign_body(args: &ReassignArgs) -> cli_engine::Result<types::ReassignBookingRequest> {
+    if let Some(path) = args.input.as_deref() {
+        return flags::from_input(path, "reassign request");
+    }
+    flags::reassign_request(
+        flags::required_flag(args.requirement_id.as_deref(), "--requirement-id")?,
+        args.quantity,
+        &args.resource_ids,
     )
 }

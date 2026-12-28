@@ -104,9 +104,9 @@ Create what customers book, and point it at a resource from "Set up a resource" 
    gddy appointments service create --name "30-minute consultation" --duration PT30M --resource-id <resource-id>
    ```
 
-`--duration` uses the same ISO 8601 form as in "Set up a schedule" earlier in this guide. Repeat `--resource-id` when the service can use more than one resource. `--approval-mode` is `AUTOMATIC` (the default) or `MANUAL`.
+`--duration` uses the same ISO 8601 form as in "Set up a schedule" earlier in this guide. Repeat `--resource-id` when the service can use more than one resource. `--approval-mode` is `AUTOMATIC` (the default) or `MANUAL`. `--min-quantity` and `--capacity-units` default to 1. `--max-quantity` defaults to `--min-quantity` when you omit it.
 
-Pass `--input` with a JSON file when you need more than one resource requirement, or when a requirement needs `minQuantity`, `maxQuantity`, or `capacityUnits` other than 1. The flags cover `--name`, `--duration`, `--approval-mode`, `--status`, and a single requirement built from `--resource-id`. Run `gddy appointments service example` for a starter. Don't pass `--input` together with the field flags.
+Pass `--input` with a JSON file when you need more than one resource requirement. The flags cover one requirement built from `--resource-id`, `--min-quantity`, `--max-quantity`, and `--capacity-units`. Run `gddy appointments service example` for a starter. Don't pass `--input` together with the field flags.
 
 ## Add an override
 

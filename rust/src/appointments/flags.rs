@@ -51,12 +51,21 @@ pub(crate) fn create_resource_request(
     )
 }
 
+/// Quantities for the single resource requirement built from service create flags.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct ServiceRequirementQuantities {
+    pub min_quantity: Option<u32>,
+    pub max_quantity: Option<u32>,
+    pub capacity_units: Option<u32>,
+}
+
 pub(crate) fn create_service_request(
     name: Option<&str>,
     duration: &str,
     approval_mode: Option<&str>,
     status: Option<&str>,
     resource_ids: &[String],
+    quantities: ServiceRequirementQuantities,
 ) -> Result<types::CreateServiceRequest> {
     if resource_ids.is_empty() {
         return Err(
@@ -65,15 +74,19 @@ pub(crate) fn create_service_request(
                 .into_cli_error(),
         );
     }
+    let mut requirement = json!({
+        "resourceIds": resource_ids,
+        "minQuantity": quantities.min_quantity.unwrap_or(1),
+        "capacityUnits": quantities.capacity_units.unwrap_or(1),
+    });
+    if let Some(max_quantity) = quantities.max_quantity {
+        requirement["maxQuantity"] = json!(max_quantity);
+    }
     let mut body = json!({
         "duration": duration,
         "approvalMode": approval_mode.unwrap_or("AUTOMATIC"),
         "status": status.unwrap_or("ACTIVE"),
-        "resourceRequirements": [{
-            "resourceIds": resource_ids,
-            "minQuantity": 1,
-            "capacityUnits": 1,
-        }],
+        "resourceRequirements": [requirement],
     });
     if let Some(name) = name {
         body["name"] = json!(name);
@@ -151,6 +164,43 @@ pub(crate) fn reserve_request(
     parse_request(body, "reservation")
 }
 
+pub(crate) fn reschedule_request(start_time: &str) -> Result<types::RescheduleBookingRequest> {
+    parse_request(json!({ "startTime": start_time }), "reschedule request")
+}
+
+pub(crate) fn reassign_request(
+    requirement_id: &str,
+    quantity: Option<u32>,
+    resource_ids: &[String],
+) -> Result<types::ReassignBookingRequest> {
+    let quantity = quantity.unwrap_or(if resource_ids.is_empty() {
+        1
+    } else {
+        resource_ids.len() as u32
+    });
+    if !resource_ids.is_empty() && resource_ids.len() as u32 != quantity {
+        return Err(GddyError::validation(format!(
+            "--resource-id was passed {} time(s) but --quantity is {quantity}",
+            resource_ids.len()
+        ))
+        .with_fix(
+            "Pass one --resource-id per unit in --quantity. Or omit --quantity and the CLI uses the number of --resource-id values.",
+        )
+        .into_cli_error());
+    }
+    let mut selection = json!({
+        "requirementId": requirement_id,
+        "quantity": quantity,
+    });
+    if !resource_ids.is_empty() {
+        selection["resourceIds"] = json!(resource_ids);
+    }
+    parse_request(
+        json!({ "resourceSelections": [selection] }),
+        "reassign request",
+    )
+}
+
 /// JSON Patch `replace` operations for the flags the caller set.
 pub(crate) fn replace_ops(changes: &[(&str, Option<Value>)]) -> Value {
     Value::Array(
@@ -218,8 +268,15 @@ mod tests {
     #[test]
     fn service_flags_build_one_requirement() {
         let ids = vec!["6b2c1a90-4d3e-4f5a-9c8b-1a2b3c4d5e6f".to_owned()];
-        let body = create_service_request(Some("Consult"), "PT30M", Some("MANUAL"), None, &ids)
-            .expect("service");
+        let body = create_service_request(
+            Some("Consult"),
+            "PT30M",
+            Some("MANUAL"),
+            None,
+            &ids,
+            ServiceRequirementQuantities::default(),
+        )
+        .expect("service");
         let value = serde_json::to_value(&body).expect("json");
         assert_eq!(value["name"], "Consult");
         assert_eq!(value["duration"], "PT30M");
@@ -227,10 +284,42 @@ mod tests {
         assert_eq!(value["status"], "ACTIVE");
         assert_eq!(value["resourceRequirements"][0]["minQuantity"], 1);
         assert_eq!(value["resourceRequirements"][0]["capacityUnits"], 1);
+        assert!(
+            value["resourceRequirements"][0]
+                .get("maxQuantity")
+                .is_none()
+        );
         assert_eq!(
             value["resourceRequirements"][0]["resourceIds"][0],
             "6b2c1a90-4d3e-4f5a-9c8b-1a2b3c4d5e6f"
         );
+    }
+
+    #[test]
+    fn service_flags_set_quantity_and_capacity_units() {
+        let ids = vec![
+            "6b2c1a90-4d3e-4f5a-9c8b-1a2b3c4d5e6f".to_owned(),
+            "7c3d2b01-5e4f-406b-ad9c-2b3c4d5e6f70".to_owned(),
+        ];
+        let body = create_service_request(
+            None,
+            "PT1H",
+            None,
+            None,
+            &ids,
+            ServiceRequirementQuantities {
+                min_quantity: Some(2),
+                max_quantity: Some(2),
+                capacity_units: Some(3),
+            },
+        )
+        .expect("service");
+        let value = serde_json::to_value(&body).expect("json");
+        let requirement = &value["resourceRequirements"][0];
+        assert_eq!(requirement["minQuantity"], 2);
+        assert_eq!(requirement["maxQuantity"], 2);
+        assert_eq!(requirement["capacityUnits"], 3);
+        assert_eq!(requirement["resourceIds"].as_array().expect("ids").len(), 2);
     }
 
     #[test]
@@ -278,6 +367,42 @@ mod tests {
         let booking = serde_json::to_value(&booking).expect("json");
         assert_eq!(booking["participants"][0]["name"], "Jordan Lee");
         assert_eq!(booking["expectedServiceRevision"], "\"1\"");
+    }
+
+    #[test]
+    fn reschedule_and_reassign_flags_build_requests() {
+        let move_to = reschedule_request("2027-01-13T17:00:00Z").expect("reschedule");
+        let move_to = serde_json::to_value(&move_to).expect("json");
+        assert_eq!(move_to["startTime"], "2027-01-13T17:00:00Z");
+
+        let ids = vec!["6b2c1a90-4d3e-4f5a-9c8b-1a2b3c4d5e6f".to_owned()];
+        let reassign =
+            reassign_request("8d4e3c12-6f50-417c-be0d-3c4d5e6f7081", None, &ids).expect("reassign");
+        let reassign = serde_json::to_value(&reassign).expect("json");
+        let selection = &reassign["resourceSelections"][0];
+        assert_eq!(
+            selection["requirementId"],
+            "8d4e3c12-6f50-417c-be0d-3c4d5e6f7081"
+        );
+        assert_eq!(selection["quantity"], 1);
+        assert_eq!(
+            selection["resourceIds"][0],
+            "6b2c1a90-4d3e-4f5a-9c8b-1a2b3c4d5e6f"
+        );
+
+        let auto = reassign_request("8d4e3c12-6f50-417c-be0d-3c4d5e6f7081", Some(2), &[])
+            .expect("auto pick");
+        let auto = serde_json::to_value(&auto).expect("json");
+        assert_eq!(auto["resourceSelections"][0]["quantity"], 2);
+        assert!(auto["resourceSelections"][0].get("resourceIds").is_none());
+
+        let err = reassign_request("8d4e3c12-6f50-417c-be0d-3c4d5e6f7081", Some(2), &ids)
+            .expect_err("mismatch");
+        let envelope = cli_engine::build_error_envelope(&err, "appointments");
+        assert_eq!(
+            envelope.error.as_ref().map(|error| error.code.as_str()),
+            Some(crate::error::codes::VALIDATION_ERROR)
+        );
     }
 
     #[test]

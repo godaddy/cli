@@ -20,7 +20,16 @@ struct CreateArgs {
     #[arg(
         long = "input",
         value_name = "FILE",
-        conflicts_with_all = ["name", "duration", "approval_mode", "status", "resource_ids"]
+        conflicts_with_all = [
+            "name",
+            "duration",
+            "approval_mode",
+            "status",
+            "resource_ids",
+            "min_quantity",
+            "max_quantity",
+            "capacity_units"
+        ]
     )]
     input: Option<String>,
     /// Display name.
@@ -58,6 +67,30 @@ struct CreateArgs {
         conflicts_with = "input"
     )]
     resource_ids: Vec<String>,
+    /// Fewest distinct resources this requirement needs. The default is 1.
+    #[arg(
+        long = "min-quantity",
+        value_name = "N",
+        value_parser = clap::value_parser!(u32).range(1..),
+        conflicts_with = "input"
+    )]
+    min_quantity: Option<u32>,
+    /// Most distinct resources this requirement allows. Defaults to `--min-quantity` when omitted.
+    #[arg(
+        long = "max-quantity",
+        value_name = "N",
+        value_parser = clap::value_parser!(u32).range(1..),
+        conflicts_with = "input"
+    )]
+    max_quantity: Option<u32>,
+    /// Capacity units taken from each selected resource for the whole booking. The default is 1.
+    #[arg(
+        long = "capacity-units",
+        value_name = "N",
+        value_parser = clap::value_parser!(u32).range(1..),
+        conflicts_with = "input"
+    )]
+    capacity_units: Option<u32>,
 }
 
 pub(super) fn command() -> RuntimeCommandSpec {
@@ -108,5 +141,10 @@ fn service_body(args: &CreateArgs) -> cli_engine::Result<types::CreateServiceReq
         args.approval_mode.as_deref(),
         args.status.as_deref(),
         &args.resource_ids,
+        flags::ServiceRequirementQuantities {
+            min_quantity: args.min_quantity,
+            max_quantity: args.max_quantity,
+            capacity_units: args.capacity_units,
+        },
     )
 }
