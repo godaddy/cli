@@ -15,12 +15,12 @@ use crate::appointments::context::{self, TenantIdInput};
 use crate::error::GddyError;
 use crate::next_action::{next_action, required_value};
 
-/// `--tenant-id`, shared by commands that operate inside a workspace.
+/// `--tenant-id`, shared by commands that operate inside a tenant.
 #[derive(Debug, Clone, clap::Args)]
 pub(crate) struct TenantIdArg {
-    /// Appointments workspace to operate on (tenant ID). Defaults to the
-    /// workspace selected with `gddy appointments tenant use`, or
-    /// GDDY_APPOINTMENTS_TENANT_ID / GDDY_APPOINTMENTS_TENANT_ID_<ENV>.
+    /// Tenant these commands act on. The default is the tenant from
+    /// `gddy appointments tenant use`, or from `GDDY_APPOINTMENTS_TENANT_ID`
+    /// (or `GDDY_APPOINTMENTS_TENANT_ID_<ENV>`).
     #[arg(long = "tenant-id", value_name = "TENANT_ID")]
     pub(crate) tenant_id: Option<String>,
 }
@@ -29,9 +29,9 @@ pub(crate) struct TenantIdArg {
 /// generated for each invocation.
 #[derive(Debug, Clone, clap::Args)]
 pub(crate) struct IdempotencyKeyArg {
-    /// Idempotency key for safe retries. Defaults to a new UUID. For a request
-    /// you may need to retry, set this on the first attempt and reuse the same
-    /// key unchanged.
+    /// Idempotency key for a safe retry. Each run uses a new key when you omit this.
+    /// To retry the same change, pass the key from the first attempt.
+    /// On an update or delete, also pass the same `--if-match` from that attempt.
     #[arg(long = "idempotency-key", value_name = "KEY")]
     pub(crate) idempotency_key: Option<String>,
 }
@@ -48,7 +48,7 @@ impl IdempotencyKeyArg {
 /// fetches the entity and uses its current version.
 #[derive(Debug, Clone, clap::Args)]
 pub(crate) struct IfMatchArg {
-    /// Entity version from a prior get (include surrounding quotes, e.g. `"7"`).
+    /// Entity version from a prior get (include surrounding quotes, for example `"7"`).
     /// When omitted, the CLI fetches the current version for you.
     #[arg(long = "if-match", value_name = "ETAG")]
     pub(crate) if_match: Option<String>,
@@ -57,8 +57,8 @@ pub(crate) struct IfMatchArg {
 /// Optional `If-Match` for booking status transitions.
 #[derive(Debug, Clone, clap::Args)]
 pub(crate) struct OptionalIfMatchArg {
-    /// Entity version from a prior get (include surrounding quotes, e.g. `"7"`).
-    /// Approve and decline fetch the current version when this is omitted.
+    /// Entity version from a prior get (include surrounding quotes, for example `"7"`).
+    /// Approve and decline fetch the current version when you omit this.
     #[arg(long = "if-match", value_name = "ETAG")]
     pub(crate) if_match: Option<String>,
 }
@@ -230,6 +230,50 @@ pub(crate) fn paged_items_result(page: Value, include_total: bool) -> Result<Com
     Ok(CommandResult::new(items).with_cursor(continuation))
 }
 
+/// Keeps a slots page intact (items, service revision, selections, and links)
+/// and attaches the cursor from `links[rel=next]`.
+pub(crate) fn paged_slots_result(page: Value) -> Result<CommandResult> {
+    let continuation = match next_page_token(&page) {
+        Some(token) => CursorContinuation::more(token),
+        None => CursorContinuation::done(),
+    };
+    Ok(CommandResult::new(page).with_cursor(continuation))
+}
+
+/// Conditional retries must reuse the version from the first attempt.
+///
+/// An auto-fetched version would differ from the first request, so the same
+/// idempotency key would no longer describe the same call.
+pub(crate) fn require_if_match_for_idempotent_retry(
+    if_match: Option<&str>,
+    idempotency_key: Option<&str>,
+) -> Result<()> {
+    if idempotency_key.is_some() && if_match.is_none() {
+        return Err(GddyError::validation(
+            "pass --if-match from the first attempt when you retry with --idempotency-key",
+        )
+        .with_fix(
+            "Copy the version from the first response, including the quotes, \
+             and pass it as --if-match with the same --idempotency-key.",
+        )
+        .into_cli_error());
+    }
+    Ok(())
+}
+
+/// Maps HTTP 412 to a retry hint and leaves every other client error unchanged.
+pub(crate) fn map_version_conflict(
+    error: ClientError,
+    get_command: impl AsRef<str>,
+) -> CliCoreError {
+    match &error {
+        ClientError::Http { status, .. } if *status == 412 => {
+            client_err_with_fix(error, stale_version_fix(get_command))
+        }
+        _ => client_err(error),
+    }
+}
+
 pub(crate) async fn make_client(
     ctx: &CommandContext,
     scopes: &[&str],
@@ -252,12 +296,12 @@ fn require_tenant(
 ) -> Result<context::ResolvedTenant> {
     resolved.ok_or_else(|| {
         GddyError::config(
-            "no appointments workspace selected: pass --tenant-id, set \
+            "no appointments tenant selected: pass --tenant-id, set \
              GDDY_APPOINTMENTS_TENANT_ID, or run `gddy appointments tenant use <tenant-id>` \
-             to persist one for this environment",
+             to save one for this environment",
         )
         .with_fix(format!(
-            "List workspaces with: gddy appointments tenant list. Then pass --tenant-id or run: \
+            "List tenants with: gddy appointments tenant list. Then pass --tenant-id or run: \
              gddy appointments tenant use <tenant-id> (active environment: {env})"
         ))
         .into_cli_error()
@@ -303,7 +347,7 @@ pub(crate) fn stale_version_fix(get_command: impl AsRef<str>) -> String {
     )
 }
 
-/// Appends the resolved `--tenant-id` so recovery commands hit the same workspace.
+/// Appends the resolved `--tenant-id` so recovery commands hit the same tenant.
 pub(crate) fn with_tenant_id(command: impl AsRef<str>, tenant_id: &str) -> String {
     format!("{} --tenant-id {tenant_id}", command.as_ref())
 }
@@ -539,5 +583,73 @@ mod tests {
             "links": [{ "rel": "self", "href": "/v2/appointments/tenants" }]
         });
         assert!(next_page_token(&page).is_none());
+    }
+
+    #[test]
+    fn paged_slots_result_keeps_page_fields_and_cursor() {
+        let page = serde_json::json!({
+            "serviceId": "7c3d2b01-5e4f-406b-ad9c-2b3c4d5e6f70",
+            "serviceRevision": "\"1\"",
+            "resourceSelections": [],
+            "items": [{ "startTime": "2027-01-12T16:00:00Z", "endTime": "2027-01-12T16:30:00Z" }],
+            "links": [
+                { "rel": "self", "href": "/slots" },
+                { "rel": "next", "href": "/slots?pageToken=tok-2" }
+            ]
+        });
+        let result = paged_slots_result(page).expect("slots page");
+        assert_eq!(result.data["serviceRevision"], "\"1\"");
+        assert!(result.data["resourceSelections"].is_array());
+        assert!(result.data["items"].is_array());
+        assert!(result.data["links"].is_array());
+        let cursor = result.metadata.cursor.expect("cursor");
+        assert_eq!(cursor.continue_from.as_deref(), Some("tok-2"));
+    }
+
+    #[test]
+    fn paged_slots_result_is_done_without_a_next_link() {
+        let page = serde_json::json!({
+            "serviceId": "7c3d2b01-5e4f-406b-ad9c-2b3c4d5e6f70",
+            "serviceRevision": "\"1\"",
+            "resourceSelections": [],
+            "items": [],
+            "links": [{ "rel": "self", "href": "/slots" }]
+        });
+        let result = paged_slots_result(page).expect("slots page");
+        let cursor = result.metadata.cursor.expect("cursor");
+        assert!(cursor.continue_from.is_none());
+    }
+
+    #[test]
+    fn explicit_idempotency_key_without_if_match_is_rejected() {
+        let err = require_if_match_for_idempotent_retry(None, Some("retry-key-1"))
+            .expect_err("missing if-match");
+        let envelope = cli_engine::build_error_envelope(&err, "appointments");
+        assert_eq!(
+            envelope.error.as_ref().map(|error| error.code.as_str()),
+            Some(crate::error::codes::VALIDATION_ERROR)
+        );
+        let message = envelope
+            .error
+            .as_ref()
+            .map(|error| error.message.as_str())
+            .unwrap_or_default();
+        assert!(message.contains("--if-match"), "{message}");
+        assert!(
+            envelope
+                .fix
+                .as_deref()
+                .is_some_and(|fix| fix.contains("--idempotency-key")),
+            "{:?}",
+            envelope.fix
+        );
+    }
+
+    #[test]
+    fn idempotent_retry_allows_a_matching_if_match() {
+        require_if_match_for_idempotent_retry(Some("\"7\""), Some("retry-key-1"))
+            .expect("both values");
+        require_if_match_for_idempotent_retry(None, None).expect("neither value");
+        require_if_match_for_idempotent_retry(Some("\"7\""), None).expect("version only");
     }
 }

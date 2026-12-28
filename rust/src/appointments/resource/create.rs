@@ -5,9 +5,9 @@ use cli_engine::{
 use serde_json::json;
 
 use crate::appointments::common::{
-    IdempotencyKeyArg, TenantIdArg, client_err, follow_up, make_client, read_json_input,
-    resolve_tenant_id,
+    IdempotencyKeyArg, TenantIdArg, client_err, follow_up, make_client, resolve_tenant_id,
 };
+use crate::appointments::flags::{self, resource_type};
 use crate::scopes::APPOINTMENTS_RESOURCE_WRITE;
 
 #[derive(Debug, Clone, clap::Args)]
@@ -16,9 +16,54 @@ struct CreateArgs {
     tenant: TenantIdArg,
     #[command(flatten)]
     idempotency: IdempotencyKeyArg,
-    /// JSON file (or `-`) with the resource fields. Run `gddy appointments resource example` for a starter.
-    #[arg(long = "input", value_name = "FILE")]
-    input: String,
+    /// JSON file (or `-`) instead of the field flags. Run `gddy appointments resource example` for a starter.
+    #[arg(
+        long = "input",
+        value_name = "FILE",
+        conflicts_with_all = ["name", "resource_type", "capacity", "allocation_mode", "status"]
+    )]
+    input: Option<String>,
+    /// Display name.
+    #[arg(
+        long = "name",
+        value_name = "NAME",
+        required_unless_present = "input",
+        conflicts_with = "input"
+    )]
+    name: Option<String>,
+    /// Kind of resource, for example STAFF, ROOM, or EQUIPMENT.
+    #[arg(
+        long = "type",
+        value_name = "TYPE",
+        value_parser = resource_type,
+        required_unless_present = "input",
+        conflicts_with = "input"
+    )]
+    resource_type: Option<String>,
+    /// How many bookings can use this resource at the same time. The default is 1.
+    #[arg(
+        long = "capacity",
+        value_name = "N",
+        value_parser = clap::value_parser!(u32).range(1..),
+        conflicts_with = "input"
+    )]
+    capacity: Option<u32>,
+    /// EXCLUSIVE allows one overlapping booking. SHARED allows several, up to capacity. Defaults to SHARED.
+    #[arg(
+        long = "allocation-mode",
+        value_name = "MODE",
+        value_parser = ["EXCLUSIVE", "SHARED"],
+        conflicts_with = "input"
+    )]
+    allocation_mode: Option<String>,
+    /// ACTIVE accepts new bookings. INACTIVE doesn't. The default is ACTIVE.
+    #[arg(
+        long = "status",
+        value_name = "STATUS",
+        value_parser = ["ACTIVE", "INACTIVE"],
+        conflicts_with = "input"
+    )]
+    status: Option<String>,
 }
 
 pub(super) fn command() -> RuntimeCommandSpec {
@@ -33,10 +78,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
         |ctx, args: CreateArgs| async move {
             let tenant_id =
                 resolve_tenant_id(&ctx.middleware.env, args.tenant.tenant_id.as_deref())?;
-            let body: types::CreateResourceRequest =
-                serde_json::from_value(read_json_input(&args.input)?).map_err(|e| {
-                    CliCoreError::message(format!("invalid create-resource body: {e}"))
-                })?;
+            let body = resource_body(&args)?;
             if ctx.dry_run() {
                 return Ok(CommandResult::new(json!({
                     "tenantId": tenant_id,
@@ -62,5 +104,18 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .map_err(|e| CliCoreError::message(format!("failed to serialize resource: {e}")))?;
             Ok(CommandResult::new(value).with_next_actions(vec![next]))
         },
+    )
+}
+
+fn resource_body(args: &CreateArgs) -> cli_engine::Result<types::CreateResourceRequest> {
+    if let Some(path) = args.input.as_deref() {
+        return flags::from_input(path, "resource");
+    }
+    flags::create_resource_request(
+        flags::required_flag(args.name.as_deref(), "--name")?,
+        flags::required_flag(args.resource_type.as_deref(), "--type")?,
+        args.capacity,
+        args.allocation_mode.as_deref(),
+        args.status.as_deref(),
     )
 }

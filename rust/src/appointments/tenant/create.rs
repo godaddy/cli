@@ -10,7 +10,7 @@ use crate::scopes::APPOINTMENTS_TENANT_WRITE;
 
 #[derive(Debug, Clone, clap::Args)]
 struct CreateArgs {
-    /// JSON file (or `-` for stdin) with optional workspace fields such as contact.
+    /// JSON file (or `-` for stdin) with optional tenant fields, for example a contact.
     #[arg(long = "input", value_name = "FILE")]
     input: Option<String>,
     #[command(flatten)]
@@ -19,7 +19,7 @@ struct CreateArgs {
 
 pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<CreateArgs, _, _, _>(
-        CommandSpec::from_args::<CreateArgs>("create", "Create an appointments workspace")
+        CommandSpec::from_args::<CreateArgs>("create", "Create an appointments tenant")
             .with_system("appointments")
             .with_tier(Tier::Mutate)
             .mutates(true)

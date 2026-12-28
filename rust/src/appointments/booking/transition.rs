@@ -1,13 +1,14 @@
 use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
 use serde_json::json;
 
-use crate::appointments::client::ClientError;
 use crate::appointments::common::{
-    IdempotencyKeyArg, OptionalIfMatchArg, TenantIdArg, booking_status_patch, client_err,
-    client_err_with_fix, make_client, read_json_input, resolve_booking_if_match, resolve_tenant_id,
-    stale_version_fix, with_tenant_id,
+    IdempotencyKeyArg, OptionalIfMatchArg, TenantIdArg, booking_status_patch, make_client,
+    map_version_conflict, read_json_input, require_if_match_for_idempotent_retry,
+    resolve_booking_if_match, resolve_tenant_id, with_tenant_id,
 };
-use crate::scopes::{APPOINTMENTS_BOOKING_EXECUTE, APPOINTMENTS_BOOKING_WRITE};
+use crate::scopes::{
+    APPOINTMENTS_BOOKING_EXECUTE, APPOINTMENTS_BOOKING_READ, APPOINTMENTS_BOOKING_WRITE,
+};
 
 #[derive(Debug, Clone, clap::Args)]
 struct TransitionArgs {
@@ -28,7 +29,7 @@ fn transition_command(
     name: &'static str,
     summary: &'static str,
     status: &'static str,
-    scope: &'static str,
+    scopes: &'static [&'static str],
     auto_if_match: bool,
 ) -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<TransitionArgs, _, _, _>(
@@ -38,7 +39,7 @@ fn transition_command(
             .mutates(true)
             .handles_dry_run(true)
             .with_json_schema::<appointments_client::types::Booking>()
-            .with_scopes(&[scope]),
+            .with_scopes(scopes),
         move |ctx, args: TransitionArgs| async move {
             let tenant_id =
                 resolve_tenant_id(&ctx.middleware.env, args.tenant.tenant_id.as_deref())?;
@@ -47,7 +48,7 @@ fn transition_command(
                 None => None,
             };
             let patch = booking_status_patch(status, participants)?;
-            if ctx.dry_run() {
+            if ctx.dry_run() && !auto_if_match {
                 return Ok(CommandResult::new(json!({
                     "tenantId": tenant_id,
                     "bookingId": args.booking_id,
@@ -56,7 +57,13 @@ fn transition_command(
                 }))
                 .with_dry_run());
             }
-            let client = make_client(&ctx, &[scope]).await?;
+            let client = make_client(&ctx, scopes).await?;
+            if auto_if_match {
+                require_if_match_for_idempotent_retry(
+                    args.if_match.if_match.as_deref(),
+                    args.idempotency.idempotency_key.as_deref(),
+                )?;
+            }
             let if_match = if auto_if_match {
                 Some(
                     resolve_booking_if_match(
@@ -70,6 +77,15 @@ fn transition_command(
             } else {
                 args.if_match.if_match.clone()
             };
+            if ctx.dry_run() {
+                return Ok(CommandResult::new(json!({
+                    "tenantId": tenant_id,
+                    "bookingId": args.booking_id,
+                    "action": name,
+                    "status": status,
+                }))
+                .with_dry_run());
+            }
             let booking = client
                 .update_booking_status(
                     &tenant_id,
@@ -79,18 +95,17 @@ fn transition_command(
                     if_match.as_deref(),
                 )
                 .await
-                .map_err(|e| match &e {
-                    ClientError::Http { status, .. } if *status == 412 => client_err_with_fix(
-                        e,
-                        stale_version_fix(with_tenant_id(
+                .map_err(|error| {
+                    map_version_conflict(
+                        error,
+                        with_tenant_id(
                             format!(
                                 "gddy appointments booking get --booking-id {}",
                                 args.booking_id
                             ),
                             &tenant_id,
-                        )),
-                    ),
-                    _ => client_err(e),
+                        ),
+                    )
                 })?;
             let value = serde_json::to_value(&booking)
                 .map_err(|e| CliCoreError::message(format!("failed to serialize booking: {e}")))?;
@@ -104,7 +119,7 @@ pub(super) fn submit_command() -> RuntimeCommandSpec {
         "submit",
         "Submit a reserved booking for manual approval",
         "PENDING_APPROVAL",
-        APPOINTMENTS_BOOKING_WRITE,
+        &[APPOINTMENTS_BOOKING_WRITE],
         false,
     )
 }
@@ -114,7 +129,7 @@ pub(super) fn confirm_command() -> RuntimeCommandSpec {
         "confirm",
         "Confirm an automatic reservation (or approve pending)",
         "CONFIRMED",
-        APPOINTMENTS_BOOKING_EXECUTE,
+        &[APPOINTMENTS_BOOKING_EXECUTE],
         false,
     )
 }
@@ -124,7 +139,7 @@ pub(super) fn approve_command() -> RuntimeCommandSpec {
         "approve",
         "Approve a pending manual booking",
         "CONFIRMED",
-        APPOINTMENTS_BOOKING_EXECUTE,
+        &[APPOINTMENTS_BOOKING_READ, APPOINTMENTS_BOOKING_EXECUTE],
         true,
     )
 }
@@ -134,7 +149,7 @@ pub(super) fn decline_command() -> RuntimeCommandSpec {
         "decline",
         "Decline a pending manual booking",
         "DECLINED",
-        APPOINTMENTS_BOOKING_EXECUTE,
+        &[APPOINTMENTS_BOOKING_READ, APPOINTMENTS_BOOKING_EXECUTE],
         true,
     )
 }
@@ -144,7 +159,7 @@ pub(super) fn cancel_command() -> RuntimeCommandSpec {
         "cancel",
         "Cancel an active booking",
         "CANCELLED",
-        APPOINTMENTS_BOOKING_WRITE,
+        &[APPOINTMENTS_BOOKING_WRITE],
         false,
     )
 }
@@ -154,7 +169,7 @@ pub(super) fn complete_command() -> RuntimeCommandSpec {
         "complete",
         "Mark a confirmed booking completed",
         "COMPLETED",
-        APPOINTMENTS_BOOKING_EXECUTE,
+        &[APPOINTMENTS_BOOKING_EXECUTE],
         false,
     )
 }
@@ -164,7 +179,7 @@ pub(super) fn no_show_command() -> RuntimeCommandSpec {
         "no-show",
         "Mark a confirmed booking as no-show",
         "NO_SHOW",
-        APPOINTMENTS_BOOKING_EXECUTE,
+        &[APPOINTMENTS_BOOKING_EXECUTE],
         false,
     )
 }

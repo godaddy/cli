@@ -21,3 +21,34 @@ pub(super) fn group() -> RuntimeGroupSpec {
     .with_command(update::command())
     .with_command(delete::command())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::scopes::{
+        APPOINTMENTS_SCHEDULE_DELETE, APPOINTMENTS_SCHEDULE_READ, APPOINTMENTS_SCHEDULE_WRITE,
+    };
+
+    fn scopes(command: cli_engine::RuntimeCommandSpec) -> Vec<String> {
+        command.spec.metadata().scopes
+    }
+
+    #[test]
+    fn conditional_mutations_include_schedule_read() {
+        assert_eq!(
+            scopes(update::command()),
+            vec![
+                APPOINTMENTS_SCHEDULE_READ.to_owned(),
+                APPOINTMENTS_SCHEDULE_WRITE.to_owned()
+            ]
+        );
+        assert_eq!(
+            scopes(delete::command()),
+            vec![
+                APPOINTMENTS_SCHEDULE_READ.to_owned(),
+                APPOINTMENTS_SCHEDULE_DELETE.to_owned()
+            ]
+        );
+    }
+}

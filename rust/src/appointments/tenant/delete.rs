@@ -1,12 +1,14 @@
 use cli_engine::{CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
 use serde_json::json;
 
-use crate::appointments::client::ClientError;
 use crate::appointments::common::{
-    IdempotencyKeyArg, IfMatchArg, TenantIdArg, client_err, client_err_with_fix, make_client,
-    resolve_tenant_id, resolve_tenant_if_match, stale_version_fix, with_tenant_id,
+    IdempotencyKeyArg, IfMatchArg, TenantIdArg, make_client, map_version_conflict,
+    require_if_match_for_idempotent_retry, resolve_tenant_id, resolve_tenant_if_match,
+    with_tenant_id,
 };
-use crate::scopes::APPOINTMENTS_TENANT_DELETE;
+use crate::scopes::{APPOINTMENTS_TENANT_DELETE, APPOINTMENTS_TENANT_READ};
+
+const SCOPES: &[&str] = &[APPOINTMENTS_TENANT_READ, APPOINTMENTS_TENANT_DELETE];
 
 #[derive(Debug, Clone, clap::Args)]
 struct DeleteArgs {
@@ -20,15 +22,23 @@ struct DeleteArgs {
 
 pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<DeleteArgs, _, _, _>(
-        CommandSpec::from_args::<DeleteArgs>("delete", "Delete a workspace")
+        CommandSpec::from_args::<DeleteArgs>("delete", "Delete a tenant")
             .with_system("appointments")
             .with_tier(Tier::Destructive)
             .mutates(true)
             .handles_dry_run(true)
-            .with_scopes(&[APPOINTMENTS_TENANT_DELETE]),
+            .with_scopes(SCOPES),
         |ctx, args: DeleteArgs| async move {
             let tenant_id =
                 resolve_tenant_id(&ctx.middleware.env, args.tenant.tenant_id.as_deref())?;
+            let client = make_client(&ctx, SCOPES).await?;
+            require_if_match_for_idempotent_retry(
+                args.if_match.if_match.as_deref(),
+                args.idempotency.idempotency_key.as_deref(),
+            )?;
+            let if_match =
+                resolve_tenant_if_match(&client, &tenant_id, args.if_match.if_match.as_deref())
+                    .await?;
             if ctx.dry_run() {
                 return Ok(CommandResult::new(json!({
                     "tenantId": tenant_id,
@@ -36,22 +46,14 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 }))
                 .with_dry_run());
             }
-            let client = make_client(&ctx, &[APPOINTMENTS_TENANT_DELETE]).await?;
-            let if_match =
-                resolve_tenant_if_match(&client, &tenant_id, args.if_match.if_match.as_deref())
-                    .await?;
             client
                 .delete_tenant(&tenant_id, &args.idempotency.resolve(), &if_match)
                 .await
-                .map_err(|e| match &e {
-                    ClientError::Http { status, .. } if *status == 412 => client_err_with_fix(
-                        e,
-                        stale_version_fix(with_tenant_id(
-                            "gddy appointments tenant get",
-                            &tenant_id,
-                        )),
-                    ),
-                    _ => client_err(e),
+                .map_err(|error| {
+                    map_version_conflict(
+                        error,
+                        with_tenant_id("gddy appointments tenant get", &tenant_id),
+                    )
                 })?;
             Ok(CommandResult::new(json!({
                 "tenantId": tenant_id,

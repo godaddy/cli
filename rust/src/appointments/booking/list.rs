@@ -20,7 +20,7 @@ struct ListArgs {
 
 pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<ListArgs, _, _, _>(
-        CommandSpec::from_args::<ListArgs>("list", "List bookings for a workspace")
+        CommandSpec::from_args::<ListArgs>("list", "List bookings for a tenant")
             .with_system("appointments")
             .with_tier(Tier::Read)
             .with_json_schema::<appointments_client::types::Booking>()

@@ -3,9 +3,9 @@ use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, T
 use serde_json::json;
 
 use crate::appointments::common::{
-    IdempotencyKeyArg, TenantIdArg, booking_follow_ups, client_err, make_client, read_json_input,
-    resolve_tenant_id,
+    IdempotencyKeyArg, TenantIdArg, booking_follow_ups, client_err, make_client, resolve_tenant_id,
 };
+use crate::appointments::flags;
 use crate::scopes::APPOINTMENTS_BOOKING_WRITE;
 
 #[derive(Debug, Clone, clap::Args)]
@@ -14,9 +14,48 @@ struct ReserveArgs {
     tenant: TenantIdArg,
     #[command(flatten)]
     idempotency: IdempotencyKeyArg,
-    /// JSON file (or `-`) with the reservation fields. Run `gddy appointments booking example --for reserve` for a starter.
-    #[arg(long = "input", value_name = "FILE")]
-    input: String,
+    /// JSON file (or `-`) instead of the field flags. Run `gddy appointments booking example --for reserve` for a starter.
+    #[arg(
+        long = "input",
+        value_name = "FILE",
+        conflicts_with_all = [
+            "service_id",
+            "start_time",
+            "participant_names",
+            "expected_service_revision"
+        ]
+    )]
+    input: Option<String>,
+    /// Service to reserve. Copy the id from `gddy appointments service list`.
+    #[arg(
+        long = "service-id",
+        value_name = "SERVICE_ID",
+        required_unless_present = "input",
+        conflicts_with = "input"
+    )]
+    service_id: Option<String>,
+    /// Slot start, copied from `gddy appointments booking slots`.
+    #[arg(
+        long = "start-time",
+        value_name = "TIMESTAMP",
+        required_unless_present = "input",
+        conflicts_with = "input"
+    )]
+    start_time: Option<String>,
+    /// Name of a person on the booking. Repeat this flag for another person.
+    #[arg(
+        long = "participant-name",
+        value_name = "NAME",
+        conflicts_with = "input"
+    )]
+    participant_names: Vec<String>,
+    /// Optional `serviceRevision` from `booking slots`. Fails if the service changed since discovery.
+    #[arg(
+        long = "expected-service-revision",
+        value_name = "ETAG",
+        conflicts_with = "input"
+    )]
+    expected_service_revision: Option<String>,
 }
 
 pub(super) fn command() -> RuntimeCommandSpec {
@@ -31,9 +70,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
         |ctx, args: ReserveArgs| async move {
             let tenant_id =
                 resolve_tenant_id(&ctx.middleware.env, args.tenant.tenant_id.as_deref())?;
-            let body: types::ReserveBookingRequest =
-                serde_json::from_value(read_json_input(&args.input)?)
-                    .map_err(|e| CliCoreError::message(format!("invalid reserve body: {e}")))?;
+            let body = reserve_body(&args)?;
             if ctx.dry_run() {
                 return Ok(CommandResult::new(json!({
                     "tenantId": tenant_id,
@@ -51,5 +88,17 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .map_err(|e| CliCoreError::message(format!("failed to serialize booking: {e}")))?;
             Ok(CommandResult::new(value).with_next_actions(next))
         },
+    )
+}
+
+fn reserve_body(args: &ReserveArgs) -> cli_engine::Result<types::ReserveBookingRequest> {
+    if let Some(path) = args.input.as_deref() {
+        return flags::from_input(path, "reservation");
+    }
+    flags::reserve_request(
+        flags::required_flag(args.service_id.as_deref(), "--service-id")?,
+        flags::required_flag(args.start_time.as_deref(), "--start-time")?,
+        &args.participant_names,
+        args.expected_service_revision.as_deref(),
     )
 }

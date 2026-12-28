@@ -5,9 +5,9 @@ use cli_engine::{
 use serde_json::json;
 
 use crate::appointments::common::{
-    IdempotencyKeyArg, TenantIdArg, client_err, follow_up, make_client, read_json_input,
-    resolve_tenant_id,
+    IdempotencyKeyArg, TenantIdArg, client_err, follow_up, make_client, resolve_tenant_id,
 };
+use crate::appointments::flags;
 use crate::scopes::APPOINTMENTS_SCHEDULE_WRITE;
 
 #[derive(Debug, Clone, clap::Args)]
@@ -16,9 +16,48 @@ struct CreateArgs {
     tenant: TenantIdArg,
     #[command(flatten)]
     idempotency: IdempotencyKeyArg,
-    /// JSON file (or `-`) with the service fields. Run `gddy appointments service example` for a starter.
-    #[arg(long = "input", value_name = "FILE")]
-    input: String,
+    /// JSON file (or `-`) instead of the field flags. Run `gddy appointments service example` for a starter.
+    #[arg(
+        long = "input",
+        value_name = "FILE",
+        conflicts_with_all = ["name", "duration", "approval_mode", "status", "resource_ids"]
+    )]
+    input: Option<String>,
+    /// Display name.
+    #[arg(long = "name", value_name = "NAME", conflicts_with = "input")]
+    name: Option<String>,
+    /// How long the appointment lasts, for example PT30M (30 minutes) or PT1H (one hour).
+    #[arg(
+        long = "duration",
+        value_name = "DURATION",
+        required_unless_present = "input",
+        conflicts_with = "input"
+    )]
+    duration: Option<String>,
+    /// AUTOMATIC confirms a reservation directly. MANUAL needs an approval step. The default is AUTOMATIC.
+    #[arg(
+        long = "approval-mode",
+        value_name = "MODE",
+        value_parser = ["AUTOMATIC", "MANUAL"],
+        conflicts_with = "input"
+    )]
+    approval_mode: Option<String>,
+    /// ACTIVE accepts new bookings. INACTIVE doesn't. The default is ACTIVE.
+    #[arg(
+        long = "status",
+        value_name = "STATUS",
+        value_parser = ["ACTIVE", "INACTIVE"],
+        conflicts_with = "input"
+    )]
+    status: Option<String>,
+    /// Resource this service needs. Repeat this flag for another resource. Copy the id from `gddy appointments resource list`.
+    #[arg(
+        long = "resource-id",
+        value_name = "RESOURCE_ID",
+        required_unless_present = "input",
+        conflicts_with = "input"
+    )]
+    resource_ids: Vec<String>,
 }
 
 pub(super) fn command() -> RuntimeCommandSpec {
@@ -33,10 +72,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
         |ctx, args: CreateArgs| async move {
             let tenant_id =
                 resolve_tenant_id(&ctx.middleware.env, args.tenant.tenant_id.as_deref())?;
-            let body: types::CreateServiceRequest =
-                serde_json::from_value(read_json_input(&args.input)?).map_err(|e| {
-                    CliCoreError::message(format!("invalid create-service body: {e}"))
-                })?;
+            let body = service_body(&args)?;
             if ctx.dry_run() {
                 return Ok(CommandResult::new(json!({
                     "tenantId": tenant_id,
@@ -59,5 +95,18 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .map_err(|e| CliCoreError::message(format!("failed to serialize service: {e}")))?;
             Ok(CommandResult::new(value).with_next_actions(vec![next]))
         },
+    )
+}
+
+fn service_body(args: &CreateArgs) -> cli_engine::Result<types::CreateServiceRequest> {
+    if let Some(path) = args.input.as_deref() {
+        return flags::from_input(path, "service");
+    }
+    flags::create_service_request(
+        args.name.as_deref(),
+        flags::required_flag(args.duration.as_deref(), "--duration")?,
+        args.approval_mode.as_deref(),
+        args.status.as_deref(),
+        &args.resource_ids,
     )
 }

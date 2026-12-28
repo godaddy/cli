@@ -13,20 +13,20 @@ use crate::scopes::APPOINTMENTS_TENANT_READ;
 struct ListArgs {
     #[command(flatten)]
     total: TotalArg,
-    /// Filter by workspace status.
+    /// Filter by tenant status.
     #[arg(long, value_name = "STATUS", value_parser = ["ACTIVE", "SUSPENDED"])]
     status: Option<String>,
 }
 
 pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<ListArgs, _, _, _>(
-        CommandSpec::from_args::<ListArgs>("list", "List appointments workspaces you can access")
+        CommandSpec::from_args::<ListArgs>("list", "List appointments tenants you can access")
             .with_system("appointments")
             .with_tier(Tier::Read)
             .with_json_schema::<appointments_client::types::Tenant>()
             .with_scopes(&[APPOINTMENTS_TENANT_READ])
             .with_view(vec![
-                TableColumn::new("id", "Workspace ID"),
+                TableColumn::new("id", "Tenant ID"),
                 TableColumn::new("status", "Status"),
                 TableColumn::new("etag", "ETag"),
                 TableColumn::new("createdAt", "Created"),
@@ -51,7 +51,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 paged_items_result(value, args.total.total)?.with_next_actions(vec![
                     next_action(
                         "appointments tenant use <tenant-id>",
-                        "Select a workspace for later commands",
+                        "Select a tenant for later commands",
                     )
                     .with_param("tenant-id", NextActionParam::required()),
                 ]),

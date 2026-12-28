@@ -1,12 +1,14 @@
 use cli_engine::{CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
 use serde_json::json;
 
-use crate::appointments::client::ClientError;
 use crate::appointments::common::{
-    IdempotencyKeyArg, IfMatchArg, TenantIdArg, client_err, client_err_with_fix, make_client,
-    resolve_override_if_match, resolve_tenant_id, stale_version_fix, with_tenant_id,
+    IdempotencyKeyArg, IfMatchArg, TenantIdArg, make_client, map_version_conflict,
+    require_if_match_for_idempotent_retry, resolve_override_if_match, resolve_tenant_id,
+    with_tenant_id,
 };
-use crate::scopes::APPOINTMENTS_SCHEDULE_DELETE;
+use crate::scopes::{APPOINTMENTS_SCHEDULE_DELETE, APPOINTMENTS_SCHEDULE_READ};
+
+const SCOPES: &[&str] = &[APPOINTMENTS_SCHEDULE_READ, APPOINTMENTS_SCHEDULE_DELETE];
 
 #[derive(Debug, Clone, clap::Args)]
 struct DeleteArgs {
@@ -29,10 +31,23 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .with_tier(Tier::Destructive)
             .mutates(true)
             .handles_dry_run(true)
-            .with_scopes(&[APPOINTMENTS_SCHEDULE_DELETE]),
+            .with_scopes(SCOPES),
         |ctx, args: DeleteArgs| async move {
             let tenant_id =
                 resolve_tenant_id(&ctx.middleware.env, args.tenant.tenant_id.as_deref())?;
+            let client = make_client(&ctx, SCOPES).await?;
+            require_if_match_for_idempotent_retry(
+                args.if_match.if_match.as_deref(),
+                args.idempotency.idempotency_key.as_deref(),
+            )?;
+            let if_match = resolve_override_if_match(
+                &client,
+                &tenant_id,
+                &args.schedule_id,
+                &args.override_id,
+                args.if_match.if_match.as_deref(),
+            )
+            .await?;
             if ctx.dry_run() {
                 return Ok(CommandResult::new(json!({
                     "tenantId": tenant_id,
@@ -42,15 +57,6 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 }))
                 .with_dry_run());
             }
-            let client = make_client(&ctx, &[APPOINTMENTS_SCHEDULE_DELETE]).await?;
-            let if_match = resolve_override_if_match(
-                &client,
-                &tenant_id,
-                &args.schedule_id,
-                &args.override_id,
-                args.if_match.if_match.as_deref(),
-            )
-            .await?;
             client
                 .delete_schedule_override(
                     &tenant_id,
@@ -60,18 +66,17 @@ pub(super) fn command() -> RuntimeCommandSpec {
                     &if_match,
                 )
                 .await
-                .map_err(|e| match &e {
-                    ClientError::Http { status, .. } if *status == 412 => client_err_with_fix(
-                        e,
-                        stale_version_fix(with_tenant_id(
+                .map_err(|error| {
+                    map_version_conflict(
+                        error,
+                        with_tenant_id(
                             format!(
                                 "gddy appointments schedule overrides get --schedule-id {} --override-id {}",
                                 args.schedule_id, args.override_id
                             ),
                             &tenant_id,
-                        )),
-                    ),
-                    _ => client_err(e),
+                        ),
+                    )
                 })?;
             Ok(CommandResult::new(json!({
                 "tenantId": tenant_id,

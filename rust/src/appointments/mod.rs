@@ -1,10 +1,11 @@
-//! `gddy appointments` — manage workspaces, bookings, and schedule config.
+//! `gddy appointments` — manage tenants, bookings, and schedule config.
 
 mod booking;
 mod client;
 mod common;
 mod context;
 mod examples;
+mod flags;
 mod resource;
 mod schedule;
 mod service;
@@ -22,7 +23,7 @@ pub fn module() -> Module {
             .with_long(
                 "Manage appointment schedules, resources, services, and bookings.\n\
                     \n\
-                    Start with `gddy appointments tenant list` to see your workspaces, then \
+                    Start with `gddy appointments tenant list` to see your tenants, then \
                     `gddy appointments tenant use <tenant-id>` so later commands \
                     can omit `--tenant-id`.\n\
                     \n\

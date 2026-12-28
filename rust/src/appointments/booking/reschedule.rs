@@ -2,13 +2,15 @@ use appointments_client::types;
 use cli_engine::{CliCoreError, CommandResult, CommandSpec, RuntimeCommandSpec, Tier};
 use serde_json::json;
 
-use crate::appointments::client::ClientError;
 use crate::appointments::common::{
-    IdempotencyKeyArg, IfMatchArg, TenantIdArg, client_err, client_err_with_fix, make_client,
-    read_json_input, resolve_booking_if_match, resolve_tenant_id, stale_version_fix,
+    IdempotencyKeyArg, IfMatchArg, TenantIdArg, make_client, map_version_conflict,
+    require_if_match_for_idempotent_retry, resolve_booking_if_match, resolve_tenant_id,
     with_tenant_id,
 };
-use crate::scopes::APPOINTMENTS_BOOKING_WRITE;
+use crate::appointments::flags;
+use crate::scopes::{APPOINTMENTS_BOOKING_READ, APPOINTMENTS_BOOKING_WRITE};
+
+const SCOPES: &[&str] = &[APPOINTMENTS_BOOKING_READ, APPOINTMENTS_BOOKING_WRITE];
 
 #[derive(Debug, Clone, clap::Args)]
 struct RescheduleArgs {
@@ -33,13 +35,24 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .mutates(true)
             .handles_dry_run(true)
             .with_json_schema::<types::Booking>()
-            .with_scopes(&[APPOINTMENTS_BOOKING_WRITE]),
+            .with_scopes(SCOPES),
         |ctx, args: RescheduleArgs| async move {
             let tenant_id =
                 resolve_tenant_id(&ctx.middleware.env, args.tenant.tenant_id.as_deref())?;
             let body: types::RescheduleBookingRequest =
-                serde_json::from_value(read_json_input(&args.input)?)
-                    .map_err(|e| CliCoreError::message(format!("invalid reschedule body: {e}")))?;
+                flags::from_input(&args.input, "reschedule request")?;
+            let client = make_client(&ctx, SCOPES).await?;
+            require_if_match_for_idempotent_retry(
+                args.if_match.if_match.as_deref(),
+                args.idempotency.idempotency_key.as_deref(),
+            )?;
+            let if_match = resolve_booking_if_match(
+                &client,
+                &tenant_id,
+                &args.booking_id,
+                args.if_match.if_match.as_deref(),
+            )
+            .await?;
             if ctx.dry_run() {
                 return Ok(CommandResult::new(json!({
                     "tenantId": tenant_id,
@@ -48,14 +61,6 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 }))
                 .with_dry_run());
             }
-            let client = make_client(&ctx, &[APPOINTMENTS_BOOKING_WRITE]).await?;
-            let if_match = resolve_booking_if_match(
-                &client,
-                &tenant_id,
-                &args.booking_id,
-                args.if_match.if_match.as_deref(),
-            )
-            .await?;
             let booking = client
                 .reschedule_booking(
                     &tenant_id,
@@ -65,18 +70,17 @@ pub(super) fn command() -> RuntimeCommandSpec {
                     &if_match,
                 )
                 .await
-                .map_err(|e| match &e {
-                    ClientError::Http { status, .. } if *status == 412 => client_err_with_fix(
-                        e,
-                        stale_version_fix(with_tenant_id(
+                .map_err(|error| {
+                    map_version_conflict(
+                        error,
+                        with_tenant_id(
                             format!(
                                 "gddy appointments booking get --booking-id {}",
                                 args.booking_id
                             ),
                             &tenant_id,
-                        )),
-                    ),
-                    _ => client_err(e),
+                        ),
+                    )
                 })?;
             let value = serde_json::to_value(&booking)
                 .map_err(|e| CliCoreError::message(format!("failed to serialize booking: {e}")))?;
