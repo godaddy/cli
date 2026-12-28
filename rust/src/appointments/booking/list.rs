@@ -10,11 +10,11 @@ use crate::scopes::APPOINTMENTS_BOOKING_READ;
 struct ListArgs {
     #[command(flatten)]
     tenant: TenantIdArg,
-    /// Inclusive lower bound (RFC 3339 UTC).
-    #[arg(long = "start-time", value_name = "TIMESTAMP")]
+    /// Inclusive lower bound of a booking interval filter (RFC 3339 UTC). Requires `--end-time`.
+    #[arg(long = "start-time", value_name = "TIMESTAMP", requires = "end_time")]
     start_time: Option<String>,
-    /// Exclusive upper bound (RFC 3339 UTC).
-    #[arg(long = "end-time", value_name = "TIMESTAMP")]
+    /// Exclusive upper bound of a booking interval filter (RFC 3339 UTC). Requires `--start-time`.
+    #[arg(long = "end-time", value_name = "TIMESTAMP", requires = "start_time")]
     end_time: Option<String>,
 }
 

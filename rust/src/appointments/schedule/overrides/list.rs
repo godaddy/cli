@@ -14,11 +14,11 @@ struct ListArgs {
     schedule_id: String,
     #[command(flatten)]
     total: TotalArg,
-    /// Filter overrides starting at or after this time (RFC 3339).
-    #[arg(long = "start-time", value_name = "RFC3339")]
+    /// Inclusive start of a window that finds overlapping overrides (RFC 3339). Requires `--end-time`.
+    #[arg(long = "start-time", value_name = "RFC3339", requires = "end_time")]
     start_time: Option<String>,
-    /// Filter overrides ending at or before this time (RFC 3339).
-    #[arg(long = "end-time", value_name = "RFC3339")]
+    /// Exclusive end of a window that finds overlapping overrides (RFC 3339). Requires `--start-time`.
+    #[arg(long = "end-time", value_name = "RFC3339", requires = "start_time")]
     end_time: Option<String>,
 }
 

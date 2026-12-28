@@ -253,8 +253,8 @@ pub(crate) fn require_if_match_for_idempotent_retry(
             "pass --if-match from the first attempt when you retry with --idempotency-key",
         )
         .with_fix(
-            "Copy the version from the first response, including the quotes, \
-             and pass it as --if-match with the same --idempotency-key.",
+            "Reuse the original request's --if-match value, including the quotes, \
+             with the same --idempotency-key; do not use the mutation response's new version.",
         )
         .into_cli_error());
     }
@@ -337,12 +337,13 @@ pub(crate) fn client_err_with_fix(e: ClientError, fix: impl Into<String>) -> Cli
     }
 }
 
-/// Recovery hint for HTTP 412. Prefers retry (CLI refreshes the version) over
-/// asking customers to manage concurrency tokens by hand.
+/// Recovery hint for HTTP 412 after a stale `--if-match`.
 pub(crate) fn stale_version_fix(get_command: impl AsRef<str>) -> String {
     format!(
-        "Something else changed this resource. Retry the command \
-         (it refreshes the version automatically), or pass --if-match from: {}",
+        "Something else changed this resource. Retrieve its current version with: {}. \
+         Review the changes, then retry with that version as --if-match and a new \
+         --idempotency-key (or omit --idempotency-key and --if-match so the CLI \
+         refreshes the version for you).",
         get_command.as_ref()
     )
 }
@@ -358,9 +359,9 @@ pub(crate) fn read_json_input(path: &str) -> Result<Value> {
     serde_json::from_str(&text).map_err(|error| {
         GddyError::validation(format!("invalid JSON in {path}: {error}"))
             .with_fix(
-                "Provide a JSON object. Run the matching `gddy appointments … example` command \
-                 for a starter file, or add `--request-schema` to that example command for the \
-                 field list.",
+                "Provide valid JSON. For --patch-file, use an RFC 6902 JSON Patch array. \
+                 For --input, run the matching example command for a starter request, \
+                 or add --request-schema to that example command for the field list.",
             )
             .into_cli_error()
     })
@@ -651,5 +652,27 @@ mod tests {
             .expect("both values");
         require_if_match_for_idempotent_retry(None, None).expect("neither value");
         require_if_match_for_idempotent_retry(Some("\"7\""), None).expect("version only");
+    }
+
+    #[test]
+    fn idempotent_retry_fix_points_at_original_request_if_match() {
+        let err = require_if_match_for_idempotent_retry(None, Some("retry-key-1"))
+            .expect_err("missing if-match");
+        let envelope = cli_engine::build_error_envelope(&err, "appointments");
+        let fix = envelope.fix.as_deref().unwrap_or_default();
+        assert!(fix.contains("original request"), "{fix}");
+        assert!(!fix.contains("first response"), "{fix}");
+    }
+
+    #[test]
+    fn stale_version_fix_asks_for_current_get_and_new_key() {
+        let fix = stale_version_fix("gddy appointments booking get --booking-id b1");
+        assert!(fix.contains("booking get --booking-id b1"), "{fix}");
+        assert!(fix.contains("new"), "{fix}");
+        assert!(fix.contains("--idempotency-key"), "{fix}");
+        assert!(
+            !fix.contains("refreshes the version automatically"),
+            "{fix}"
+        );
     }
 }
