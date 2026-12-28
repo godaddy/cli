@@ -1,0 +1,7 @@
+[advisories]
+ignore = [
+    # zbus 4 can be cut off from D-Bus by a message with an unknown header field.
+    # The patched zbus 5 cannot be selected: keyring 3.6 and secret-service 4.0
+    # both require `zbus ^4`. Remove this entry once keyring moves to zbus 5.
+    "RUSTSEC-2026-0724",
+]

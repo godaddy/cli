@@ -616,9 +616,9 @@ checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 
 [[package]]
 name = "cli-engine"
-version = "0.10.10"
+version = "0.10.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50e82b85992b078d658e2f2c6d18642f1b3a43a0f3c017705ee52542915efc58"
+checksum = "73c2c59f9a9bf8a062f702c04896a6c2d6cc8a33d9de88a2ee7ee661e0a7f556"
 dependencies = [
  "async-trait",
  "base64",
@@ -654,9 +654,9 @@ dependencies = [
 
 [[package]]
 name = "cli-engine-macros"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eb2e642cc4e1aa5a6ba1ad3f52de13bf1895ee7807384a272e1bb2dcee77e6b8"
+checksum = "36f43ff9b98ab3f1c5d2c4fbe375e4c6529d0a2b27e0cdbf31f8b239c95de9e5"
 dependencies = [
  "proc-macro2",
  "quote",
