@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.4.4](https://github.com/godaddy/cli/compare/v0.4.3...v0.4.4) (2026-12-28)
+
+
+### Features
+
+* **appointments:** add beta CLI commands on appointments-client ([#536](https://github.com/godaddy/cli/issues/536)) ([a633e05](https://github.com/godaddy/cli/commit/a633e058d999d7b671763118b9eefe6cdf8737a0))
+* **appointments:** add vendored OpenAPI client crate ([#535](https://github.com/godaddy/cli/issues/535)) ([1ebf696](https://github.com/godaddy/cli/commit/1ebf6966dbdaed13e989c13d195a843d8c2df688))
+
+
+### Bug Fixes
+
+* **output:** show terminal control characters in command output as visible text ([#538](https://github.com/godaddy/cli/issues/538)) ([1ff0eb8](https://github.com/godaddy/cli/commit/1ff0eb83052b5c65b412b6d2b8b9875f6b5772e9))
+
+
+### Miscellaneous
+
+* **specs:** refresh API catalog ([#532](https://github.com/godaddy/cli/issues/532)) ([61d4f6a](https://github.com/godaddy/cli/commit/61d4f6a7b1efe59e15bbda28647f6568c3216a06))
+
 ## [0.4.3](https://github.com/godaddy/cli/compare/v0.4.2...v0.4.3) (2026-12-22)
 
 
