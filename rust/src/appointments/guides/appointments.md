@@ -48,9 +48,11 @@ Create the repeating hours customers can book. The owner is the tenant you selec
    gddy appointments schedule create --start-time 2027-01-04T15:00:00Z --duration PT8H --recurrence "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"
    ```
 
-`PT8H` means eight hours. The recurrence value is a weekly pattern for Monday through Friday.
+`--duration` is an [ISO 8601](https://en.wikipedia.org/wiki/ISO_8601#Durations) duration. `PT8H` is eight hours, and `PT30M` is 30 minutes.
 
-For more than one rule, start from an example file.
+`--recurrence` is an [RFC 5545](https://datatracker.ietf.org/doc/html/rfc5545#section-3.3.10) recurrence rule without the `RRULE:` prefix. `FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR` repeats every Monday through Friday. Supported keys include `FREQ` (`DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY`), `INTERVAL`, `BYDAY`, `BYMONTHDAY`, `BYMONTH`, `WKST`, `COUNT`, and `UNTIL`.
+
+For more than one rule, or an owner that's not the selected tenant, start from an example file.
 
 1. Write a starter file:
    ```bash
@@ -91,7 +93,7 @@ Create the person, room, or equipment a service can book. Copy the resource ID f
 
 `--capacity` defaults to 1. `--allocation-mode` is `EXCLUSIVE` or `SHARED`, and `SHARED` is the default. `--status` is `ACTIVE` or `INACTIVE`.
 
-Pass `--input` with a JSON file when you need a field the flags don't cover. Run `gddy appointments resource example` for a starter. Don't pass `--input` together with the field flags.
+Pass `--input` with a JSON file when you need `contact`. The flags cover `--name`, `--type`, `--capacity`, `--allocation-mode`, and `--status` only. Run `gddy appointments resource example` for a starter. Don't pass `--input` together with the field flags.
 
 ## Set up a service
 
@@ -102,7 +104,9 @@ Create what customers book, and point it at a resource from "Set up a resource" 
    gddy appointments service create --name "30-minute consultation" --duration PT30M --resource-id <resource-id>
    ```
 
-`PT30M` means 30 minutes. Repeat `--resource-id` when the service can use more than one resource. `--approval-mode` is `AUTOMATIC` (the default) or `MANUAL`.
+`--duration` uses the same ISO 8601 form as in "Set up a schedule" earlier in this guide. Repeat `--resource-id` when the service can use more than one resource. `--approval-mode` is `AUTOMATIC` (the default) or `MANUAL`.
+
+Pass `--input` with a JSON file when you need more than one resource requirement, or when a requirement needs `minQuantity`, `maxQuantity`, or `capacityUnits` other than 1. The flags cover `--name`, `--duration`, `--approval-mode`, `--status`, and a single requirement built from `--resource-id`. Run `gddy appointments service example` for a starter. Don't pass `--input` together with the field flags.
 
 ## Add an override
 
