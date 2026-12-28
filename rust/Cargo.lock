@@ -616,9 +616,9 @@ checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 
 [[package]]
 name = "cli-engine"
-version = "0.10.12"
+version = "0.10.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e1ef30ca836eb94d6684095c3094c63ccdadb9e5c8bebdf4759635a607cdf35c"
+checksum = "73c2c59f9a9bf8a062f702c04896a6c2d6cc8a33d9de88a2ee7ee661e0a7f556"
 dependencies = [
  "async-trait",
  "base64",
