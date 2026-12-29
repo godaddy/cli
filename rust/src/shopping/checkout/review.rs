@@ -27,16 +27,39 @@ const FORMAT_VERSION: u8 = 1;
 /// Checkout status in which an order can be placed.
 pub(crate) const READY_STATUS: &str = "ready_for_complete";
 
+/// A product bundled into a line item, identified by everything the customer
+/// is shown about it, so a different variant, quantity, or period with the
+/// same title doesn't keep the old code.
+#[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
+struct ReviewedIncluded {
+    id: Option<String>,
+    title: Option<String>,
+    quantity: Option<u64>,
+    period: Option<(u64, String)>,
+}
+
 #[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
 struct ReviewedItem {
     product: Option<String>,
-    name: Option<String>,
+    common_name: Option<String>,
+    display_name: Option<String>,
     title: Option<String>,
     price: Option<i64>,
     term: Option<(u64, String)>,
     quantity: u64,
+    /// The purchase-defining input sent back on update, as canonical JSON.
+    input: Option<String>,
     totals: Vec<(String, i64)>,
-    included: Vec<String>,
+    included: Vec<ReviewedIncluded>,
+}
+
+/// A required agreement as the customer is shown it: the key alone isn't
+/// enough, because its link or inline terms can change under the same key.
+#[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
+struct ReviewedAgreement {
+    key: String,
+    url: Option<String>,
+    content: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -47,7 +70,7 @@ struct Reviewed {
     currency: String,
     totals: Vec<(String, i64)>,
     items: Vec<ReviewedItem>,
-    agreements: Vec<String>,
+    agreements: Vec<ReviewedAgreement>,
     payment: Option<String>,
 }
 
@@ -74,20 +97,55 @@ fn totals(value: Option<&Value>) -> Vec<(String, i64)> {
     totals
 }
 
+/// JSON text with object keys sorted at every depth, so the same input always
+/// serializes the same way whatever order the API sends its keys in.
+fn canonical_json(value: &Value) -> String {
+    match value {
+        Value::Object(object) => {
+            let mut entries = object.iter().collect::<Vec<_>>();
+            entries.sort_by_key(|(key, _)| key.as_str());
+            let entries = entries
+                .into_iter()
+                .map(|(key, value)| {
+                    format!("{}:{}", Value::String(key.clone()), canonical_json(value))
+                })
+                .collect::<Vec<_>>();
+            format!("{{{}}}", entries.join(","))
+        }
+        Value::Array(items) => {
+            let items = items.iter().map(canonical_json).collect::<Vec<_>>();
+            format!("[{}]", items.join(","))
+        }
+        other => other.to_string(),
+    }
+}
+
+fn period(value: Option<&Value>) -> Option<(u64, String)> {
+    let value = value?;
+    Some((
+        value.get("count")?.as_u64()?,
+        value.get("unit")?.as_str()?.to_owned(),
+    ))
+}
+
 fn reviewed_item(line_item: &Value) -> ReviewedItem {
     let mut included = line_item
         .get("included_products")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(|product| product.get("title").and_then(Value::as_str))
-        .map(str::to_owned)
+        .map(|product| ReviewedIncluded {
+            id: string_at(product, "/id"),
+            title: string_at(product, "/title"),
+            quantity: product.get("quantity").and_then(Value::as_u64),
+            period: period(product.get("included_period")),
+        })
         .collect::<Vec<_>>();
     included.sort();
     ReviewedItem {
         product: string_at(line_item, "/item/id"),
-        name: string_at(line_item, "/item/display_name")
-            .or_else(|| string_at(line_item, "/item/common_name")),
+        common_name: string_at(line_item, "/item/common_name"),
+        display_name: string_at(line_item, "/item/display_name"),
         title: string_at(line_item, "/item/title"),
         price: line_item.pointer("/item/price").and_then(Value::as_i64),
         term: line_item
@@ -98,25 +156,34 @@ fn reviewed_item(line_item: &Value) -> ReviewedItem {
             .get("quantity")
             .and_then(Value::as_u64)
             .unwrap_or(1),
+        input: line_item
+            .get("input")
+            .filter(|input| !input.is_null())
+            .map(canonical_json),
         totals: totals(line_item.get("totals")),
         included,
     }
 }
 
-fn required_agreement_keys(checkout: &Value) -> Vec<String> {
-    let mut keys = checkout
+fn required_agreements(checkout: &Value) -> Vec<ReviewedAgreement> {
+    let mut agreements = checkout
         .get("required_agreements")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter(|agreement| agreement.get("required").and_then(Value::as_bool) == Some(true))
-        .filter_map(|agreement| agreement.get("key").and_then(Value::as_str))
-        .filter(|key| !key.trim().is_empty())
-        .map(str::to_owned)
+        .filter_map(|agreement| {
+            let key = agreement.get("key").and_then(Value::as_str)?;
+            (!key.trim().is_empty()).then(|| ReviewedAgreement {
+                key: key.to_owned(),
+                url: string_at(agreement, "/url"),
+                content: string_at(agreement, "/content"),
+            })
+        })
         .collect::<Vec<_>>();
-    keys.sort();
-    keys.dedup();
-    keys
+    agreements.sort();
+    agreements.dedup();
+    agreements
 }
 
 fn selected_payment_id(checkout: &Value) -> Option<String> {
@@ -155,7 +222,7 @@ pub(crate) fn confirmation_code(checkout: &Value) -> Option<String> {
         currency: string_at(checkout, "/currency")?,
         totals,
         items,
-        agreements: required_agreement_keys(checkout),
+        agreements: required_agreements(checkout),
         payment: selected_payment_id(checkout),
     };
     let canonical = serde_json::to_vec(&reviewed).ok()?;
@@ -516,6 +583,113 @@ mod tests {
         let output = with_confirmation_code(session());
 
         assert_eq!(code(&output), code(&session()));
+    }
+
+    #[test]
+    fn code_changes_when_either_name_changes_on_its_own() {
+        let reviewed = code(&session());
+        let mut common = session();
+        common["line_items"][0]["item"]["common_name"] = json!("other.com");
+        let mut display = session();
+        display["line_items"][0]["item"]["display_name"] = json!("other.com");
+
+        assert_ne!(code(&common), reviewed, "common_name alone");
+        assert_ne!(code(&display), reviewed, "display_name alone");
+    }
+
+    #[test]
+    fn code_changes_when_the_line_item_input_changes() {
+        let mut with_input = session();
+        with_input["line_items"][0]["input"] = json!({"type": "domain", "name": "a.com"});
+        let reviewed = code(&with_input);
+        let mut changed = with_input.clone();
+        changed["line_items"][0]["input"]["name"] = json!("b.com");
+
+        assert_ne!(code(&changed), reviewed);
+        assert_ne!(
+            code(&session()),
+            reviewed,
+            "adding an input changes the code"
+        );
+    }
+
+    #[test]
+    fn code_ignores_the_key_order_of_the_line_item_input() {
+        let mut first = session();
+        first["line_items"][0]["input"] =
+            serde_json::from_str(r#"{"type":"domain","opts":{"b":1,"a":2},"name":"a.com"}"#)
+                .expect("json");
+        let mut second = session();
+        second["line_items"][0]["input"] =
+            serde_json::from_str(r#"{"name":"a.com","opts":{"a":2,"b":1},"type":"domain"}"#)
+                .expect("json");
+
+        assert_eq!(code(&first), code(&second));
+    }
+
+    #[test]
+    fn code_changes_when_an_included_product_changes_under_the_same_title() {
+        let included = |id: &str, quantity: u64, count: u64, unit: &str| {
+            let mut checkout = session();
+            checkout["line_items"][0]["included_products"] = json!([{
+                "id": id,
+                "title": "Standard SSL",
+                "quantity": quantity,
+                "included_period": {"count": count, "unit": unit}
+            }]);
+            checkout
+        };
+        let reviewed = code(&included("variant-1", 1, 1, "year"));
+
+        assert_ne!(
+            code(&included("variant-2", 1, 1, "year")),
+            reviewed,
+            "variant"
+        );
+        assert_ne!(
+            code(&included("variant-1", 2, 1, "year")),
+            reviewed,
+            "quantity"
+        );
+        assert_ne!(
+            code(&included("variant-1", 1, 2, "year")),
+            reviewed,
+            "period count"
+        );
+        assert_ne!(
+            code(&included("variant-1", 1, 1, "month")),
+            reviewed,
+            "period unit"
+        );
+        assert_ne!(code(&session()), reviewed, "a removed included product");
+    }
+
+    #[test]
+    fn code_changes_when_an_agreement_changes_under_the_same_key() {
+        let agreement = |url: Option<&str>, content: Option<&str>| {
+            let mut checkout = session();
+            checkout["required_agreements"] = json!([{
+                "key": "terms",
+                "required": true,
+                "url": url,
+                "content": content
+            }]);
+            checkout
+        };
+        let reviewed = code(&agreement(Some("https://example.test/terms-v1"), None));
+
+        assert_ne!(
+            code(&agreement(Some("https://example.test/terms-v2"), None)),
+            reviewed,
+            "url"
+        );
+        let inline = code(&agreement(None, Some("You agree to X.")));
+        assert_ne!(
+            code(&agreement(None, Some("You agree to Y."))),
+            inline,
+            "content"
+        );
+        assert_ne!(inline, reviewed);
     }
 
     #[test]

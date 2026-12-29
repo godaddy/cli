@@ -268,6 +268,15 @@ fn confirmation_gate(
         String::new()
     };
     let summary = review::current_summary(checkout);
+    let Some(current) = review::confirmation_code(checkout) else {
+        return Err(crate::error::GddyError::validation(
+            "this checkout session can't be confirmed because it has no total or currency yet",
+        )
+        .with_fix(format!(
+            "Check it again with `shopping checkout get <checkout-id>`, and don't place the order until it shows a total and a confirmation code.{agent_note}"
+        ))
+        .into_cli_error());
+    };
     let Some(confirm) = confirm else {
         return Err(crate::error::GddyError::validation(format!(
             "placing this order charges your account and can't be undone. {summary}"
@@ -277,7 +286,7 @@ fn confirmation_gate(
         ))
         .into_cli_error());
     };
-    if review::confirmation_code(checkout).as_deref() == Some(confirm) {
+    if current == confirm {
         return Ok(());
     }
     Err(crate::error::GddyError::validation(format!(
@@ -343,17 +352,6 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .into_cli_error()
             })?;
             confirmation_gate(&reviewed, args.confirm.as_deref(), show_agent_note)?;
-            let product_ids = crate::shopping::product_actions::purchased_product_ids(&checkout);
-            let product_actions = if product_ids.is_empty() {
-                Vec::new()
-            } else {
-                lookup_product_actions(&client, product_ids)
-                    .await
-                    .unwrap_or_else(|error| {
-                        tracing::warn!(error = %error, "could not look up purchased product categories");
-                        Vec::new()
-                    })
-            };
             let billing_address = billing_address(args.billing_address.as_deref())?;
             let mut body = if let Some(payment_instrument) = args.payment_instrument {
                 CheckoutInput {
@@ -407,6 +405,19 @@ pub(super) fn command() -> RuntimeCommandSpec {
             .map_err(completion_error)?
             .map(update_response)
             .transpose()?;
+            // After the order is placed, so a slow lookup can't widen the gap
+            // between checking the session and placing the order.
+            let product_ids = crate::shopping::product_actions::purchased_product_ids(&checkout);
+            let product_actions = if product_ids.is_empty() {
+                Vec::new()
+            } else {
+                lookup_product_actions(&client, product_ids)
+                    .await
+                    .unwrap_or_else(|error| {
+                        tracing::warn!(error = %error, "could not look up purchased product categories");
+                        Vec::new()
+                    })
+            };
             let is_acknowledgement = completion.is_none();
             let order_id = completion
                 .as_ref()
@@ -752,9 +763,9 @@ mod tests {
                 .is_some_and(|fix| fix.contains("new confirmation code"))
         );
         assert!(
-            !error
-                .to_string()
-                .contains(&review::confirmation_code(&repriced).unwrap())
+            !error.to_string().contains(
+                &review::confirmation_code(&repriced).expect("repriced session has a code")
+            )
         );
     }
 
@@ -802,7 +813,23 @@ mod tests {
         let mut no_total = reviewed_session();
         no_total["totals"] = json!([]);
 
-        assert!(confirmation_gate(&no_total, Some(&reviewed_code()), true).is_err());
+        // Whether or not a code was passed, the customer must not be sent to
+        // copy a code from a review that can't show one.
+        for confirm in [None, Some(reviewed_code())] {
+            let error = confirmation_gate(&no_total, confirm.as_deref(), false)
+                .expect_err("a session without a total can't be confirmed");
+            let envelope = cli_engine::build_error_envelope(&error, "shopping");
+
+            assert!(error.to_string().contains("can't be confirmed"), "{error}");
+            assert!(
+                envelope
+                    .fix
+                    .as_deref()
+                    .is_some_and(|fix| fix.contains("don't place the order until")),
+                "{:?}",
+                envelope.fix
+            );
+        }
     }
 
     #[test]

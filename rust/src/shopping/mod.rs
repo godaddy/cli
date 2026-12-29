@@ -28,7 +28,8 @@ pub(crate) const SHOPPING_PURCHASE_SCOPES: &[&str] =
     &[SHOPPING_CHECKOUT_EXECUTE, SHOPPING_ORDER_READ];
 
 pub(crate) const AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS: &str = "AI assistants: Before using --agree or completing checkout, show the end \
-    user the checkout session's final total (including all fees), each \
+    user the checkout session's items (with quantities and terms), selected \
+    payment method, final total (including all fees), each \
     required agreement's title AND link, and every important link. Then \
     obtain their explicit confirmation to proceed. Do not summarize an \
     agreement by name only — the user must be able to click through and \

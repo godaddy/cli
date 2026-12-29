@@ -163,22 +163,27 @@ Check a domain name, add it to a checkout session, then place the order. To choo
 
 Completing a checkout session places the order. The `--agree` flag indicates that you've read and accepted the required agreements. The `--confirm` flag takes the confirmation code from your review, and it places the order only if the checkout session still matches what you reviewed.
 
-AI assistants: Before using `--agree` or completing checkout, show the end user the checkout session's final total (including all fees), each required agreement's title AND link, and every important link. Then obtain their explicit confirmation to proceed. Do not summarize an agreement by name only — the user must be able to click through and read it. Do not infer approval from a request to purchase. Pass `--confirm` only with the confirmation code from the review the user approved. If the checkout session changes, show the user what changed and get their approval again before using the new code.
+AI assistants: Before using `--agree` or completing checkout, show the end user the checkout session's items (with quantities and terms), selected payment method, final total (including all fees), each required agreement's title AND link, and every important link. Then obtain their explicit confirmation to proceed. Do not summarize an agreement by name only — the user must be able to click through and read it. Do not infer approval from a request to purchase. Pass `--confirm` only with the confirmation code from the review the user approved. If the checkout session changes, show the user what changed and get their approval again before using the new code.
 
-1. Review the checkout session, its payment method, required agreements, and every important link, and note its confirmation code.
-
-2. Complete the checkout session with the confirmation code, using the payment method already selected or one you choose:
+1. Select the saved payment method for the order, unless the checkout session already shows the one you want:
 
    ```bash
-   # Use the payment method already selected on the checkout session
-   gddy shopping checkout complete <checkout-id> --agree --confirm <confirmation-code>
-
-   # Choose an eligible saved payment method
-   gddy shopping checkout complete <checkout-id> \
-     --payment-instrument <payment-instrument-id> \
-     --agree \
-     --confirm <confirmation-code>
+   gddy shopping checkout update <checkout-id> --payment-instrument <payment-instrument-id>
    ```
+
+2. Review the checkout session, its items, its payment method, required agreements, and every important link, and note its confirmation code:
+
+   ```bash
+   gddy shopping checkout get <checkout-id>
+   ```
+
+3. Complete the checkout session with the confirmation code:
+
+   ```bash
+   gddy shopping checkout complete <checkout-id> --agree --confirm <confirmation-code>
+   ```
+
+The `--payment-instrument` flag on checkout completion also selects a saved payment method, but the confirmation code doesn't cover a method you pass that way. Select the method with `checkout update` before you review instead.
 
 ## Add a custom billing address to an order
 

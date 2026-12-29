@@ -154,6 +154,7 @@ This release changes how `gddy shopping checkout complete` places an order. Scri
 |---|---|---|
 | `shopping checkout complete <checkout-id> --agree` | Placed the order. | Fails and asks for `--confirm`. |
 | `shopping checkout complete <checkout-id> --agree --confirm <code>` | Not available. | Places the order when the code matches. |
+| `shopping checkout complete <checkout-id> --agree --confirm <code>` on a session that isn't ready | Sent the request. | Fails before placing anything. |
 
 A checkout session that's ready to place shows its confirmation code when you review it. Run `gddy shopping checkout get <checkout-id>` and read the code, or read `confirmation_code` in the `--output json` result. `checkout update` shows the code for the updated session, and `checkout create` shows it when the new session is ready to place. The code covers the items, every total, the required agreements, and the selected payment method.
 
@@ -164,4 +165,10 @@ gddy shopping checkout get <checkout-id>
 gddy shopping checkout complete <checkout-id> --agree --confirm <code>
 ```
 
-Update any script that places orders to read the code from the review step and pass it along. Don't store a code and reuse it later. A script that reviews and places the order in one run isn't a review by a person, so make sure someone approves the total and agreements first. `--confirm` takes a code of 16 lowercase letters and digits, and any other value is a usage error.
+Update any script that places orders to read the code from the review step and pass it along. Don't store a code and reuse it later. A script that reviews and places the order in one run isn't a review by a person, so make sure someone approves the total and agreements first. `--confirm` takes a code of 16 lowercase hexadecimal digits (`0` to `9` and `a` to `f`). It ignores spaces around the code, and any other value is a usage error.
+
+### A session that isn't ready fails
+
+`checkout complete` now fails before it places anything when the checkout session isn't ready, for example when it's already placed or in progress, or when you haven't selected a payment method. Before, it sent the request and reported whatever came back. If the session is already placed or in progress, don't place the order again. Check it with `gddy shopping checkout get <checkout-id>`.
+
+To make a session ready, choose its payment method with `gddy shopping checkout update <checkout-id> --payment-instrument <payment-instrument-id>`, then review it again. `--payment-instrument` on `checkout complete` only works on a session that's already ready, and the confirmation code doesn't cover a method passed that way, so select the method with `checkout update` first.
