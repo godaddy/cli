@@ -52,9 +52,20 @@ struct ReviewedItem {
     totals: Vec<(String, i64)>,
     included: Vec<ReviewedIncluded>,
     /// The line item this one is attached to (an add-on belongs to one
-    /// purchase), identified by the parent's product and input, since line
-    /// item IDs are generated.
-    parent: Option<(Option<String>, Option<String>)>,
+    /// purchase), identified by what the customer is shown about it, since
+    /// line item IDs are generated.
+    parent: Option<ReviewedParent>,
+}
+
+/// The purchase an add-on is attached to. Two domains can share a product and
+/// have no input, so the names and term tell them apart.
+#[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
+struct ReviewedParent {
+    product: Option<String>,
+    common_name: Option<String>,
+    display_name: Option<String>,
+    term: Option<(u64, String)>,
+    input: Option<String>,
 }
 
 /// A required agreement as the customer is shown it: the key alone isn't
@@ -135,6 +146,13 @@ fn period(value: Option<&Value>) -> Option<(u64, String)> {
     ))
 }
 
+fn term(line_item: &Value) -> Option<(u64, String)> {
+    line_item
+        .pointer("/item/term/number_of_terms")
+        .and_then(Value::as_u64)
+        .zip(string_at(line_item, "/item/term/term_type"))
+}
+
 fn reviewed_item(line_item: &Value, line_items: &[Value]) -> ReviewedItem {
     let mut included = line_item
         .get("included_products")
@@ -153,13 +171,16 @@ fn reviewed_item(line_item: &Value, line_items: &[Value]) -> ReviewedItem {
         let parent = line_items
             .iter()
             .find(|candidate| string_at(candidate, "/id").as_deref() == Some(parent_id.as_str()));
-        (
-            parent.and_then(|parent| string_at(parent, "/item/id")),
-            parent
+        ReviewedParent {
+            product: parent.and_then(|parent| string_at(parent, "/item/id")),
+            common_name: parent.and_then(|parent| string_at(parent, "/item/common_name")),
+            display_name: parent.and_then(|parent| string_at(parent, "/item/display_name")),
+            term: parent.and_then(term),
+            input: parent
                 .and_then(|parent| parent.get("input"))
                 .filter(|input| !input.is_null())
                 .map(canonical_json),
-        )
+        }
     });
     ReviewedItem {
         product: string_at(line_item, "/item/id"),
@@ -167,10 +188,7 @@ fn reviewed_item(line_item: &Value, line_items: &[Value]) -> ReviewedItem {
         display_name: string_at(line_item, "/item/display_name"),
         title: string_at(line_item, "/item/title"),
         price: line_item.pointer("/item/price").and_then(Value::as_i64),
-        term: line_item
-            .pointer("/item/term/number_of_terms")
-            .and_then(Value::as_u64)
-            .zip(string_at(line_item, "/item/term/term_type")),
+        term: term(line_item),
         quantity: line_item
             .get("quantity")
             .and_then(Value::as_u64)
@@ -750,10 +768,10 @@ mod tests {
             let line_items = checkout["line_items"]
                 .as_array_mut()
                 .expect("line items are an array");
-            line_items[0]["input"] = json!({"domain": "one.example"});
             let mut second = line_items[0].clone();
             second["id"] = json!("line-2");
-            second["input"] = json!({"domain": "two.example"});
+            second["item"]["common_name"] = json!("two.example");
+            second["item"]["display_name"] = json!("two.example");
             let mut add_on = line_items[0].clone();
             add_on["id"] = json!("line-3");
             add_on["item"]["id"] = json!("privacy");
