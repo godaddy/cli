@@ -4,6 +4,7 @@ use cli_engine::{
 use serde_json::Value;
 
 use super::create::agreement_review_description;
+use super::review;
 use crate::next_action::next_action;
 use crate::shopping::SHOPPING_PURCHASE_SCOPES;
 use crate::shopping::client::Checkout;
@@ -149,7 +150,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             let output = if ctx.middleware.output_format == "human" {
                 checkout_response(&checkout, args.show_all_payment_instruments)
             } else {
-                checkout
+                review::with_confirmation_code(checkout)
             };
             Ok(CommandResult::new(output).with_next_actions(actions))
         },

@@ -1,6 +1,7 @@
 use cli_engine::{CommandResult, CommandSpec, NextAction, RuntimeCommandSpec, Tier};
 
 use super::create::agreement_review_action;
+use super::review;
 use crate::shopping::SHOPPING_PURCHASE_SCOPES;
 use crate::shopping::client::Checkout;
 use crate::shopping::common::{
@@ -215,7 +216,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
             let output = if ctx.middleware.output_format == "human" {
                 checkout_response(&checkout, args.show_all_payment_instruments)
             } else {
-                checkout
+                review::with_confirmation_code(checkout)
             };
             Ok(CommandResult::new(output).with_next_actions(actions))
         },

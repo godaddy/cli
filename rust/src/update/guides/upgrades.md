@@ -141,3 +141,27 @@ The first suggested next step in the output of `gddy api operation get` now call
 Previously, `--verbose all --output json` included `metadata.args` and `metadata.effective_args`. The CLI now omits both fields for literal paths and requests that use `--body`, `--file`, `--field`, `--param`, or `--header`. It also omits them when the operation or HTTP method fails validation. The same rule applies when you request either field by name with `--verbose`.
 
 Update scripts to use the inputs they pass to `gddy api call` in place of those metadata fields.
+
+## 0.4 to 0.5
+
+This release changes how `gddy shopping checkout complete` places an order. Scripts that never run that command aren't affected.
+
+### An order needs a confirmation code
+
+`checkout complete` now needs a confirmation code in `--confirm`, along with `--agree`. Without it, the command fails with a validation error and doesn't place the order.
+
+| Command | Before | After |
+|---|---|---|
+| `shopping checkout complete <checkout-id> --agree` | Placed the order. | Fails and asks for `--confirm`. |
+| `shopping checkout complete <checkout-id> --agree --confirm <code>` | Not available. | Places the order when the code matches. |
+
+A checkout session that's ready to place shows its confirmation code when you review it. Run `gddy shopping checkout get <checkout-id>` and read the code, or read `confirmation_code` in the `--output json` result. `checkout update` shows the code for the updated session, and `checkout create` shows it when the new session is ready to place. The code covers the items, every total, the required agreements, and the selected payment method.
+
+The order isn't placed if any of that changes after the review, for example when a price changes, or when you update the session. The command then fails with a validation error that shows the current total and agreements. Review the session again, and use the new code.
+
+```
+gddy shopping checkout get <checkout-id>
+gddy shopping checkout complete <checkout-id> --agree --confirm <code>
+```
+
+Update any script that places orders to read the code from the review step and pass it along. Don't store a code and reuse it later. A script that reviews and places the order in one run isn't a review by a person, so make sure someone approves the total and agreements first. `--confirm` takes a code of 16 lowercase letters and digits, and any other value is a usage error.

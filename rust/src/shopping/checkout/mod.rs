@@ -1,6 +1,7 @@
 pub(super) mod complete;
 mod create;
 pub(super) mod get;
+pub(super) mod review;
 mod update;
 
 use cli_engine::{GroupSpec, RuntimeGroupSpec};

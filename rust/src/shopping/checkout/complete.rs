@@ -10,6 +10,7 @@ use shopping_client::types::{
 };
 
 use super::get::pending_order_action;
+use super::review;
 use crate::next_action::next_action;
 use crate::shopping::AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS;
 use crate::shopping::SHOPPING_PURCHASE_SCOPES;
@@ -35,6 +36,10 @@ struct Args {
     /// Accept every required agreement shown for the checkout session.
     #[arg(long)]
     agree: bool,
+
+    /// Confirmation code that `shopping checkout get` shows. Places the order only if the checkout session still matches that review.
+    #[arg(long, value_name = "CODE", value_parser = review::parse_code)]
+    confirm: Option<String>,
 
     /// Billing address as a JSON object. Supported fields: first_name, last_name, phone_number, street_address, extended_address, address_locality, address_region, postal_code, address_country.
     #[arg(long, value_name = "JSON")]
@@ -214,14 +219,74 @@ fn agreement_gate(
     };
     let fix = if show_agent_note {
         format!(
-            "Review the checkout session with `shopping checkout get <checkout-id>`, then re-run with --agree. {AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS}"
+            "Review the checkout session with `shopping checkout get <checkout-id>`, then re-run with --agree and --confirm <code>, using the confirmation code it shows. {AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS}"
         )
     } else {
-        "Review the checkout session with `shopping checkout get <checkout-id>`, then re-run with --agree.".to_owned()
+        "Review the checkout session with `shopping checkout get <checkout-id>`, then re-run with --agree and --confirm <code>, using the confirmation code it shows.".to_owned()
     };
     Err(crate::error::GddyError::validation(message)
         .with_fix(fix)
         .into_cli_error())
+}
+
+/// An order can only be placed from a session that is ready for it. A session
+/// that is already placed, or being placed, must never be placed again.
+fn ready_gate(checkout: &Checkout) -> cli_engine::Result<()> {
+    match checkout.status.as_deref() {
+        Some(review::READY_STATUS) => Ok(()),
+        Some("completed" | "complete_in_progress") => {
+            Err(crate::error::GddyError::validation(
+                "this checkout session has already been placed or is being placed",
+            )
+            .with_fix(
+                "Check on it with `shopping checkout get <checkout-id>`. Do not place the order again.",
+            )
+            .into_cli_error())
+        }
+        status => Err(crate::error::GddyError::validation(format!(
+            "this checkout session isn't ready to place an order (status: {})",
+            status.unwrap_or("unknown")
+        ))
+        .with_fix(
+            "Review it with `shopping checkout get <checkout-id>` and finish the steps it suggests, such as choosing a payment method.",
+        )
+        .into_cli_error()),
+    }
+}
+
+/// Requires `--confirm` and checks it against the session as it is now, so the
+/// order is only placed for the items, total, and agreements the customer
+/// reviewed. `show_agent_note` is as for [`agreement_gate`].
+fn confirmation_gate(
+    checkout: &Value,
+    confirm: Option<&str>,
+    show_agent_note: bool,
+) -> cli_engine::Result<()> {
+    let agent_note = if show_agent_note {
+        format!(" {AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS}")
+    } else {
+        String::new()
+    };
+    let summary = review::current_summary(checkout);
+    let Some(confirm) = confirm else {
+        return Err(crate::error::GddyError::validation(format!(
+            "placing this order charges your account and can't be undone. {summary}"
+        ))
+        .with_fix(format!(
+            "Review the checkout session with `shopping checkout get <checkout-id>`, then re-run with --confirm <code>, using the confirmation code it shows.{agent_note}"
+        ))
+        .into_cli_error());
+    };
+    if review::confirmation_code(checkout).as_deref() == Some(confirm) {
+        return Ok(());
+    }
+    Err(crate::error::GddyError::validation(format!(
+        "the checkout session changed since it was reviewed, so the order wasn't placed. {summary}"
+    ))
+    .with_fix(format!(
+        "Review the checkout session again with `shopping checkout get <checkout-id>`, then re-run with --confirm <code>, using the new confirmation code.{agent_note}"
+    ))
+    .into_cli_error())
 }
 
 fn completion_consent(checkout: &Checkout) -> Option<ConsentAcceptance> {
@@ -244,10 +309,16 @@ pub(super) fn command() -> RuntimeCommandSpec {
     RuntimeCommandSpec::new_typed_with_context::<Args, _, _, _>(
         CommandSpec::from_args::<Args>("complete", "Place an order from a checkout session")
             .with_long(format!(
-                "Place an order with the checkout session's selected saved payment method, or use \
-                 --payment-instrument to select one. Review its required agreements and important links \
-                 first. The --agree flag on checkout completion acknowledges and accepts all required \
-                 agreements; use it only after that review. {AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS}",
+                "Place an order with the checkout session's selected saved \
+                payment method, or use --payment-instrument to select one. \
+                Review its required agreements and important links first. The \
+                --agree flag on checkout completion acknowledges and accepts all \
+                required agreements; use it only after that review. The \
+                --confirm flag takes the confirmation code that \
+                `shopping checkout get` shows, and places the order only if the \
+                checkout session still matches that review. If it changed, the \
+                order isn't placed, and you review it again. \
+                {AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS}",
             ))
             .with_system("shopping")
             .with_tier(Tier::Mutate)
@@ -262,11 +333,16 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .await
                 .map_err(client_err)?;
             reject_response_errors(&checkout.messages)?;
-            agreement_gate(
-                &checkout,
-                args.agree,
-                ctx.middleware.output_format != "human",
-            )?;
+            ready_gate(&checkout)?;
+            let show_agent_note = ctx.middleware.output_format != "human";
+            agreement_gate(&checkout, args.agree, show_agent_note)?;
+            let reviewed = serde_json::to_value(&checkout).map_err(|error| {
+                crate::error::GddyError::unexpected(format!(
+                    "failed to encode checkout session: {error}"
+                ))
+                .into_cli_error()
+            })?;
+            confirmation_gate(&reviewed, args.confirm.as_deref(), show_agent_note)?;
             let product_ids = crate::shopping::product_actions::purchased_product_ids(&checkout);
             let product_actions = if product_ids.is_empty() {
                 Vec::new()
@@ -570,6 +646,163 @@ mod tests {
             chrono::DateTime::parse_from_rfc3339(consent.agreed_at.as_deref().expect("timestamp"))
                 .is_ok()
         );
+    }
+
+    fn reviewed_session() -> Value {
+        json!({
+            "id": "checkout-1",
+            "status": "ready_for_complete",
+            "currency": "USD",
+            "totals": [
+                {"type": "subtotal", "amount": 1_987},
+                {"type": "fee", "amount": 30},
+                {"type": "total", "amount": 2_017}
+            ],
+            "line_items": [{
+                "quantity": 1,
+                "item": {"id": "domain", "common_name": "example.com", "price": 1_987}
+            }],
+            "required_agreements": [{
+                "key": "terms", "title": "Terms", "required": true
+            }],
+            "payment": {"instruments": [{"id": "payment-1", "selected": true}]}
+        })
+    }
+
+    fn reviewed_code() -> String {
+        review::confirmation_code(&reviewed_session()).expect("reviewable session")
+    }
+
+    #[test]
+    fn ready_gate_only_accepts_a_session_that_is_ready_to_place() {
+        let status = |status: Option<&str>| Checkout {
+            status: status.map(str::to_owned),
+            ..Default::default()
+        };
+        assert!(ready_gate(&status(Some("ready_for_complete"))).is_ok());
+
+        for placed in ["completed", "complete_in_progress"] {
+            let error = ready_gate(&status(Some(placed))).expect_err("already placed");
+            let envelope = cli_engine::build_error_envelope(&error, "shopping");
+            assert!(
+                envelope
+                    .fix
+                    .as_deref()
+                    .is_some_and(|fix| fix.contains("Do not place the order again")),
+                "{placed}: {:?}",
+                envelope.fix
+            );
+        }
+        for other in [Some("incomplete"), Some("canceled"), None] {
+            let error = ready_gate(&status(other)).expect_err("not ready");
+            assert!(error.to_string().contains("isn't ready"), "{other:?}");
+        }
+    }
+
+    #[test]
+    fn confirmation_gate_requires_the_confirmation_code() {
+        let error = confirmation_gate(&reviewed_session(), None, true)
+            .expect_err("a missing code must stop the purchase");
+        let envelope = cli_engine::build_error_envelope(&error, "shopping");
+
+        assert!(error.to_string().contains("charges your account"));
+        assert!(error.to_string().contains("Total: USD 20.17"));
+        let fix = envelope.fix.expect("fix");
+        assert!(fix.contains("--confirm <code>"), "{fix}");
+        assert!(fix.contains("AI assistants:"), "{fix}");
+        // The error must not hand over the code: it has to come from a review.
+        assert!(!error.to_string().contains(&reviewed_code()));
+        assert!(!fix.contains(&reviewed_code()));
+    }
+
+    #[test]
+    fn confirmation_gate_omits_the_agent_note_for_humans() {
+        let error = confirmation_gate(&reviewed_session(), None, false).expect_err("missing code");
+        let envelope = cli_engine::build_error_envelope(&error, "shopping");
+
+        assert!(
+            envelope
+                .fix
+                .as_deref()
+                .is_some_and(|fix| !fix.contains("AI assistants:"))
+        );
+    }
+
+    #[test]
+    fn confirmation_gate_accepts_the_code_of_the_reviewed_session() {
+        assert!(confirmation_gate(&reviewed_session(), Some(&reviewed_code()), true).is_ok());
+    }
+
+    #[test]
+    fn confirmation_gate_refuses_a_session_whose_total_changed_after_review() {
+        let reviewed = reviewed_code();
+        let mut repriced = reviewed_session();
+        repriced["totals"][2]["amount"] = json!(2_717);
+
+        let error = confirmation_gate(&repriced, Some(&reviewed), true)
+            .expect_err("a re-priced session must not be placed");
+        let envelope = cli_engine::build_error_envelope(&error, "shopping");
+
+        assert!(error.to_string().contains("changed since it was reviewed"));
+        assert!(error.to_string().contains("Total: USD 27.17"));
+        assert!(
+            envelope
+                .fix
+                .as_deref()
+                .is_some_and(|fix| fix.contains("new confirmation code"))
+        );
+        assert!(
+            !error
+                .to_string()
+                .contains(&review::confirmation_code(&repriced).unwrap())
+        );
+    }
+
+    #[test]
+    fn confirmation_gate_refuses_a_session_with_an_added_agreement() {
+        let reviewed = reviewed_code();
+        let mut changed = reviewed_session();
+        changed["required_agreements"]
+            .as_array_mut()
+            .expect("agreements")
+            .push(json!({"key": "registry_rules", "title": "Registry Rules", "required": true}));
+
+        let error = confirmation_gate(&changed, Some(&reviewed), true)
+            .expect_err("an agreement the customer never reviewed must not be accepted");
+
+        assert!(error.to_string().contains("Registry Rules"));
+    }
+
+    #[test]
+    fn confirmation_gate_refuses_a_session_with_an_added_free_item() {
+        let reviewed = reviewed_code();
+        let mut changed = reviewed_session();
+        changed["line_items"]
+            .as_array_mut()
+            .expect("line items")
+            .push(json!({
+                "quantity": 1,
+                "item": {"id": "trial", "common_name": "free-trial", "price": 0}
+            }));
+
+        assert!(confirmation_gate(&changed, Some(&reviewed), true).is_err());
+    }
+
+    #[test]
+    fn confirmation_gate_refuses_a_code_from_another_session() {
+        let mut other = reviewed_session();
+        other["id"] = json!("checkout-2");
+        let other_code = review::confirmation_code(&other).expect("code");
+
+        assert!(confirmation_gate(&reviewed_session(), Some(&other_code), true).is_err());
+    }
+
+    #[test]
+    fn confirmation_gate_refuses_when_the_session_cannot_be_confirmed() {
+        let mut no_total = reviewed_session();
+        no_total["totals"] = json!([]);
+
+        assert!(confirmation_gate(&no_total, Some(&reviewed_code()), true).is_err());
     }
 
     #[test]

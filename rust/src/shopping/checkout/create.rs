@@ -2,6 +2,7 @@ use cli_engine::{
     CommandResult, CommandSpec, NextAction, NextActionParam, RuntimeCommandSpec, Tier,
 };
 
+use super::review;
 use crate::next_action::next_action;
 use crate::output_schema::output_schema;
 use crate::shopping::AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS;
@@ -19,6 +20,7 @@ output_schema!(CheckoutOutput {
     "status": "string";
     "line_items": "[]object";
     "totals": "[]object";
+    "confirmation_code": "string", optional;
     "payment": "object", optional;
     "messages": "[]object";
     "action": "string", optional;
@@ -187,7 +189,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                     checkout_response(&checkout, args.show_all_payment_instruments)
                 }
             } else {
-                checkout
+                review::with_confirmation_code(checkout)
             };
             Ok(CommandResult::new(output).with_next_actions(actions))
         },

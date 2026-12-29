@@ -32,7 +32,8 @@ pub(crate) const AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS: &str = "AI assistants
     required agreement's title AND link, and every important link. Then \
     obtain their explicit confirmation to proceed. Do not summarize an \
     agreement by name only — the user must be able to click through and \
-    read it. Do not infer approval from a request to purchase.";
+    read it. Do not infer approval from a request to purchase. Pass --confirm \
+    only with the confirmation code from the review the user approved.";
 
 pub(crate) fn command_for_env(_env: &str, command: impl AsRef<str>) -> String {
     format!("shopping {}", command.as_ref())
