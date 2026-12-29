@@ -49,7 +49,7 @@ struct ReviewedItem {
     quantity: u64,
     /// The purchase-defining input sent back on update, as canonical JSON.
     input: Option<String>,
-    totals: Vec<(String, i64)>,
+    totals: Vec<ReviewedTotal>,
     included: Vec<ReviewedIncluded>,
     /// The line item this one is attached to (an add-on belongs to one
     /// purchase), identified by what the customer is shown about it, since
@@ -83,7 +83,7 @@ struct Reviewed {
     id: String,
     status: String,
     currency: String,
-    totals: Vec<(String, i64)>,
+    totals: Vec<ReviewedTotal>,
     items: Vec<ReviewedItem>,
     agreements: Vec<ReviewedAgreement>,
     /// The `(type, url)` of each link shown for review, such as the terms of
@@ -99,16 +99,41 @@ fn string_at(value: &Value, pointer: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn totals(value: Option<&Value>) -> Vec<(String, i64)> {
+/// One entry of a `totals` list, with the labeled lines that break it down
+/// (a fee or tax can change its breakdown while its amount stays the same).
+#[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
+struct ReviewedTotal {
+    kind: String,
+    amount: i64,
+    lines: Vec<(String, i64)>,
+}
+
+fn totals(value: Option<&Value>) -> Vec<ReviewedTotal> {
     let mut totals = value
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|total| {
-            Some((
-                total.get("type")?.as_str()?.to_owned(),
-                total.get("amount")?.as_i64()?,
-            ))
+            let mut lines = total
+                .get("lines")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|line| {
+                    (
+                        string_at(line, "/display_text").unwrap_or_default(),
+                        line.get("amount")
+                            .and_then(Value::as_i64)
+                            .unwrap_or_default(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            lines.sort();
+            Some(ReviewedTotal {
+                kind: total.get("type")?.as_str()?.to_owned(),
+                amount: total.get("amount")?.as_i64()?,
+                lines,
+            })
         })
         .collect::<Vec<_>>();
     totals.sort();
@@ -260,7 +285,7 @@ fn selected_payment_id(checkout: &Value) -> Option<String> {
 /// would confirm nothing.
 pub(crate) fn confirmation_code(checkout: &Value) -> Option<String> {
     let totals = totals(checkout.get("totals"));
-    if !totals.iter().any(|(kind, _)| kind == "total") {
+    if !totals.iter().any(|total| total.kind == "total") {
         return None;
     }
     let line_items = checkout
@@ -783,6 +808,26 @@ mod tests {
         };
         assert_eq!(code(&with_add_on("line-1")), code(&with_add_on("line-1")));
         assert_ne!(code(&with_add_on("line-1")), code(&with_add_on("line-2")));
+    }
+
+    #[test]
+    fn code_changes_when_a_fee_breakdown_changes_but_its_amount_does_not() {
+        let with_lines = |lines: Value| {
+            let mut checkout = session();
+            checkout["totals"][2]["lines"] = lines;
+            checkout
+        };
+        let reviewed = code(&with_lines(json!([
+            {"display_text": "ICANN fee", "amount": 18},
+            {"display_text": "Processing", "amount": 2}
+        ])));
+        assert_ne!(
+            code(&with_lines(json!([
+                {"display_text": "ICANN fee", "amount": 15},
+                {"display_text": "Processing", "amount": 5}
+            ]))),
+            reviewed
+        );
     }
 
     #[test]
