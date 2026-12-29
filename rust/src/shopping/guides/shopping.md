@@ -183,7 +183,7 @@ AI assistants: Before using `--agree` or completing checkout, show the end user 
    gddy shopping checkout complete <checkout-id> --agree --confirm <confirmation-code>
    ```
 
-The `--payment-instrument` flag on checkout completion also selects a saved payment method, but the confirmation code doesn't cover a method you pass that way. Select the method with `checkout update` before you review instead.
+The `--payment-instrument` flag on checkout completion only works when the checkout session has no payment method selected. If you pass a different method than the selected one, the command fails and doesn't place the order. To change the method, select it with `checkout update` and review the session again, because the confirmation code covers the selected method.
 
 ## Add a custom billing address to an order
 

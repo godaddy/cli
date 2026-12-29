@@ -29,7 +29,7 @@ struct Args {
     #[arg(value_name = "CHECKOUT_ID")]
     id: String,
 
-    /// Saved payment method ID to use for this purchase. Omit to use the selected method.
+    /// Saved payment method ID to use when the checkout session has none selected. Omit to use the selected method.
     #[arg(long, value_name = "INSTRUMENT_ID")]
     payment_instrument: Option<String>,
 
@@ -258,6 +258,24 @@ fn ready_gate(checkout: &Checkout) -> cli_engine::Result<()> {
     }
 }
 
+/// The confirmation code covers the payment method selected on the session, so
+/// `--payment-instrument` may only fill in a method when none is selected. A
+/// different method would charge a card the customer never reviewed.
+fn payment_instrument_gate(checkout: &Checkout, requested: Option<&str>) -> cli_engine::Result<()> {
+    match (requested, selected_payment_id(checkout)) {
+        (Some(requested), Some(selected)) if requested != selected => Err(
+            crate::error::GddyError::validation(
+                "--payment-instrument names a different payment method than the one selected for this checkout session",
+            )
+            .with_fix(
+                "Select it with `shopping checkout update <checkout-id> --payment-instrument <payment-instrument-id>`, review the checkout session again, then place the order with its new confirmation code.",
+            )
+            .into_cli_error(),
+        ),
+        _ => Ok(()),
+    }
+}
+
 /// Requires `--confirm` and checks it against the session as it is now, so the
 /// order is only placed for the items, total, and agreements the customer
 /// reviewed. `show_agent_note` is as for [`agreement_gate`].
@@ -323,7 +341,9 @@ pub(super) fn command() -> RuntimeCommandSpec {
         CommandSpec::from_args::<Args>("complete", "Place an order from a checkout session")
             .with_long(format!(
                 "Place an order with the checkout session's selected saved \
-                payment method, or use --payment-instrument to select one. \
+                payment method. Use --payment-instrument only when the session has \
+                no selected method; to change the selected method, run `shopping checkout \
+                update` and review the session again. \
                 Review its required agreements and important links first. The \
                 --agree flag on checkout completion acknowledges and accepts all \
                 required agreements; use it only after that review. The \
@@ -347,6 +367,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .map_err(client_err)?;
             reject_response_errors(&checkout.messages)?;
             ready_gate(&checkout)?;
+            payment_instrument_gate(&checkout, args.payment_instrument.as_deref())?;
             let show_agent_note = ctx.middleware.output_format != "human";
             agreement_gate(&checkout, args.agree, show_agent_note)?;
             let reviewed = serde_json::to_value(&checkout).map_err(|error| {
@@ -724,6 +745,38 @@ mod tests {
             let error = ready_gate(&status(other)).expect_err("not ready");
             assert!(error.to_string().contains("isn't ready"), "{other:?}");
         }
+    }
+
+    #[test]
+    fn payment_instrument_gate_rejects_a_different_method_than_the_selected_one() {
+        let session = |instruments: Vec<(&str, bool)>| Checkout {
+            payment: Some(Payment {
+                instruments: instruments
+                    .into_iter()
+                    .map(
+                        |(id, selected)| PaymentInstrumentSelectedPaymentInstrument {
+                            id: Some(id.to_owned()),
+                            selected: Some(selected),
+                            ..Default::default()
+                        },
+                    )
+                    .collect(),
+            }),
+            ..Default::default()
+        };
+        let selected = session(vec![("card-1", true), ("card-2", false)]);
+
+        assert!(payment_instrument_gate(&selected, None).is_ok());
+        assert!(payment_instrument_gate(&selected, Some("card-1")).is_ok());
+        let error = payment_instrument_gate(&selected, Some("card-2"))
+            .expect_err("a different card was never reviewed");
+        let envelope = cli_engine::build_error_envelope(&error, "shopping");
+        let fix = envelope.fix.expect("fix");
+        assert!(fix.contains("checkout update"), "{fix}");
+        assert!(!fix.contains("--agree"), "{fix}");
+
+        let none_selected = session(vec![("card-1", false), ("card-2", false)]);
+        assert!(payment_instrument_gate(&none_selected, Some("card-2")).is_ok());
     }
 
     #[test]

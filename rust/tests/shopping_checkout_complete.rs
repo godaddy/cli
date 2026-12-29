@@ -208,6 +208,56 @@ fn a_session_that_is_not_ready_never_reaches_the_order_service() {
 }
 
 #[test]
+fn a_different_payment_method_than_the_reviewed_one_never_reaches_the_order_service() {
+    let fixture = Fixture::new();
+    fixture.serve_session(&session("ready_for_complete", 939));
+    let completion = fixture.serve_completion();
+    let code = fixture.reviewed_code();
+
+    let output = fixture.run(&[
+        "complete",
+        CHECKOUT,
+        "--agree",
+        "--confirm",
+        &code,
+        "--payment-instrument",
+        "payment-2",
+    ]);
+
+    assert!(!output.status.success(), "{}", text(&output));
+    assert!(
+        text(&output).contains("different payment method"),
+        "{}",
+        text(&output)
+    );
+    completion.assert_calls(0);
+}
+
+#[test]
+fn a_payment_method_can_fill_in_when_none_is_selected() {
+    let fixture = Fixture::new();
+    let mut unselected = session("ready_for_complete", 939);
+    unselected["payment"] = json!({"instruments": [{"id": "payment-1", "selected": false}]});
+    fixture.serve_session(&unselected);
+    let completion = fixture.serve_completion();
+    let code = fixture.reviewed_code();
+
+    let output = fixture.run(&[
+        "complete",
+        CHECKOUT,
+        "--agree",
+        "--confirm",
+        &code,
+        "--payment-instrument",
+        "payment-1",
+        "--dry-run",
+    ]);
+
+    assert!(output.status.success(), "{}", text(&output));
+    completion.assert_calls(0);
+}
+
+#[test]
 fn a_dry_run_with_the_reviewed_code_places_nothing() {
     let fixture = Fixture::new();
     fixture.serve_session(&session("ready_for_complete", 939));
