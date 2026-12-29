@@ -87,10 +87,10 @@ pub(super) fn agreement_review_action(checkout_id: String, show_agent_note: bool
 pub(super) fn agreement_review_description(show_agent_note: bool) -> String {
     if show_agent_note {
         format!(
-            "Before completing checkout, review every required agreement and important link. The --agree flag on checkout completion acknowledges and accepts all required agreements; use it only after that review. {AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS}"
+            "Before completing checkout, review every required agreement and important link. The --agree flag on checkout completion acknowledges and accepts all required agreements; use it only after that review. The --confirm flag takes the confirmation code from the review. {AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS}"
         )
     } else {
-        "Before completing checkout, review every required agreement and important link. The --agree flag on checkout completion acknowledges and accepts all required agreements; use it only after that review.".to_owned()
+        "Before completing checkout, review every required agreement and important link. The --agree flag on checkout completion acknowledges and accepts all required agreements; use it only after that review. The --confirm flag takes the confirmation code from the review.".to_owned()
     }
 }
 

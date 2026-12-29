@@ -31,6 +31,7 @@ fn next_actions(
     checkout: &Checkout,
     input_id: &str,
     account_url: &str,
+    reviewable: bool,
     show_agent_note: bool,
 ) -> Vec<NextAction> {
     let checkout_id = checkout.id.clone().unwrap_or_else(|| input_id.to_owned());
@@ -50,7 +51,10 @@ fn next_actions(
             let mut actions = payment_action(checkout, &checkout_id, account_url)
                 .into_iter()
                 .collect::<Vec<_>>();
-            if status == "ready_for_complete" && selected_payment_id(checkout).is_some() {
+            if status == "ready_for_complete"
+                && reviewable
+                && selected_payment_id(checkout).is_some()
+            {
                 actions.push(complete_action(checkout_id, show_agent_note));
             }
             actions
@@ -140,13 +144,15 @@ pub(super) fn command() -> RuntimeCommandSpec {
                 .map_err(client_err)?;
             reject_response_errors(&checkout.messages)?;
             let env = crate::environments::resolve(&ctx.middleware.env)?;
+            let encoded = encode_checkout(&checkout)?;
             let actions = next_actions(
                 &checkout,
                 &args.id,
                 &env.account_url,
+                review::code_to_show(&encoded).is_some(),
                 ctx.middleware.output_format != "human",
             );
-            let checkout = encode_checkout(&checkout)?;
+            let checkout = encoded;
             let output = if ctx.middleware.output_format == "human" {
                 checkout_response(&checkout, args.show_all_payment_instruments)
             } else {
@@ -202,11 +208,25 @@ mod tests {
     }
 
     #[test]
+    fn ready_checkout_without_a_confirmation_code_does_not_suggest_completion() {
+        let actions = next_actions(
+            &checkout("ready_for_complete", vec![instrument("payment-1", true)]),
+            "input-id",
+            "https://account.example.test",
+            false,
+            true,
+        );
+
+        assert!(actions.is_empty());
+    }
+
+    #[test]
     fn ready_checkout_with_selected_payment_suggests_completion_without_consent() {
         let actions = next_actions(
             &checkout("ready_for_complete", vec![instrument("payment-1", true)]),
             "input-id",
             "https://account.example.test",
+            true,
             true,
         );
 
@@ -234,6 +254,7 @@ mod tests {
             &checkout("ready_for_complete", vec![instrument("payment-1", true)]),
             "input-id",
             "https://account.example.test",
+            true,
             false,
         );
 
@@ -252,6 +273,7 @@ mod tests {
             ),
             "input-id",
             "https://account.example.test",
+            true,
             true,
         );
 
@@ -275,6 +297,7 @@ mod tests {
             "input-id",
             "https://account.example.test",
             true,
+            true,
         );
 
         assert_eq!(actions.len(), 1);
@@ -289,12 +312,14 @@ mod tests {
                 "input-id",
                 "https://account.example.test",
                 true,
+                true,
             );
             assert!(actions.is_empty(), "{status} must not suggest a next step");
             let without_methods = next_actions(
                 &checkout(status, Vec::new()),
                 "input-id",
                 "https://account.example.test",
+                true,
                 true,
             );
             assert!(
@@ -311,6 +336,7 @@ mod tests {
             "input-id",
             "https://account.example.test",
             true,
+            true,
         );
 
         assert_eq!(actions.len(), 1);
@@ -324,6 +350,7 @@ mod tests {
             &checkout("incomplete", vec![instrument("payment-1", false)]),
             "input-id",
             "https://account.example.test",
+            true,
             true,
         );
 
@@ -340,6 +367,7 @@ mod tests {
             "input-id",
             "https://account.example.test",
             true,
+            true,
         );
 
         assert!(actions.is_empty());
@@ -352,6 +380,7 @@ mod tests {
                 &checkout(status, vec![instrument("payment-1", true)]),
                 "input-id",
                 "https://account.example.test",
+                true,
                 true,
             );
 
@@ -389,7 +418,13 @@ mod tests {
             id: Some("order-1".to_owned()),
             ..Default::default()
         });
-        let actions = next_actions(&completed, "input-id", "https://account.example.test", true);
+        let actions = next_actions(
+            &completed,
+            "input-id",
+            "https://account.example.test",
+            true,
+            true,
+        );
 
         assert_eq!(actions.len(), 1);
         assert_eq!(
@@ -407,7 +442,13 @@ mod tests {
     fn falls_back_to_the_input_id_when_the_response_omits_it() {
         let mut ready = checkout("ready_for_complete", vec![instrument("payment-1", true)]);
         ready.id = None;
-        let actions = next_actions(&ready, "input-id", "https://account.example.test", true);
+        let actions = next_actions(
+            &ready,
+            "input-id",
+            "https://account.example.test",
+            true,
+            true,
+        );
 
         assert_eq!(
             actions[0].params["checkout-id"].value.as_deref(),

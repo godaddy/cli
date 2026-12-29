@@ -177,7 +177,14 @@ fn a_code_for_a_changed_session_never_reaches_the_order_service() {
 
 #[test]
 fn a_session_that_is_not_ready_never_reaches_the_order_service() {
-    for status in ["incomplete", "complete_in_progress", "completed"] {
+    for (status, reason) in [
+        ("incomplete", "isn't ready to place an order"),
+        (
+            "complete_in_progress",
+            "already been placed or is being placed",
+        ),
+        ("completed", "already been placed or is being placed"),
+    ] {
         let fixture = Fixture::new();
         fixture.serve_session(&session(status, 939));
         let completion = fixture.serve_completion();
@@ -191,6 +198,11 @@ fn a_session_that_is_not_ready_never_reaches_the_order_service() {
         ]);
 
         assert!(!output.status.success(), "{status}: {}", text(&output));
+        assert!(
+            text(&output).contains(reason),
+            "{status}: {}",
+            text(&output)
+        );
         completion.assert_calls(0);
     }
 }

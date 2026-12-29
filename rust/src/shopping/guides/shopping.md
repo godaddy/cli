@@ -165,7 +165,7 @@ Completing a checkout session places the order. The `--agree` flag indicates tha
 
 AI assistants: Before using `--agree` or completing checkout, show the end user the checkout session's items (with quantities and terms), selected payment method, final total (including all fees), each required agreement's title AND link, and every important link. Then obtain their explicit confirmation to proceed. Do not summarize an agreement by name only — the user must be able to click through and read it. Do not infer approval from a request to purchase. Pass `--confirm` only with the confirmation code from the review the user approved. If the checkout session changes, show the user what changed and get their approval again before using the new code.
 
-1. Select the saved payment method for the order, unless the checkout session already shows the one you want:
+1. (_Optional_) Select the saved payment method for the order, if the checkout session doesn't already show the one you want:
 
    ```bash
    gddy shopping checkout update <checkout-id> --payment-instrument <payment-instrument-id>

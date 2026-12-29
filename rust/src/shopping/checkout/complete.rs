@@ -68,6 +68,10 @@ fn completion_error(error: ClientError) -> cli_engine::CliCoreError {
     crate::error::GddyError::from(error).into_cli_error()
 }
 
+/// How long to wait for the optional follow-up suggestions after an order is
+/// placed.
+const PRODUCT_LOOKUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
 async fn lookup_product_actions(
     client: &shopping_client::Client,
     product_ids: Vec<String>,
@@ -411,12 +415,24 @@ pub(super) fn command() -> RuntimeCommandSpec {
             let product_actions = if product_ids.is_empty() {
                 Vec::new()
             } else {
-                lookup_product_actions(&client, product_ids)
-                    .await
-                    .unwrap_or_else(|error| {
+                // Suggestions are optional, so a slow lookup is dropped rather
+                // than holding back the order confirmation.
+                match tokio::time::timeout(
+                    PRODUCT_LOOKUP_TIMEOUT,
+                    lookup_product_actions(&client, product_ids),
+                )
+                .await
+                {
+                    Ok(Ok(actions)) => actions,
+                    Ok(Err(error)) => {
                         tracing::warn!(error = %error, "could not look up purchased product categories");
                         Vec::new()
-                    })
+                    }
+                    Err(_) => {
+                        tracing::warn!("timed out looking up purchased product categories");
+                        Vec::new()
+                    }
+                }
             };
             let is_acknowledgement = completion.is_none();
             let order_id = completion

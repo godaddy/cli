@@ -10,8 +10,8 @@
 //!
 //! The code is a binding to what was shown, not a secret: it is derived from a
 //! fixed allowlist of fields, never the whole response, so volatile fields
-//! (expiry times, links, messages, generated IDs) can't cause a false mismatch.
-//! Lists are sorted so the order the API returns them in doesn't matter.
+//! (expiry times, messages, generated IDs) can't cause a false mismatch.
+//! The legal links the customer is told to read are part of the review. Lists are sorted so the order the API returns them in doesn't matter.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -51,6 +51,10 @@ struct ReviewedItem {
     input: Option<String>,
     totals: Vec<(String, i64)>,
     included: Vec<ReviewedIncluded>,
+    /// The line item this one is attached to (an add-on belongs to one
+    /// purchase), identified by the parent's product and input, since line
+    /// item IDs are generated.
+    parent: Option<(Option<String>, Option<String>)>,
 }
 
 /// A required agreement as the customer is shown it: the key alone isn't
@@ -71,6 +75,9 @@ struct Reviewed {
     totals: Vec<(String, i64)>,
     items: Vec<ReviewedItem>,
     agreements: Vec<ReviewedAgreement>,
+    /// The `(type, url)` of each link shown for review, such as the terms of
+    /// service and privacy policy.
+    links: Vec<(String, String)>,
     payment: Option<String>,
 }
 
@@ -128,7 +135,7 @@ fn period(value: Option<&Value>) -> Option<(u64, String)> {
     ))
 }
 
-fn reviewed_item(line_item: &Value) -> ReviewedItem {
+fn reviewed_item(line_item: &Value, line_items: &[Value]) -> ReviewedItem {
     let mut included = line_item
         .get("included_products")
         .and_then(Value::as_array)
@@ -142,6 +149,18 @@ fn reviewed_item(line_item: &Value) -> ReviewedItem {
         })
         .collect::<Vec<_>>();
     included.sort();
+    let parent = string_at(line_item, "/parent_id").map(|parent_id| {
+        let parent = line_items
+            .iter()
+            .find(|candidate| string_at(candidate, "/id").as_deref() == Some(parent_id.as_str()));
+        (
+            parent.and_then(|parent| string_at(parent, "/item/id")),
+            parent
+                .and_then(|parent| parent.get("input"))
+                .filter(|input| !input.is_null())
+                .map(canonical_json),
+        )
+    });
     ReviewedItem {
         product: string_at(line_item, "/item/id"),
         common_name: string_at(line_item, "/item/common_name"),
@@ -162,7 +181,26 @@ fn reviewed_item(line_item: &Value) -> ReviewedItem {
             .map(canonical_json),
         totals: totals(line_item.get("totals")),
         included,
+        parent,
     }
+}
+
+fn links(checkout: &Value) -> Vec<(String, String)> {
+    let mut links = checkout
+        .get("links")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|link| {
+            Some((
+                string_at(link, "/type").unwrap_or_default(),
+                string_at(link, "/url")?,
+            ))
+        })
+        .collect::<Vec<_>>();
+    links.sort();
+    links.dedup();
+    links
 }
 
 fn required_agreements(checkout: &Value) -> Vec<ReviewedAgreement> {
@@ -207,22 +245,25 @@ pub(crate) fn confirmation_code(checkout: &Value) -> Option<String> {
     if !totals.iter().any(|(kind, _)| kind == "total") {
         return None;
     }
-    let mut items = checkout
+    let line_items = checkout
         .get("line_items")
         .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(reviewed_item)
+        .map_or(&[][..], Vec::as_slice);
+    let mut items = line_items
+        .iter()
+        .map(|line_item| reviewed_item(line_item, line_items))
         .collect::<Vec<_>>();
     items.sort();
     let reviewed = Reviewed {
         version: FORMAT_VERSION,
         id: string_at(checkout, "/id")?,
         status: string_at(checkout, "/status")?,
-        currency: string_at(checkout, "/currency")?,
+        currency: string_at(checkout, "/currency")
+            .filter(|currency| !currency.trim().is_empty())?,
         totals,
         items,
         agreements: required_agreements(checkout),
+        links: links(checkout),
         payment: selected_payment_id(checkout),
     };
     let canonical = serde_json::to_vec(&reviewed).ok()?;
@@ -382,7 +423,6 @@ mod tests {
         let mut later = session();
         let fields = object(&mut later);
         fields.insert("expires_at".to_owned(), json!("2027-01-01T00:00:00Z"));
-        fields.insert("links".to_owned(), json!([]));
         fields.insert("messages".to_owned(), json!([{"type": "info"}]));
         fields.insert("continue_url".to_owned(), json!("https://example.test/c"));
         fields.insert("ucp".to_owned(), json!({"version": "2099-01-01"}));
@@ -690,6 +730,48 @@ mod tests {
             "content"
         );
         assert_ne!(inline, reviewed);
+    }
+
+    #[test]
+    fn code_changes_when_a_legal_link_changes() {
+        let reviewed = code(&session());
+        let mut changed = session();
+        changed["links"] =
+            json!([{"type": "terms_of_service", "url": "https://example.test/new-terms"}]);
+        assert_ne!(code(&changed), reviewed);
+        changed["links"] = json!([]);
+        assert_ne!(code(&changed), reviewed);
+    }
+
+    #[test]
+    fn code_changes_when_an_add_on_moves_to_another_purchase() {
+        let with_add_on = |parent: &str| {
+            let mut checkout = session();
+            let line_items = checkout["line_items"]
+                .as_array_mut()
+                .expect("line items are an array");
+            line_items[0]["input"] = json!({"domain": "one.example"});
+            let mut second = line_items[0].clone();
+            second["id"] = json!("line-2");
+            second["input"] = json!({"domain": "two.example"});
+            let mut add_on = line_items[0].clone();
+            add_on["id"] = json!("line-3");
+            add_on["item"]["id"] = json!("privacy");
+            add_on["input"] = Value::Null;
+            add_on["parent_id"] = json!(parent);
+            line_items.push(second);
+            line_items.push(add_on);
+            checkout
+        };
+        assert_eq!(code(&with_add_on("line-1")), code(&with_add_on("line-1")));
+        assert_ne!(code(&with_add_on("line-1")), code(&with_add_on("line-2")));
+    }
+
+    #[test]
+    fn no_code_for_a_blank_currency() {
+        let mut checkout = session();
+        checkout["currency"] = json!("  ");
+        assert_eq!(confirmation_code(&checkout), None);
     }
 
     #[test]

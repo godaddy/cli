@@ -154,9 +154,9 @@ This release changes how `gddy shopping checkout complete` places an order. Scri
 |---|---|---|
 | `shopping checkout complete <checkout-id> --agree` | Placed the order. | Fails and asks for `--confirm`. |
 | `shopping checkout complete <checkout-id> --agree --confirm <code>` | Not available. | Places the order when the code matches. |
-| `shopping checkout complete <checkout-id> --agree --confirm <code>` on a session that isn't ready | Sent the request. | Fails before placing anything. |
+| `shopping checkout complete <checkout-id> --agree` on a session that isn't ready | Sent the request and reported what came back. | Fails before placing anything, with or without `--confirm`. |
 
-A checkout session that's ready to place shows its confirmation code when you review it. Run `gddy shopping checkout get <checkout-id>` and read the code, or read `confirmation_code` in the `--output json` result. `checkout update` shows the code for the updated session, and `checkout create` shows it when the new session is ready to place. The code covers the items, every total, the required agreements, and the selected payment method.
+A checkout session that's ready to place shows its confirmation code when you review it. Run `gddy shopping checkout get <checkout-id>` and read the code, or read `confirmation_code` in the `--output json` result. `checkout update` shows the code for the updated session, and `checkout create` shows it when the new session is ready to place. The code covers the items, every total, the required agreements, the legal links shown for review, and the selected payment method.
 
 The order isn't placed if any of that changes after the review, for example when a price changes, or when you update the session. The command then fails with a validation error that shows the current total and agreements. Review the session again, and use the new code.
 
