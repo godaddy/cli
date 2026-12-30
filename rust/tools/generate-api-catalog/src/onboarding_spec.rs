@@ -4,7 +4,8 @@
 //!
 //! Only `createApplication` (`POST /onboarding-applications`) is kept: it is the
 //! one operation the CLI calls, to create a sandbox (`mock=true`) business and
-//! store. Paths are left relative, because the CLI reaches the operation on the
+//! store without a distributor or payment account (`distributorAgnostic=true`).
+//! Paths are left relative, because the CLI reaches the operation on the
 //! payments signup host (`signup.payments.<env>/api/v1/commerce`), not on the
 //! spec's API gateway server.
 
@@ -100,6 +101,7 @@ fn keep_only_create_application(spec: &mut Value) -> Result<()> {
     crate::spec_normalize::keep_only_json_content(&mut operation);
     drop_media_examples(&mut operation);
     accept_200_like_201(&mut operation);
+    ensure_distributor_agnostic_param(&mut operation);
 
     let mut kept = Map::new();
     if let Some(parameters) = item.get("parameters") {
@@ -109,6 +111,42 @@ fn keep_only_create_application(spec: &mut Value) -> Result<()> {
     paths.clear();
     paths.insert(PATH.to_owned(), Value::Object(kept));
     Ok(())
+}
+
+/// Adds the `distributorAgnostic` query parameter when the published Onboarding
+/// OpenAPI still omits it. Sandbox create needs it so the new business has no
+/// distributor and no payment account.
+fn ensure_distributor_agnostic_param(operation: &mut Value) {
+    let Some(parameters) = operation
+        .as_object_mut()
+        .map(|operation| {
+            operation
+                .entry("parameters")
+                .or_insert_with(|| Value::Array(Vec::new()))
+        })
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    let already_present = parameters.iter().any(|parameter| {
+        parameter
+            .get("name")
+            .and_then(Value::as_str)
+            .is_some_and(|name| name == "distributorAgnostic")
+    });
+    if already_present {
+        return;
+    }
+    parameters.push(serde_json::json!({
+        "name": "distributorAgnostic",
+        "in": "query",
+        "description": "When true, create the commerce account without a distributor and without enabling payments",
+        "required": false,
+        "schema": {
+            "type": "boolean",
+            "default": false
+        }
+    }));
 }
 
 /// Declares a `200` response identical to the documented `201`. The service
@@ -239,6 +277,28 @@ mod tests {
         let mut operation = json!({ "responses": { "201": { "description": "created" } } });
         accept_200_like_201(&mut operation);
         assert_eq!(operation["responses"]["200"], operation["responses"]["201"]);
+    }
+
+    #[test]
+    fn distributor_agnostic_is_added_when_the_published_spec_omits_it() {
+        let mut operation = json!({
+            "parameters": [
+                { "name": "mock", "in": "query", "schema": { "type": "boolean" } }
+            ]
+        });
+        ensure_distributor_agnostic_param(&mut operation);
+        ensure_distributor_agnostic_param(&mut operation);
+        let names: Vec<_> = operation["parameters"]
+            .as_array()
+            .expect("parameters")
+            .iter()
+            .filter_map(|parameter| parameter.get("name").and_then(Value::as_str))
+            .collect();
+        assert_eq!(
+            names,
+            vec!["mock", "distributorAgnostic"],
+            "the parameter is added once"
+        );
     }
 
     #[test]

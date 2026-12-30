@@ -103,8 +103,8 @@ pub(super) fn command() -> RuntimeCommandSpec {
         CommandSpec::from_args::<CreateArgs>("create", "Create a sandbox test store")
             .with_long(
                 "Creates a sandbox test store owned by your GoDaddy account, for building and \
-                testing apps. Card payments on it never charge real money. You can only create \
-                sandbox stores, so pass --sandbox.\n\
+                testing apps. The store has no payment account yet, and card payments never \
+                charge real money. You can only create sandbox stores, so pass --sandbox.\n\
                 \n\
                 The new store becomes the store the other commerce commands use. If the store \
                 you selected is already an active sandbox store, the command shows it instead \

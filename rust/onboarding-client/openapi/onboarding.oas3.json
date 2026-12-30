@@ -651,6 +651,16 @@
               "default": true,
               "type": "boolean"
             }
+          },
+          {
+            "description": "When true, create the commerce account without a distributor and without enabling payments",
+            "in": "query",
+            "name": "distributorAgnostic",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
