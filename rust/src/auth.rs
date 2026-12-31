@@ -1,10 +1,15 @@
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use async_trait::async_trait;
 use cli_engine::{
     Credential, CredentialRequest, Result,
-    auth::{AuthProvider, pkce::PkceAuthProvider},
+    auth::{
+        AuthProvider,
+        pkce::{JwksVerifier, OidcDiscovery, PkceAuthProvider},
+    },
 };
+use url::Url;
 
 use crate::environments::{self, GddyEnvConfig};
 use crate::pat::{self, PatEntry};
@@ -47,16 +52,80 @@ impl GoDaddyAuthProvider {
     /// clear error here instead of a confusing OAuth failure later.
     fn provider_for(&self, env: &str) -> Result<PkceAuthProvider> {
         let resolved = environments::resolve(env)?;
-        Ok(build_provider(&resolved))
+        build_provider(&resolved)
     }
+}
+
+/// The sign-in service's issuer for an API `host`.
+///
+/// GoDaddy's sign-in service names itself `https://oauth.<api host>` (for
+/// example `https://oauth.api.godaddy.com`) but serves its endpoints, signing
+/// keys included, from `https://<api host>`.
+fn issuer_for(host: &str) -> String {
+    format!("https://oauth.{host}")
+}
+
+/// The signing-key verifier for the sign-in service on API `host`.
+///
+/// One verifier per host, so the signing keys it fetches are kept for the life
+/// of the process even though the provider is rebuilt on every call. Discovery
+/// is allowed to point at `host` itself, where the keys are served.
+fn sign_in_verifier(host: &str) -> Result<Arc<JwksVerifier>> {
+    static VERIFIERS: OnceLock<Mutex<HashMap<String, Arc<JwksVerifier>>>> = OnceLock::new();
+    let mut verifiers = VERIFIERS
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(verifier) = verifiers.get(host) {
+        return Ok(Arc::clone(verifier));
+    }
+    let discovery = OidcDiscovery::new(issuer_for(host))?.with_allowed_hosts(&[host])?;
+    let verifier = Arc::new(JwksVerifier::from_discovery(Arc::new(discovery))?);
+    verifiers.insert(host.to_owned(), Arc::clone(&verifier));
+    Ok(verifier)
+}
+
+/// Holds a sign-in to GoDaddy's service to what that service guarantees:
+///
+/// - the response must name GoDaddy's issuer, so a response from some other
+///   server is never redeemed;
+/// - the id_token must echo the request's `nonce`;
+/// - who is signed in comes only from an id_token whose signature, issuer,
+///   audience and expiry have been checked, never from the unchecked token text
+///   kept in storage.
+///
+/// An address elsewhere, such as a local sign-in server a developer points
+/// `GDDY_AUTH_URL` at, has no issuer or behavior the CLI can know, so it is
+/// left as it was: unchecked, and its identity is for display only.
+fn with_sign_in_checks(provider: PkceAuthProvider, auth_url: &str) -> Result<PkceAuthProvider> {
+    let Some(host) = godaddy_api_host(auth_url) else {
+        tracing::debug!("sign-in address is not a GoDaddy API host; sign-in is not verified");
+        return Ok(provider);
+    };
+    Ok(provider
+        .with_expected_issuer(issuer_for(&host))
+        .with_required_nonce()
+        .with_id_token_verifier(sign_in_verifier(&host)?))
+}
+
+/// The host of `auth_url` when it is a GoDaddy API address: `https`, no port,
+/// `api.godaddy.com` or `api.<environment>-godaddy.com`.
+fn godaddy_api_host(auth_url: &str) -> Option<String> {
+    let url = Url::parse(auth_url).ok()?;
+    if url.scheme() != "https" || url.port().is_some() {
+        return None;
+    }
+    let host = url.host_str()?;
+    let godaddy = host.ends_with(".godaddy.com") || host.ends_with("-godaddy.com");
+    (host.starts_with("api.") && godaddy).then(|| host.to_owned())
 }
 
 /// Builds a `PkceAuthProvider` named `"godaddy"` (not `env` — see
 /// [`GoDaddyAuthProvider`]'s doc) from an already-resolved (and
 /// gddy-specific-derived) environment.
-fn build_provider(env: &GddyEnvConfig) -> PkceAuthProvider {
+fn build_provider(env: &GddyEnvConfig) -> Result<PkceAuthProvider> {
     log_resolved_oauth(env);
-    PkceAuthProvider::new(
+    let provider = PkceAuthProvider::new(
         "godaddy",
         env.auth_url.clone(),
         env.token_url.clone(),
@@ -68,7 +137,8 @@ fn build_provider(env: &GddyEnvConfig) -> PkceAuthProvider {
     .with_always_requested_scopes(scopes::DIRECTIVES)
     .with_app_id(environments::APP_ID)
     .with_ephemeral_redirect_port()
-    .with_environments(Arc::clone(environments::instance()))
+    .with_environments(Arc::clone(environments::instance()));
+    with_sign_in_checks(provider, &env.auth_url)
 }
 
 /// Build a `Credential` from a PAT entry.
@@ -250,5 +320,76 @@ mod tests {
         };
         let credential = pat_credential("prod", &entry);
         assert!(credential.scopes.is_empty());
+    }
+
+    #[test]
+    fn built_in_environments_build_a_verifying_provider() {
+        for env in ["prod", "ote"] {
+            let resolved = environments::resolve_builtin(env).expect("built-in env resolves");
+            assert!(build_provider(&resolved).is_ok(), "{env} must build");
+        }
+    }
+
+    #[test]
+    fn a_godaddy_api_host_is_recognized() {
+        for (url, host) in [
+            (
+                "https://api.godaddy.com/v2/oauth2/authorize",
+                "api.godaddy.com",
+            ),
+            (
+                "https://api.ote-godaddy.com/v2/oauth2/authorize",
+                "api.ote-godaddy.com",
+            ),
+            (
+                "https://api.dev-godaddy.com/v2/oauth2/authorize",
+                "api.dev-godaddy.com",
+            ),
+            (
+                "https://api.test-godaddy.com/v2/oauth2/authorize",
+                "api.test-godaddy.com",
+            ),
+        ] {
+            assert_eq!(godaddy_api_host(url).as_deref(), Some(host), "{url}");
+        }
+    }
+
+    #[test]
+    fn an_address_that_is_not_a_godaddy_api_host_is_not_recognized() {
+        for url in [
+            "https://auth.example.test/authorize",
+            "https://godaddy.com/v2/oauth2/authorize",
+            "https://api.example.com/v2/oauth2/authorize",
+            "https://api.notgodaddy.com/v2/oauth2/authorize",
+            "http://api.godaddy.com/v2/oauth2/authorize",
+            "https://api.godaddy.com:8443/v2/oauth2/authorize",
+            "http://127.0.0.1:44181/v2/oauth2/authorize",
+            "not a url",
+            "",
+        ] {
+            assert_eq!(godaddy_api_host(url), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn the_issuer_is_the_api_host_behind_oauth() {
+        assert_eq!(
+            issuer_for("api.ote-godaddy.com"),
+            "https://oauth.api.ote-godaddy.com"
+        );
+    }
+
+    #[test]
+    fn the_same_host_shares_one_verifier() {
+        let first = sign_in_verifier("api.test-godaddy.com").unwrap();
+        let second = sign_in_verifier("api.test-godaddy.com").unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+    }
+
+    #[test]
+    fn a_local_sign_in_server_still_builds_a_provider() {
+        let mut env = environments::resolve_builtin("prod").unwrap();
+        env.auth_url = "http://127.0.0.1:44181/v2/oauth2/authorize".to_owned();
+        assert!(build_provider(&env).is_ok());
     }
 }
