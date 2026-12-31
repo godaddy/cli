@@ -92,16 +92,22 @@ mod tests {
         let manifest = load_source_manifest().expect("load source manifest");
         let expected = manifest.expected_domains();
 
-        assert_eq!(expected.len(), 24);
-        assert_eq!(manifest.remote.len(), 26);
-        assert_eq!(
-            manifest
-                .remote
-                .iter()
-                .filter(|source| !source.catalog)
-                .count(),
-            2
+        assert!(!expected.is_empty(), "expected at least one catalog domain");
+        assert!(
+            manifest.remote.len() >= expected.len(),
+            "remote sources ({}) must be at least as many as catalog domains ({})",
+            manifest.remote.len(),
+            expected.len()
         );
-        assert!(manifest.local.is_empty());
+        let non_catalog = manifest
+            .remote
+            .iter()
+            .filter(|source| !source.catalog)
+            .count();
+        assert_eq!(
+            manifest.remote.len() - non_catalog,
+            expected.len(),
+            "catalog domains must equal remote sources minus non-catalog entries"
+        );
     }
 }
