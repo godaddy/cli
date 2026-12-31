@@ -1,0 +1,26 @@
+name: Dependency audit
+
+# New RustSec advisories are published independently of our commits, so the
+# check in cicd.yml only sees them when someone opens a pull request or pushes
+# to main. This runs the same cargo-deny policy on a schedule so a quiet week
+# still surfaces them (a failed run notifies the workflow's last committer).
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Audit dependencies (advisories, licenses, bans, sources)
+        uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd # v2.1.3
+        with:
+          manifest-path: rust/Cargo.toml
+          command: check
+          rust-version: stable

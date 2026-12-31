@@ -1,0 +1,39 @@
+# cargo-about configuration: builds THIRD_PARTY_NOTICES.txt for the release
+# archives. Run from this directory:
+#
+#   cargo about generate --locked --fail about.hbs -o THIRD_PARTY_NOTICES.txt
+#
+# `accepted` mirrors the licenses allowed in deny.toml; keep them in step.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unlicense",
+    "CC0-1.0",
+    # Approved for use in gddy; see deny.toml.
+    "MPL-2.0",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+]
+workarounds = []
+# The targets we publish archives for (see release.yml). Without this the file
+# also covers crates that only exist on other targets, for example
+# webpki-root-certs (CDLA-Permissive-2.0), which is only a dependency on wasm32.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+# Build-time crates are included on purpose: progenitor and progenitor-impl
+# (MPL-2.0) generate the API clients at build time and some of their boilerplate
+# ends up in the compiled clients, so the MPL source section must cover them.
+ignore-build-dependencies = false
+ignore-dev-dependencies = true
+# Our own crates (publish = false) are not third-party software.
+private = { ignore = true }
