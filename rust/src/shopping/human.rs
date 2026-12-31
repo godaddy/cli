@@ -1,6 +1,7 @@
 use cli_engine::ModuleContext;
 use serde_json::{Value, json};
 
+use crate::shopping::checkout;
 use crate::shopping::money;
 
 pub(crate) const CATALOG_SEARCH_VIEW_ID: &str = "shopping-catalog-search";
@@ -396,6 +397,7 @@ pub(crate) fn checkout_response(checkout: &Value, show_all_payment_instruments: 
         "status": checkout.get("status").and_then(Value::as_str).unwrap_or_default(),
         "items": line_items,
         "total": money::format_total(checkout.get("totals"), checkout.get("currency").and_then(Value::as_str)),
+        "confirmation_code": checkout::review::code_to_show(checkout),
         "buyer": checkout_buyer(checkout),
         "selected_payment": selected_payment(checkout),
         "available_payment_instruments": available_payment_instruments(checkout, show_all_payment_instruments),
@@ -584,6 +586,10 @@ fn render_checkout(cart: &Value) -> String {
     if let Some(total) = cart.get("total").and_then(Value::as_str) {
         output.push_str(&format!("\nTotal: {total}\n"));
     }
+    let confirmation_code = cart.get("confirmation_code").and_then(Value::as_str);
+    if let Some(code) = confirmation_code {
+        output.push_str(&format!("Confirmation code: {code}\n"));
+    }
     render_required_agreements(&mut output, cart);
     render_links(&mut output, cart);
     let is_completed = cart.get("status").and_then(Value::as_str) == Some("completed");
@@ -595,6 +601,11 @@ fn render_checkout(cart: &Value) -> String {
     output.push_str(&format!(
         "\n{review_prefix}The --agree flag on checkout completion acknowledges and accepts all required agreements.\n",
     ));
+    if confirmation_code.is_some() {
+        output.push_str(
+            "The --confirm flag takes the confirmation code above and places the order only if the checkout session still matches this review.\n",
+        );
+    }
     output
 }
 

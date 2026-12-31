@@ -2,6 +2,7 @@ use cli_engine::{
     CommandResult, CommandSpec, NextAction, NextActionParam, RuntimeCommandSpec, Tier,
 };
 
+use super::review;
 use crate::next_action::next_action;
 use crate::output_schema::output_schema;
 use crate::shopping::AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS;
@@ -19,6 +20,7 @@ output_schema!(CheckoutOutput {
     "status": "string";
     "line_items": "[]object";
     "totals": "[]object";
+    "confirmation_code": "string", optional;
     "payment": "object", optional;
     "messages": "[]object";
     "action": "string", optional;
@@ -85,10 +87,10 @@ pub(super) fn agreement_review_action(checkout_id: String, show_agent_note: bool
 pub(super) fn agreement_review_description(show_agent_note: bool) -> String {
     if show_agent_note {
         format!(
-            "Before completing checkout, review every required agreement and important link. The --agree flag on checkout completion acknowledges and accepts all required agreements; use it only after that review. {AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS}"
+            "Before completing checkout, review every required agreement and important link. The --agree flag on checkout completion acknowledges and accepts all required agreements; use it only after that review. The --confirm flag takes the confirmation code from the review. {AGENT_PURCHASE_CONFIRMATION_INSTRUCTIONS}"
         )
     } else {
-        "Before completing checkout, review every required agreement and important link. The --agree flag on checkout completion acknowledges and accepts all required agreements; use it only after that review.".to_owned()
+        "Before completing checkout, review every required agreement and important link. The --agree flag on checkout completion acknowledges and accepts all required agreements; use it only after that review. The --confirm flag takes the confirmation code from the review.".to_owned()
     }
 }
 
@@ -187,7 +189,7 @@ pub(super) fn command() -> RuntimeCommandSpec {
                     checkout_response(&checkout, args.show_all_payment_instruments)
                 }
             } else {
-                checkout
+                review::with_confirmation_code(checkout)
             };
             Ok(CommandResult::new(output).with_next_actions(actions))
         },

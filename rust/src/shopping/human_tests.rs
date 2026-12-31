@@ -234,3 +234,28 @@ fn checkout_items_show_the_domain_name_and_term() {
     assert!(output.contains("  Domain: bücher.de\n  Term: 1 year\n"));
     assert!(output.contains("- 2 × Website Builder\n  Term: 1 month\n"));
 }
+
+#[test]
+fn checkout_human_view_shows_the_confirmation_code_only_when_ready_to_place() {
+    let session = |status: &str| {
+        json!({
+            "id": "checkout-1",
+            "status": status,
+            "currency": "USD",
+            "totals": [{"type": "total", "amount": 939}]
+        })
+    };
+
+    let ready = render_checkout(&checkout_response(&session("ready_for_complete"), false));
+    let code = checkout_response(&session("ready_for_complete"), false)["confirmation_code"]
+        .as_str()
+        .expect("a ready session has a confirmation code")
+        .to_owned();
+    assert!(ready.contains(&format!("Confirmation code: {code}")));
+    assert!(ready.contains("--confirm flag takes the confirmation code above"));
+    assert!(!ready.contains("AI assistants:"));
+
+    let incomplete = render_checkout(&checkout_response(&session("incomplete"), false));
+    assert!(!incomplete.contains("Confirmation code"));
+    assert!(!incomplete.contains("--confirm"));
+}
