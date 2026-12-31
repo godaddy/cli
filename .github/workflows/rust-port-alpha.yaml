@@ -1,16 +1,15 @@
 name: main alpha
 
-# Publishes a `gddy` alpha binary on every push to `main`, so people can try
-# the latest build ahead of the next tagged release-please release. The
-# binary is named `gddy` (see rust/Cargo.toml). Output is a single rolling
-# prerelease on the fixed `alpha` tag, overwritten on each push.
+# Publishes a `gddy` alpha binary when run manually (Actions > main alpha >
+# Run workflow), so people can try a build ahead of the next tagged
+# release-please release. It does not run automatically on push. The binary is
+# named `gddy` (see rust/Cargo.toml). Output is a single rolling prerelease on
+# the fixed `alpha` tag, overwritten on each run.
 #
 # This repo is PUBLIC, so the install flow uses plain `curl` against the public
 # release assets — no `gh` or auth required (see action/install.sh).
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 # Least privilege by default; only the publish job needs `contents: write` to
@@ -19,7 +18,7 @@ permissions:
   contents: read
 
 # The publish job deletes and recreates the single rolling `alpha` release/tag.
-# Serialize runs so two quick pushes can't race the single rolling `alpha`
+# Serialize runs so two quick dispatches can't race the single rolling `alpha`
 # release. cancel-in-progress is false on purpose: the publish job deletes and
 # recreates the release/tag, so a cancellation mid-window could leave `alpha`
 # missing. Queuing instead lets each publish finish atomically; the last one wins.
@@ -185,7 +184,7 @@ jobs:
 
           {
             printf '**Experimental alpha build of the GoDaddy CLI (`gddy`).** Built from `%s` on %s.\n\n' "$SHORT_SHA" "$BUILT_ON"
-            printf 'Tracks the tip of `main` and is overwritten on every push — expect breakage. For a stable release, use the [latest tagged release](https://github.com/%s/releases/latest) instead.\n\n' "$REPO"
+            printf 'Built manually from the branch it was run on and overwritten on every run — expect breakage. For a stable release, use the [latest tagged release](https://github.com/%s/releases/latest) instead.\n\n' "$REPO"
             printf 'Install / update (public repo — no auth needed):\n\n'
             printf 'macOS / Linux (and Git Bash / MSYS2 / Cygwin on Windows):\n\n'
             printf '```\n'
