@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.5](https://github.com/godaddy/cli/compare/v0.4.4...v0.4.5) (2027-01-01)
+
+
+### Bug Fixes
+
+* **auth:** verify the sign-in response and ID token against GoDaddy's issuer and keys ([#543](https://github.com/godaddy/cli/issues/543)) ([cd34822](https://github.com/godaddy/cli/commit/cd348220c006931e45ee8a0a8ab9ad1f7fe7959d))
+* **deps:** update dependencies to clear security advisories ([#541](https://github.com/godaddy/cli/issues/541)) ([eee5975](https://github.com/godaddy/cli/commit/eee597588265ed8952df80717f608b32f5f7ef1d))
+* **release:** ship the Apache-2.0 license and third-party notices with each release ([#520](https://github.com/godaddy/cli/issues/520)) ([0fc3bd6](https://github.com/godaddy/cli/commit/0fc3bd6ac0c71a893e7855501668a12b49f4d57a))
+
 ## [0.4.4](https://github.com/godaddy/cli/compare/v0.4.3...v0.4.4) (2026-12-28)
 
 
