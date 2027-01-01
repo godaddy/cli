@@ -381,15 +381,46 @@ mod tests {
 
     #[test]
     fn the_same_host_shares_one_verifier() {
-        let first = sign_in_verifier("api.test-godaddy.com").unwrap();
-        let second = sign_in_verifier("api.test-godaddy.com").unwrap();
+        let first = sign_in_verifier("api.test-godaddy.com").expect("verifier builds");
+        let second = sign_in_verifier("api.test-godaddy.com").expect("verifier builds");
         assert!(Arc::ptr_eq(&first, &second));
     }
 
+    /// The provider's settings as `Debug` prints them: the only view of which
+    /// sign-in checks a provider was configured with.
+    fn provider_settings(auth_url: &str) -> String {
+        let mut env = environments::resolve_builtin("prod").expect("prod resolves");
+        env.auth_url = auth_url.to_owned();
+        format!("{:?}", build_provider(&env).expect("provider builds"))
+    }
+
     #[test]
-    fn a_local_sign_in_server_still_builds_a_provider() {
-        let mut env = environments::resolve_builtin("prod").unwrap();
-        env.auth_url = "http://127.0.0.1:44181/v2/oauth2/authorize".to_owned();
-        assert!(build_provider(&env).is_ok());
+    fn a_godaddy_sign_in_requires_issuer_nonce_and_a_verified_id_token() {
+        for (auth_url, issuer) in [
+            (
+                "https://api.godaddy.com/v2/oauth2/authorize",
+                "https://oauth.api.godaddy.com",
+            ),
+            (
+                "https://api.ote-godaddy.com/v2/oauth2/authorize",
+                "https://oauth.api.ote-godaddy.com",
+            ),
+        ] {
+            let settings = provider_settings(auth_url);
+            assert!(
+                settings.contains(&format!("expected_issuer: Some(\"{issuer}\")")),
+                "{auth_url}: {settings}"
+            );
+            assert!(settings.contains("require_nonce: true"), "{auth_url}");
+            assert!(settings.contains("verifier: Some("), "{auth_url}");
+        }
+    }
+
+    #[test]
+    fn a_local_sign_in_server_is_left_unchecked() {
+        let settings = provider_settings("http://127.0.0.1:44181/v2/oauth2/authorize");
+        assert!(settings.contains("expected_issuer: None"), "{settings}");
+        assert!(settings.contains("require_nonce: false"), "{settings}");
+        assert!(settings.contains("verifier: None"), "{settings}");
     }
 }
